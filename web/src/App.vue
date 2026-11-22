@@ -189,8 +189,8 @@
       <router-view />
     </main>
 
-    <!-- 공식 기업 법적 고지 푸터 (커뮤니티 레이아웃 공통) -->
-    <footer v-if="isCommunityLayout" class="kkumz-footer">
+    <!-- 공식 기업 법적 고지 푸터 (전체 라우트 공통 노출) -->
+    <footer class="kkumz-footer">
       <div class="kkumz-footer-inner">
         <div class="footer-top">
           <div class="footer-brand">
@@ -200,15 +200,20 @@
           <div class="footer-legal-links">
             <a href="https://empasy.io/ko/pages/terms.html" target="_blank" rel="noopener noreferrer">이용약관</a>
             <span class="footer-dot" aria-hidden="true">·</span>
+            <a href="https://empasy.io/ko/pages/terms.html#refund" target="_blank" rel="noopener noreferrer">청약철회 및 환불 안내</a>
+            <span class="footer-dot" aria-hidden="true">·</span>
             <a href="https://empasy.io/ko/pages/privacy.html" target="_blank" rel="noopener noreferrer" class="privacy-strong">개인정보 처리방침</a>
           </div>
         </div>
         <div class="footer-corp-info">
           <p>
-            <strong>주식회사 엠파시 (Empasy Inc.)</strong> | 대표이사: 오병문 | 사업자등록번호: 547-81-03408 | 혁신성장유형 벤처기업 확인 (제 20261111030084 호)
+            <strong>주식회사 엠파시 (Empasy Inc.)</strong> | 대표이사: 오병문 | 호스팅 제공자: 주식회사 엠파시 | 사업자등록번호: 547-81-03408<template v-if="ecommerceRegNo"> | 통신판매업신고번호: {{ ecommerceRegNo }}</template> | 혁신성장유형 벤처기업 확인 (제 20261111030084 호)
           </p>
           <p>
-            주소: 서울 금천구 가산디지털1로 205-27 2층 208호 | 대표번호: 0507-1360-8169 | 이메일: poh@empasy.com
+            주소: 서울특별시 금천구 가산디지털1로 205-27, 2층 208호 | 대표번호: 0507-1360-8169 | 이메일: poh@empasy.com
+          </p>
+          <p>
+            구매안전(에스크로) 서비스: 토스페이먼츠(Toss Payments) 결제대금 예치 적용 · 전자상거래법에 따른 청약철회 및 환불 보장
           </p>
         </div>
         <div class="footer-copy">
@@ -400,7 +405,8 @@ const route = useRoute();
 const router = useRouter();
 
 const isCommunityLayout = computed(() => route.meta.layout === 'community');
-const isDemoMode = computed(() => import.meta.env.VITE_DEMO_MODE !== 'false');
+const isDemoMode = computed(() => import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true');
+const ecommerceRegNo = (import.meta.env.VITE_ECOMMERCE_REG_NO as string | undefined)?.trim() || '';
 
 const mobileMenuOpen = ref(false);
 const loginPasswordInput = ref<HTMLInputElement | null>(null);

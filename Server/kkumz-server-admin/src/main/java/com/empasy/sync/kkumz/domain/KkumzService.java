@@ -1,6 +1,7 @@
 package com.empasy.sync.kkumz.domain;
 
 import com.empasy.sync.core.common.config.SystemConfigHolder;
+import com.empasy.sync.core.payment.TossPaymentsClient;
 import com.empasy.sync.kkumz.domain.KkumzDTO.*;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -8,6 +9,8 @@ import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationContextAware;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.stereotype.Service;
@@ -31,13 +34,41 @@ import java.util.concurrent.locks.ReentrantLock;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class KkumzService {
+public class KkumzService implements ApplicationContextAware {
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final ObjectProvider<KkumzAiGatewayService> aiGatewayProvider;
 
+    private ApplicationContext applicationContext;
+    private volatile TossPaymentsClient tossPaymentsClient;
     private KkumzAiGatewayService aiGatewayService;
+
+    @Override
+    public void setApplicationContext(ApplicationContext applicationContext) {
+        this.applicationContext = applicationContext;
+    }
+
+    public void setTossPaymentsClient(TossPaymentsClient tossPaymentsClient) {
+        this.tossPaymentsClient = tossPaymentsClient;
+    }
+
+    TossPaymentsClient tossPaymentsClient() {
+        TossPaymentsClient current = this.tossPaymentsClient;
+        if (current != null) {
+            return current;
+        }
+        if (this.applicationContext != null) {
+            try {
+                current = this.applicationContext.getBean(TossPaymentsClient.class);
+                this.tossPaymentsClient = current;
+                return current;
+            } catch (Exception e) {
+                log.debug("TossPaymentsClient 빈 조회 생략: {}", e.getMessage());
+            }
+        }
+        return null;
+    }
 
     @Setter(onMethod_ = @org.springframework.beans.factory.annotation.Autowired(required = false))
     private SyncServiceApiClient syncServiceApiClient;
@@ -540,6 +571,10 @@ public class KkumzService {
     @Transactional
     public Map<String, Object> createCommerceOrder(String siteSlug, CommerceOrderRequest req) {
         return runtime().createCommerceOrder(siteSlug, req);
+    }
+
+    public Map<String, Object> confirmCommerceOrderPayment(String siteSlug, ConfirmCommercePaymentRequest req) {
+        return runtime().confirmCommerceOrderPayment(siteSlug, req);
     }
 
     @Transactional

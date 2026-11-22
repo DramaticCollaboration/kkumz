@@ -1,6 +1,7 @@
 package com.empasy.sync.kkumz.system;
 
 import cn.hutool.crypto.digest.BCrypt;
+import com.empasy.sync.core.common.util.JwtUtil;
 import com.empasy.sync.core.i18n.I18nJsonResolver;
 import com.empasy.sync.core.i18n.SyncLocaleConstants;
 import com.empasy.sync.core.i18n.SyncMessageResolver;
@@ -35,24 +36,50 @@ public class KkumzSystemService {
         return raw.trim();
     }
 
+    public static String issueSignedToken(String username, List<String> roleCodes) {
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("토큰 발급 대상 사용자명이 비어 있습니다.");
+        }
+        Map<String, Object> claims = new LinkedHashMap<>();
+        claims.put("username", username.trim());
+        claims.put("roles", roleCodes != null ? roleCodes : List.of());
+        return JwtUtil.generateToken(username.trim(), null, JwtUtil.EXPIRE_TIME, claims);
+    }
+
     public static String extractUsernameFromToken(String xAccessToken, String authorization) {
         String rawToken = (xAccessToken != null && !xAccessToken.isBlank()) ? xAccessToken.trim() : authorization;
         if (rawToken == null || rawToken.isBlank()) {
             return null;
         }
         rawToken = rawToken.trim();
-        if (rawToken.startsWith("Bearer ") || rawToken.startsWith("bearer ")) {
+        if (rawToken.regionMatches(true, 0, "Bearer ", 0, 7)) {
             rawToken = rawToken.substring(7).trim();
         }
-        String prefix = "kkumz-jwt-token-";
-        if (rawToken.startsWith(prefix)) {
-            String body = rawToken.substring(prefix.length());
-            int lastDash = body.lastIndexOf('-');
-            if (lastDash > 0) {
-                return body.substring(0, lastDash).trim();
-            }
+        if (rawToken.isEmpty() || rawToken.chars().filter(ch -> ch == '.').count() != 2) {
+            return null;
         }
-        return rawToken.isEmpty() ? null : rawToken;
+        String verifiedSubject = JwtUtil.getUsername(rawToken, null);
+        return (verifiedSubject != null && !verifiedSubject.isBlank()) ? verifiedSubject.trim() : null;
+    }
+
+    public boolean isAdminUser(String username) {
+        if (username == null || username.isBlank()) {
+            return false;
+        }
+        try {
+            Integer cnt = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM sys_user_role ur
+                    JOIN sys_user u ON u.id = ur.user_id
+                    JOIN sys_role r ON r.id = ur.role_id
+                    WHERE LOWER(u.username) = LOWER(?) AND u.del_flag = 0
+                      AND (r.id = 'role_admin' OR UPPER(r.role_code) IN ('ROLE_ADMIN', 'ADMIN'))
+                    """, Integer.class, username.trim());
+            return cnt != null && cnt > 0;
+        } catch (Exception e) {
+            log.warn("관리자 역할 검증 조회 실패: username={}, err={}", username, e.getMessage());
+            return false;
+        }
     }
 
     @Transactional
@@ -167,7 +194,11 @@ public class KkumzSystemService {
         List<Map<String, Object>> roles = getUserRoles(userId);
         user.put("roles", roles);
 
-        String token = "kkumz-jwt-token-" + user.get("username") + "-" + System.currentTimeMillis();
+        List<String> roleCodes = roles.stream()
+                .map(r -> r.get("roleCode") != null ? String.valueOf(r.get("roleCode")) : "")
+                .filter(s -> !s.isBlank())
+                .toList();
+        String token = issueSignedToken(String.valueOf(user.get("username")), roleCodes);
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("token", token);
         res.put("userInfo", user);

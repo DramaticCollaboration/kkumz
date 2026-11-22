@@ -37,6 +37,12 @@ const router = createRouter({
       component: () => import('@/views/LiveSiteRendererView.vue'),
       meta: { layout: 'live', title: '라이브 멀티사이트' },
     },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'NotFoundView',
+      component: () => import('@/views/NotFoundView.vue'),
+      meta: { layout: 'community', title: '페이지를 찾을 수 없습니다' },
+    },
   ],
 });
 

@@ -15,12 +15,12 @@
               <Icon icon="ant-design:bulb-outlined" :size="16" />
             </div>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 mt-1.5 font-mono tabular-nums">
-            {{ summary.totalIdeas || 0 }}{{ t('appUi.kd202b4d7') }}
+          <div class="text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums">
+            {{ kpi.totalIdeas }}{{ t('appUi.kd202b4d7') }}
           </div>
-          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-            <span>{{ t('appUi.kf9344d9d') }} {{ summary.publishedIdeas || 0 }}{{ t('appUi.kd202b4d7') }}</span>
-            <span class="text-slate-400">{{ t('appUi.kf57ae64f') }} {{ summary.specVersionCount || 0 }}{{ t('appUi.k593f8a81') }}</span>
+          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1">
+            <span>{{ t('appUi.kf9344d9d') }} {{ kpi.publishedIdeas }}{{ t('appUi.kd202b4d7') }}</span>
+            <span class="text-slate-400">{{ t('appUi.kf57ae64f') }} {{ kpi.specCount }}{{ t('appUi.k593f8a81') }}</span>
           </div>
         </Card>
 
@@ -36,12 +36,12 @@
               <Icon icon="ant-design:global-outlined" :size="16" />
             </div>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 mt-1.5 font-mono tabular-nums">
-            {{ summary.activeSites || 0 }} / {{ summary.totalSites || 0 }}{{ t('appUi.k11600c9a') }}
+          <div class="text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums">
+            {{ kpi.activeSites }} / {{ kpi.totalSites }}{{ t('appUi.k11600c9a') }}
           </div>
-          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-            <span>{{ t('appUi.k72d116b0') }} {{ (summary.totalViews || 0).toLocaleString() }}{{ t('appUi.k2fc05c02') }}</span>
-            <span class="text-slate-400">{{ t('appUi.k224a2886') }} {{ (summary.totalLikes || 0).toLocaleString() }}{{ t('appUi.k11600c9a') }}</span>
+          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1">
+            <span>{{ t('appUi.k72d116b0') }} {{ kpi.totalViews.toLocaleString() }}{{ t('appUi.k2fc05c02') }}</span>
+            <span class="text-slate-400">{{ t('appUi.k224a2886') }} {{ kpi.totalLikes.toLocaleString() }}{{ t('appUi.k11600c9a') }}</span>
           </div>
         </Card>
 
@@ -57,12 +57,12 @@
               <Icon icon="ant-design:code-outlined" :size="16" />
             </div>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 mt-1.5 font-mono tabular-nums">
-            {{ summary.buildSuccessRate ?? 100 }}%
+          <div class="text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums">
+            {{ kpi.buildSuccessRate }}%
           </div>
-          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-            <span>{{ t('appUi.k23b64411') }} {{ summary.successBuilds || 0 }} / {{ summary.totalBuilds || 0 }}{{ t('appUi.k2fc05c02') }}</span>
-            <span class="text-slate-400">{{ t('appUi.k1380f27e') }} {{ summary.aiPatchedBuilds || 0 }}{{ t('appUi.kd202b4d7') }}</span>
+          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1">
+            <span>{{ t('appUi.k23b64411') }} {{ kpi.successBuilds }} / {{ kpi.totalBuilds }}{{ t('appUi.k2fc05c02') }}</span>
+            <span class="text-slate-400">{{ t('appUi.k1380f27e') }} {{ kpi.aiPatchedBuilds }}{{ t('appUi.kd202b4d7') }}</span>
           </div>
         </Card>
 
@@ -78,12 +78,12 @@
               <Icon icon="ant-design:team-outlined" :size="16" />
             </div>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 mt-1.5 font-mono tabular-nums">
-            {{ summary.openRecruits || 0 }}{{ t('appUi.k11600c9a') }}
+          <div class="text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums">
+            {{ kpi.openRecruits }}{{ t('appUi.k11600c9a') }}
           </div>
-          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-            <span>{{ t('appUi.kf1886487') }} {{ summary.activeMembers || 0 }}{{ t('appUi.k5a62fd50') }}</span>
-            <span class="text-slate-400">{{ t('appUi.k8155dc46') }} {{ summary.pendingApplicants || 0 }}{{ t('appUi.k5a62fd50') }}</span>
+          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1">
+            <span>{{ t('appUi.kf1886487') }} {{ kpi.activeMembers }}{{ t('appUi.k5a62fd50') }}</span>
+            <span class="text-slate-400">{{ t('appUi.k8155dc46') }} {{ kpi.pendingApplicants }}{{ t('appUi.k5a62fd50') }}</span>
           </div>
         </Card>
 
@@ -99,12 +99,12 @@
               <Icon icon="ant-design:thunderbolt-outlined" :size="16" />
             </div>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 mt-1.5 font-mono tabular-nums">
-            {{ (summary.totalAiPromptCalls || 0).toLocaleString() }}{{ t('appUi.kd202b4d7') }}
+          <div class="text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums">
+            {{ kpi.totalAiPromptCalls.toLocaleString() }}{{ t('appUi.kd202b4d7') }}
           </div>
-          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-            <span>{{ t('appUi.kc03dab82') }} {{ summary.namingCount || 0 }} {{ t('appUi.k02d9bd51') }} {{ summary.logoCount || 0 }}</span>
-            <span class="text-slate-400">{{ t('appUi.k86f31e80') }} {{ summary.screenBlueprintCount || 0 }}</span>
+          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1">
+            <span>{{ t('appUi.kc03dab82') }} {{ kpi.namingCount }} {{ t('appUi.k02d9bd51') }} {{ kpi.logoCount }}</span>
+            <span class="text-slate-400">{{ t('appUi.k86f31e80') }} {{ kpi.specCount }}</span>
           </div>
         </Card>
 
@@ -118,21 +118,21 @@
             <div class="text-xs text-slate-500 font-semibold">{{ t('appUi.k8bc10015') }}</div>
             <div
               class="w-7 h-7 rounded-lg flex items-center justify-center"
-              :class="(summary.pendingReports || 0) > 0 ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 text-slate-500'"
+              :class="kpi.pendingReports > 0 ? 'bg-rose-50 text-rose-600' : 'bg-slate-100 text-slate-500'"
             >
               <Icon icon="ant-design:safety-certificate-outlined" :size="16" />
             </div>
           </div>
           <div
-            class="text-2xl font-extrabold mt-1.5 font-mono tabular-nums"
-            :class="(summary.pendingReports || 0) > 0 ? 'text-rose-600' : 'text-slate-700'"
+            class="text-2xl font-extrabold mt-1.5 tabular-nums"
+            :class="kpi.pendingReports > 0 ? 'text-rose-600' : 'text-slate-700'"
           >
-            {{ summary.pendingReports || 0 }}{{ t('appUi.kd202b4d7') }}
+            {{ kpi.pendingReports }}{{ t('appUi.kd202b4d7') }}
           </div>
-          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between">
-            <span>{{ t('appUi.k620e6a6f') }} {{ summary.totalReports || 0 }}{{ t('appUi.kd202b4d7') }}</span>
-            <span :class="(summary.pendingReports || 0) > 0 ? 'text-rose-500 font-semibold' : 'text-slate-400'">
-              {{ (summary.pendingReports || 0) > 0 ? t('appUi.k348477d0') : t('appUi.k98b3a353') }}
+          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1">
+            <span>{{ t('appUi.k620e6a6f') }} {{ kpi.totalReports }}{{ t('appUi.kd202b4d7') }}</span>
+            <span :class="kpi.pendingReports > 0 ? 'text-rose-500 font-semibold' : 'text-slate-400'">
+              {{ kpi.pendingReports > 0 ? t('appUi.k348477d0') : t('appUi.k98b3a353') }}
             </span>
           </div>
         </Card>
@@ -329,6 +329,41 @@
   const reportItems = computed(() => {
     const list = summary.value?.recentReports;
     return Array.isArray(list) ? list : [];
+  });
+
+  const kpi = computed(() => {
+    const s = summary.value || {};
+    const sitesByTypeCount = siteTypeItems.value.reduce((acc, item) => acc + item.count, 0);
+    const derivedViews = siteTypeItems.value.reduce((acc, item) => acc + item.totalViews, 0);
+    const derivedLikes = siteTypeItems.value.reduce((acc, item) => acc + item.totalLikes, 0);
+    const totalSites = Number(s.totalSites ?? sitesByTypeCount ?? 0);
+    const activeSites = Number(s.activeSites ?? totalSites);
+    const pendingReports = Number(s.pendingReports ?? 0);
+    const totalReports = Number(s.totalReports ?? Math.max(pendingReports, reportItems.value.length));
+    const namingCount = Number(s.namingCount ?? s.totalNameSuggestions ?? 0);
+    const logoCount = Number(s.logoCount ?? s.totalLogoSuggestions ?? 0);
+    const specCount = Number(s.specCount ?? s.screenBlueprintCount ?? s.specVersionCount ?? s.totalScreenSpecs ?? 0);
+    return {
+      totalIdeas: Number(s.totalIdeas ?? 0),
+      publishedIdeas: Number(s.publishedIdeas ?? activeSites),
+      activeSites,
+      totalSites,
+      totalViews: Number(s.totalViews ?? derivedViews),
+      totalLikes: Number(s.totalLikes ?? derivedLikes),
+      buildSuccessRate: s.buildSuccessRate ?? 100,
+      successBuilds: Number(s.successBuilds ?? 0),
+      totalBuilds: Number(s.totalBuilds ?? 0),
+      aiPatchedBuilds: Number(s.aiPatchedBuilds ?? s.aiHealedBuilds ?? 0),
+      openRecruits: Number(s.openRecruits ?? 0),
+      activeMembers: Number(s.activeMembers ?? s.activeTeamMembers ?? 0),
+      pendingApplicants: Number(s.pendingApplicants ?? 0),
+      totalAiPromptCalls: Number(s.totalAiPromptCalls ?? namingCount + logoCount + specCount),
+      namingCount,
+      logoCount,
+      specCount,
+      pendingReports,
+      totalReports,
+    };
   });
 
   function formatSiteType(type: string) {

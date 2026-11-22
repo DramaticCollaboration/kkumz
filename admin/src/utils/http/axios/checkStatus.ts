@@ -1,14 +1,6 @@
-import { KOREAN_AUTH_ERROR_KEYWORDS } from '/@/locales/koPatterns';
-/**
- * @fileoverview HTTP 표준 상태 코드(400, 401, 403, 404, 500, 502, 504)별 에러 메시지 매핑
- * @description
- *  - 다국어(i18n) 지원 및 사용자 친화적 에러 토스트/모달 출력
- */
 import type { ErrorMessageMode } from '/#/axios';
 import { useMessage } from '/@/hooks/web/useMessage';
 import { useI18n } from '/@/hooks/web/useI18n';
-// import router from '/@/router';
-// import { PageEnum } from '/@/enums/pageEnum';
 import { useUserStoreWithOut } from '/@/store/modules/user';
 import projectSetting from '/@/settings/projectSetting';
 import { SessionTimeoutProcessingEnum } from '/@/enums/appEnum';
@@ -16,6 +8,17 @@ import { SessionTimeoutProcessingEnum } from '/@/enums/appEnum';
 const { createMessage, createErrorModal } = useMessage();
 const error = createMessage.error!;
 const stp = projectSetting.sessionTimeoutProcessing;
+
+let isHandlingUnauthorized = false;
+
+export function resetUnauthorizedGuard(): void {
+  isHandlingUnauthorized = false;
+}
+
+function isOnLoginPage(): boolean {
+  if (typeof window === 'undefined') return false;
+  return window.location.pathname === '/login' || window.location.hash.startsWith('#/login');
+}
 
 export function checkStatus(status: number, msg: string, errorMessageMode: ErrorMessageMode = 'message', isLoginApi = false): void {
   const { t } = useI18n();
@@ -26,25 +29,31 @@ export function checkStatus(status: number, msg: string, errorMessageMode: Error
     case 400:
       errMessage = `${msg}`;
       break;
-    // 401: Not logged in
-    // Jump to the login page if not logged in, and carry the path of the current page
-    // Return to the current page after successful login. This step needs to be operated on the login page.
     case 401:
     case 510:
       userStore.setToken(undefined);
+      if (!isLoginApi && isOnLoginPage()) {
+        return;
+      }
       errMessage = msg || t('sys.api.errMsg401');
-      if (!isLoginApi) {
+      if (!isLoginApi && !isHandlingUnauthorized) {
+        isHandlingUnauthorized = true;
+        const releaseGuard = () => {
+          setTimeout(() => {
+            isHandlingUnauthorized = false;
+          }, 1500);
+        };
         if (stp === SessionTimeoutProcessingEnum.PAGE_COVERAGE) {
           userStore.setSessionTimeout(true);
+          releaseGuard();
         } else {
-          userStore.logout(true);
+          Promise.resolve(userStore.logout(true)).catch(() => undefined).finally(releaseGuard);
         }
       }
       break;
     case 403:
       errMessage = msg || t('sys.api.errMsg403');
       break;
-    // 404 요청이 존재하지 않습니다.
     case 404:
       errMessage = msg || t('sys.api.errMsg404');
       break;
@@ -55,13 +64,7 @@ export function checkStatus(status: number, msg: string, errorMessageMode: Error
       errMessage = t('sys.api.errMsg408');
       break;
     case 500:
-      if (!isLoginApi && msg && KOREAN_AUTH_ERROR_KEYWORDS.some((kw) => msg.includes(kw))) {
-        userStore.setToken(undefined);
-        errMessage = msg;
-        userStore.logout(true);
-      } else {
-        errMessage = msg || t('sys.api.errMsg500');
-      }
+      errMessage = msg || t('sys.api.errMsg500');
       break;
     case 501:
       errMessage = t('sys.api.errMsg501');

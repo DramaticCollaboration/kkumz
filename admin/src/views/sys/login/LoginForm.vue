@@ -122,7 +122,8 @@
   const loading = ref(false);
   const rememberMe = ref(true);
   const showCaptcha = ref(false);
-  const showDemoAccounts = ref(true);
+  const showDemoAccounts = ref(false);
+  const isDemoMode = computed(() => import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true');
   const failedCount = ref(0);
 
   const formData = reactive({

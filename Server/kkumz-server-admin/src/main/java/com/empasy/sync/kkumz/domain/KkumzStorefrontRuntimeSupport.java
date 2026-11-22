@@ -1,7 +1,10 @@
 package com.empasy.sync.kkumz.domain;
 
+import com.empasy.sync.core.payment.TossPaymentConfirmResponse;
+import com.empasy.sync.core.payment.TossPaymentsClient;
 import com.empasy.sync.kkumz.domain.KkumzDTO.*;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -286,6 +289,11 @@ class KkumzStorefrontRuntimeSupport {
         String receiverPhone = req.getReceiverPhone().trim();
         String receiverAddress = req.getReceiverAddress().trim();
         String resolvedSlug = String.valueOf(site.get("siteSlug"));
+        String buyerUsername = root.accessMeta().resolveCurrentUsernameFromRequest();
+        if (buyerUsername == null || buyerUsername.isBlank()) {
+            buyerUsername = receiverName;
+        }
+        Long buyerMemberId = resolveMemberId(buyerUsername);
 
         if (root.syncServiceApiClient() != null) {
             try {
@@ -296,8 +304,8 @@ class KkumzStorefrontRuntimeSupport {
                 orderPayload.put("receiverPhone", receiverPhone);
                 orderPayload.put("receiverAddress", receiverAddress);
                 orderPayload.put("note", req.getNote() != null ? req.getNote() : "");
-                if (req.getDiscountAmount() != null) {
-                    orderPayload.put("discountAmount", req.getDiscountAmount());
+                if (req.getCouponCode() != null && !req.getCouponCode().isBlank()) {
+                    orderPayload.put("couponCode", req.getCouponCode().trim());
                 }
                 Map<String, Object> apiResult = root.syncServiceApiClient().createShopOrder(shopSiteId, resolvedSlug, orderPayload);
                 String orderSn = String.valueOf(apiResult.getOrDefault("orderSn", "KKUMZ-" + Instant.now().toEpochMilli()));
@@ -307,12 +315,13 @@ class KkumzStorefrontRuntimeSupport {
                 root.accessMeta().createNotification(
                         String.valueOf(site.get("ownerUsername")),
                         "COMMERCE_ORDER",
-                        "[" + site.get("siteName") + "] 신규 주문 접수 (" + orderSn + ")",
-                        receiverName + " 고객님이 '" + productName + "' " + quantity + "건(" + payAmount + "원)을 주문했습니다.",
+                        "[" + site.get("siteName") + "] 신규 주문 접수 (결제 대기: " + orderSn + ")",
+                        receiverName + " 고객님이 '" + productName + "' " + quantity + "건(" + payAmount + "원) 주문을 생성했습니다.",
                         "/s/" + resolvedSlug
                 );
                 apiResult.put("shopSiteId", shopSiteId);
-                apiResult.putIfAbsent("status", "PAID_READY_FOR_SHIPMENT");
+                apiResult.put("status", "PENDING_PAYMENT");
+                apiResult.put("paymentRequired", true);
                 apiResult.putIfAbsent("orderedAt", Timestamp.from(Instant.now()));
                 return apiResult;
             } catch (Exception e) {
@@ -347,29 +356,43 @@ class KkumzStorefrontRuntimeSupport {
         Long categoryId = prod.get("product_category_id") != null ? ((Number) prod.get("product_category_id")).longValue() : null;
         BigDecimal promo = (BigDecimal) prod.get("promotion_price");
         BigDecimal base = (BigDecimal) prod.get("price");
-        BigDecimal unitPrice = (promo != null && promo.compareTo(BigDecimal.ZERO) > 0) ? promo : base;
+        BigDecimal unitPrice = ((promo != null && promo.compareTo(BigDecimal.ZERO) > 0) ? promo : base)
+                .setScale(0, RoundingMode.HALF_UP);
         int currentStock = prod.get("stock") != null ? ((Number) prod.get("stock")).intValue() : 0;
         if (currentStock < quantity) {
             throw new IllegalStateException("상품 재고가 부족합니다: 현재 재고=" + currentStock + ", 요청 수량=" + quantity);
         }
 
-        BigDecimal totalAmount = unitPrice.multiply(BigDecimal.valueOf(quantity));
-        BigDecimal requestedDiscount = req.getDiscountAmount() != null ? req.getDiscountAmount() : BigDecimal.ZERO;
-        BigDecimal appliedDiscount = requestedDiscount.compareTo(BigDecimal.ZERO) > 0
-                ? requestedDiscount.min(totalAmount)
-                : BigDecimal.ZERO;
-        BigDecimal payAmount = totalAmount.subtract(appliedDiscount);
+        // 클라이언트 임의 discountAmount는 절대 신뢰하지 않고 DB sms_coupon 검증을 통해서만 할인을 적용합니다.
+        BigDecimal totalAmount = unitPrice.multiply(BigDecimal.valueOf(quantity)).setScale(0, RoundingMode.HALF_UP);
+        BigDecimal appliedDiscount = resolveVerifiedCouponDiscount(shopSiteId, req.getCouponCode(), totalAmount);
+        BigDecimal payAmount = totalAmount.subtract(appliedDiscount).setScale(0, RoundingMode.HALF_UP);
+        if (payAmount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalStateException("결제 금액은 0원보다 커야 합니다.");
+        }
+
+        int stockUpdated = root.shopJdbcTemplate().update("""
+                UPDATE pms_product SET stock = stock - ?
+                WHERE id = ? AND site_id = ? AND delete_status = 0 AND stock >= ?
+                """,
+                quantity, resolvedProductId, shopSiteId, quantity
+        );
+        if (stockUpdated == 0) {
+            throw new IllegalStateException("동시 주문으로 상품 재고가 부족합니다: productId=" + resolvedProductId);
+        }
+
+        // status=0(결제 대기 / PENDING_PAYMENT), pay_type=0(미결제) — Toss Payments PG 승인 완료 전까지 결제 완료 처리 금지
         Long orderId = root.shopJdbcTemplate().queryForObject("""
                 INSERT INTO oms_order (
                     site_id, member_id, order_sn, create_time, member_username,
                     total_amount, pay_amount, freight_amount, promotion_amount, integration_amount, coupon_amount, discount_amount,
                     pay_type, source_type, status, order_type,
                     receiver_name, receiver_phone, receiver_detail_address, note, confirm_status, delete_status
-                ) VALUES (?, 1001, ?, CURRENT_TIMESTAMP, ?, ?, ?, 0.00, 0.00, 0.00, ?, ?, 1, 1, 1, 0, ?, ?, ?, ?, 0, 0)
+                ) VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?, ?, ?, 0.00, 0.00, 0.00, ?, ?, 0, 1, 0, 0, ?, ?, ?, ?, 0, 0)
                 RETURNING id
                 """,
                 Long.class,
-                shopSiteId, orderSn, receiverName, totalAmount, payAmount, appliedDiscount, appliedDiscount,
+                shopSiteId, buyerMemberId, orderSn, buyerUsername, totalAmount, payAmount, appliedDiscount, appliedDiscount,
                 receiverName, receiverPhone, receiverAddress,
                 req.getNote() != null ? req.getNote() : ""
         );
@@ -384,22 +407,7 @@ class KkumzStorefrontRuntimeSupport {
                 productSn, unitPrice, quantity, categoryId, payAmount
         );
 
-        root.shopJdbcTemplate().update("""
-                UPDATE pms_product SET stock = GREATEST(0, stock - ?), sale = sale + ?
-                WHERE id = ?
-                """,
-                quantity, quantity, resolvedProductId
-        );
-
         int remainingStock = Math.max(0, currentStock - quantity);
-
-        root.accessMeta().createNotification(
-                String.valueOf(site.get("ownerUsername")),
-                "COMMERCE_ORDER",
-                "[" + site.get("siteName") + "] 신규 주문 접수 (" + orderSn + ")",
-                receiverName + " 고객님이 '" + productName + "' " + quantity + "건(" + payAmount + "원)을 주문했습니다.",
-                "/s/" + site.get("siteSlug")
-        );
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("orderId", orderId);
@@ -415,9 +423,161 @@ class KkumzStorefrontRuntimeSupport {
         result.put("remainingStock", remainingStock);
         result.put("receiverName", receiverName);
         result.put("note", req.getNote() != null ? req.getNote() : "");
-        result.put("status", "PAID_READY_FOR_SHIPMENT");
+        result.put("status", "PENDING_PAYMENT");
+        result.put("paymentRequired", true);
         result.put("orderedAt", Timestamp.from(Instant.now()));
         return result;
+    }
+
+    /**
+     * Toss Payments PG 결제 승인 결과를 서버 원장(oms_order.pay_amount)과 대조 검증한 뒤에만
+     * 주문 상태를 결제 완료(status=1 / PAID_READY_FOR_SHIPMENT)로 전이합니다.
+     */
+    Map<String, Object> confirmCommerceOrderPayment(String siteSlug, ConfirmCommercePaymentRequest req) {
+        if (req == null || req.getPaymentKey() == null || req.getPaymentKey().isBlank()) {
+            throw new IllegalArgumentException("결제 키(paymentKey)는 필수입니다.");
+        }
+        String orderSn = (req.getOrderSn() != null && !req.getOrderSn().isBlank())
+                ? req.getOrderSn().trim()
+                : (req.getOrderId() != null ? req.getOrderId().trim() : "");
+        if (orderSn.isBlank()) {
+            throw new IllegalArgumentException("주문번호(orderSn)는 필수입니다.");
+        }
+
+        Map<String, Object> site = root.accessMeta().findSiteByIdOrSlug(siteSlug);
+        root.accessMeta().assertSiteReadable(site);
+        Long shopSiteId = site.get("shopSiteId") != null ? ((Number) site.get("shopSiteId")).longValue() : null;
+        if (shopSiteId == null || root.shopJdbcTemplate() == null) {
+            throw new IllegalStateException("SyncShop 결제 원장 데이터베이스 연결이 초기화되지 않았습니다.");
+        }
+
+        TossPaymentsClient tossClient = root.tossPaymentsClient();
+        if (tossClient == null) {
+            throw new IllegalStateException("TossPaymentsClient가 구성되지 않아 결제를 승인할 수 없습니다.");
+        }
+
+        List<Map<String, Object>> orders = root.shopJdbcTemplate().queryForList("""
+                SELECT id, order_sn AS "orderSn", member_username AS "memberUsername",
+                       pay_amount AS "payAmount", status, receiver_name AS "receiverName"
+                FROM oms_order
+                WHERE order_sn = ? AND site_id = ? AND delete_status = 0
+                LIMIT 1
+                """, orderSn, shopSiteId);
+        if (orders.isEmpty()) {
+            throw new IllegalArgumentException("결제 승인 대상 주문을 찾을 수 없습니다: " + orderSn);
+        }
+
+        Map<String, Object> order = orders.get(0);
+        Long orderId = ((Number) order.get("id")).longValue();
+        int currentStatus = order.get("status") instanceof Number n ? n.intValue() : -1;
+        if (currentStatus != 0) {
+            throw new IllegalStateException("결제 대기 상태(PENDING_PAYMENT)인 주문만 승인할 수 있습니다: currentStatus=" + currentStatus);
+        }
+
+        String currentUser = root.accessMeta().resolveCurrentUsernameFromRequest();
+        String orderMember = order.get("memberUsername") != null ? String.valueOf(order.get("memberUsername")).trim() : "";
+        if (root.accessMeta().isHttpRequestActive() && currentUser != null && !currentUser.isBlank()
+                && !orderMember.isBlank() && !currentUser.equalsIgnoreCase(orderMember)
+                && !root.accessMeta().isAdminUser(currentUser)) {
+            throw new SecurityException("[403] 본인의 주문만 결제 승인할 수 있습니다.");
+        }
+
+        BigDecimal dbPayAmount = order.get("payAmount") instanceof BigDecimal bd
+                ? bd.setScale(0, RoundingMode.HALF_UP)
+                : new BigDecimal(String.valueOf(order.get("payAmount"))).setScale(0, RoundingMode.HALF_UP);
+        long expectedAmount = dbPayAmount.longValueExact();
+
+        TossPaymentConfirmResponse confirmed = tossClient.confirmPayment(req.getPaymentKey().trim(), orderSn, expectedAmount);
+
+        int updated = root.shopJdbcTemplate().update("""
+                UPDATE oms_order
+                SET status = 1, pay_type = 1, payment_time = CURRENT_TIMESTAMP, modify_time = CURRENT_TIMESTAMP
+                WHERE id = ? AND status = 0
+                """, orderId);
+        if (updated != 1) {
+            throw new IllegalStateException("이미 결제 처리되었거나 취소된 주문입니다: " + orderSn);
+        }
+
+        List<Map<String, Object>> items = root.shopJdbcTemplate().queryForList(
+                "SELECT product_id AS \"productId\", product_name AS \"productName\", product_quantity AS \"quantity\" FROM oms_order_item WHERE order_id = ?",
+                orderId
+        );
+        String summaryProductName = "브랜드 상품";
+        int totalQty = 0;
+        for (Map<String, Object> item : items) {
+            Long pid = item.get("productId") != null ? ((Number) item.get("productId")).longValue() : null;
+            int qty = item.get("quantity") instanceof Number qn ? qn.intValue() : 1;
+            totalQty += qty;
+            if (item.get("productName") != null) {
+                summaryProductName = String.valueOf(item.get("productName"));
+            }
+            if (pid != null) {
+                root.shopJdbcTemplate().update("UPDATE pms_product SET sale = sale + ? WHERE id = ?", qty, pid);
+            }
+        }
+
+        root.accessMeta().createNotification(
+                String.valueOf(site.get("ownerUsername")),
+                "COMMERCE_ORDER",
+                "[" + site.get("siteName") + "] 결제 완료 신규 주문 (" + orderSn + ")",
+                order.get("receiverName") + " 고객님이 '" + summaryProductName + "' " + Math.max(1, totalQty) + "건(" + expectedAmount + "원) 결제를 완료했습니다.",
+                "/s/" + site.get("siteSlug")
+        );
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("orderId", orderId);
+        res.put("orderSn", orderSn);
+        res.put("shopSiteId", shopSiteId);
+        res.put("paymentKey", confirmed.getPaymentKey());
+        res.put("payAmount", dbPayAmount);
+        res.put("method", confirmed.getMethod());
+        res.put("approvedAt", confirmed.getApprovedAt());
+        res.put("receiptUrl", confirmed.getReceiptUrl());
+        res.put("status", "PAID_READY_FOR_SHIPMENT");
+        return res;
+    }
+
+    private BigDecimal resolveVerifiedCouponDiscount(Long shopSiteId, String couponCode, BigDecimal totalAmount) {
+        if (couponCode == null || couponCode.isBlank() || root.shopJdbcTemplate() == null) {
+            return BigDecimal.ZERO;
+        }
+        List<Map<String, Object>> coupons = root.shopJdbcTemplate().queryForList("""
+                SELECT amount, min_point AS "minPoint"
+                FROM sms_coupon
+                WHERE site_id = ? AND UPPER(code) = UPPER(?)
+                LIMIT 1
+                """, shopSiteId, couponCode.trim());
+        if (coupons.isEmpty()) {
+            throw new IllegalArgumentException("유효하지 않은 쿠폰 코드입니다: " + couponCode);
+        }
+        Map<String, Object> coupon = coupons.get(0);
+        BigDecimal minPoint = coupon.get("minPoint") instanceof BigDecimal bd ? bd : BigDecimal.ZERO;
+        if (totalAmount.compareTo(minPoint) < 0) {
+            throw new IllegalArgumentException("쿠폰 최소 주문 금액(" + minPoint.toPlainString() + "원)을 충족하지 않습니다.");
+        }
+        BigDecimal amount = coupon.get("amount") instanceof BigDecimal bd ? bd : BigDecimal.ZERO;
+        if (amount.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ZERO;
+        }
+        BigDecimal maxDiscount = totalAmount.subtract(BigDecimal.ONE).max(BigDecimal.ZERO);
+        return amount.min(maxDiscount).setScale(0, RoundingMode.HALF_UP);
+    }
+
+    private Long resolveMemberId(String username) {
+        if (username == null || username.isBlank()) {
+            return 0L;
+        }
+        try {
+            List<Map<String, Object>> rows = root.shopJdbcTemplate() != null
+                    ? root.shopJdbcTemplate().queryForList("SELECT id FROM ums_member WHERE username = ? LIMIT 1", username.trim())
+                    : List.of();
+            if (!rows.isEmpty() && rows.get(0).get("id") instanceof Number n) {
+                return n.longValue();
+            }
+        } catch (Exception e) {
+            log.debug("회원 ID 조회 생략: {}", e.getMessage());
+        }
+        return Math.abs((long) username.trim().hashCode());
     }
 
     Map<String, Object> submitCmsForm(String siteSlug, CmsFormSubmitRequest req) {

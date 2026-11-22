@@ -94,14 +94,11 @@ public class KkumzSystemController {
     }
 
     private String resolveUsername(String usernameParam, String xAccessToken, String authorization) {
-        if (usernameParam != null && !usernameParam.isBlank()) {
-            return usernameParam.trim();
-        }
         String extracted = KkumzSystemService.extractUsernameFromToken(xAccessToken, authorization);
         if (extracted != null && !extracted.isBlank()) {
             return extracted;
         }
-        throw new IllegalArgumentException(SyncMessageResolver.resolve("auth.login.required"));
+        throw new SecurityException("[401] " + SyncMessageResolver.resolve("auth.login.required"));
     }
 
     @GetMapping("/user/list")

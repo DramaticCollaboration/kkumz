@@ -1,18 +1,23 @@
 server:
   port: ${SERVER_PORT:8080}
-
+  shutdown: graceful
 spring:
   datasource:
     driver-class-name: org.postgresql.Driver
     url: ${SPRING_DATASOURCE_URL}
     username: ${SPRING_DATASOURCE_USERNAME}
     password: ${SPRING_DATASOURCE_PASSWORD}
+    hikari:
+      maximum-pool-size: ${DB_POOL_MAX:15}
+      connection-timeout: 5000
+      max-lifetime: 1800000
   data:
     redis:
       host: ${SPRING_DATA_REDIS_HOST}
       port: ${SPRING_DATA_REDIS_PORT:6379}
       password: ${SPRING_DATA_REDIS_PASSWORD}
-
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
 kkumz:
   integration:
     cms-base-url: ${KKUMZ_CMS_BASE_URL}
@@ -35,4 +40,23 @@ kkumz:
     upload-dir: ${KKUMZ_STORAGE_UPLOAD_DIR}
     public-prefix: ${KKUMZ_STORAGE_PUBLIC_PREFIX:/api/v1/kkumz/assets/files}
   nacos:
-    enabled: true
+    enabled: false
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+      probes:
+        enabled: true
+    env:
+      show-values: never
+    configprops:
+      show-values: never
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

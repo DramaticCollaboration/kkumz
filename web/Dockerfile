@@ -1,16 +1,16 @@
 # ===================================================================
 # Kkumz Web (사용자 포털 & AI 스튜디오) Nginx Web Server (Hybrid Multi-Stage)
 # ===================================================================
-FROM node:22-alpine AS builder
+FROM node:22.14-alpine AS builder
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@9.12.1 --activate
 COPY web/ ./
 RUN if [ ! -f dist/index.html ]; then \
-      (pnpm install --no-frozen-lockfile || npm install --legacy-peer-deps) && \
+      (pnpm install --frozen-lockfile || npm install --legacy-peer-deps) && \
       (pnpm run build || npm run build); \
     fi
 
-FROM nginx:alpine
+FROM nginx:1.27-alpine
 ENV TZ=Asia/Seoul
 RUN echo 'server { \
     listen 80; \
@@ -43,4 +43,8 @@ RUN echo 'server { \
 
 COPY --from=builder /app/dist /usr/share/nginx/html
 EXPOSE 80
+RUN sed -i "s|/run/nginx.pid|/tmp/nginx.pid|g; s|/var/run/nginx.pid|/tmp/nginx.pid|g" /etc/nginx/nginx.conf && \
+    chown -R nginx:nginx /usr/share/nginx/html /var/cache/nginx /var/log/nginx /etc/nginx/conf.d /var/run
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD wget -qO- http://127.0.0.1:80/ >/dev/null 2>&1 || exit 1
 CMD ["nginx", "-g", "daemon off;"]

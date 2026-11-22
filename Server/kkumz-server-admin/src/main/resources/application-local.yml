@@ -1,6 +1,5 @@
 server:
   port: ${SERVER_PORT:9580}
-
 spring:
   datasource:
     driver-class-name: org.postgresql.Driver
@@ -15,7 +14,6 @@ spring:
       host: ${SPRING_DATA_REDIS_HOST:${REDIS_HOST:localhost}}
       port: ${SPRING_DATA_REDIS_PORT:${REDIS_PORT:6379}}
       password: ${SPRING_DATA_REDIS_PASSWORD:}
-
 kkumz:
   integration:
     cms-base-url: ${KKUMZ_CMS_BASE_URL:http://localhost:18085}
@@ -39,7 +37,6 @@ kkumz:
     public-prefix: ${KKUMZ_STORAGE_PUBLIC_PREFIX:/api/v1/kkumz/assets/files}
   nacos:
     enabled: false
-
 agentscope:
   agent:
     id: ${SYNC_AGENT_ID:KKUMZ_STUDIO}
@@ -51,3 +48,7 @@ agentscope:
     model-name: ${SYNC_LLM_MODEL:morph-glm53flash}
     timeout-seconds: 90
     max-retries: 3
+sync:
+  security:
+    encryption:
+      master-key: ${ENCRYPTION_MASTER_KEY:${SYNC_ENCRYPT_SALT:SyncSeriesSecretSalt@2026}}

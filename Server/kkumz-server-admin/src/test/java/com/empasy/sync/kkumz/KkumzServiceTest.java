@@ -82,7 +82,7 @@ class KkumzServiceTest {
 
         // 2) 로그인한 소유자(soyeon.jeju) 요청 시 본인 아이디어 정상 반환
         mockMvc.perform(get("/api/v1/kkumz/ideas")
-                        .header("X-Access-Token", "kkumz-jwt-token-soyeon.jeju-1700000001"))
+                        .header("X-Access-Token", KkumzSystemService.issueSignedToken("soyeon.jeju", List.of("ROLE_CREATOR"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.result[0].id").value("idea-kkumz-001"))
@@ -122,7 +122,7 @@ class KkumzServiceTest {
         when(jdbcTemplate.queryForList(contains("FROM sys_permission"), any(Object[].class))).thenReturn(List.of(rootMenu, childMenu));
 
         mockMvc.perform(get("/api/v1/kkumz/sys/permission/getUserPermissionByToken")
-                        .header("X-Access-Token", "kkumz-jwt-token-admin-1700000000"))
+                        .header("X-Access-Token", KkumzSystemService.issueSignedToken("admin", List.of("ROLE_ADMIN"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.result.menu[0].path").value("/dashboard"))
@@ -166,7 +166,7 @@ class KkumzServiceTest {
     }
 
     @Test
-    @DisplayName("4. [멀티사이트 실주문 처리] SyncShop oms_order 생성 및 pms_product 재고 차감 검증")
+    @DisplayName("4. [멀티사이트 실주문 처리] SyncShop oms_order PENDING_PAYMENT 생성, 원자적 재고 차감 및 Toss PG 승인 검증")
     void testCreateCommerceOrder() {
         Map<String, Object> siteRow = new LinkedHashMap<>();
         siteRow.put("id", "site-kkumz-001");
@@ -190,6 +190,8 @@ class KkumzServiceTest {
                 .thenReturn(List.of(siteRow));
         when(shopJdbcTemplate.queryForList(contains("FROM pms_product WHERE id = ?"), eq(201L), eq(2L)))
                 .thenReturn(List.of(prodRow));
+        when(shopJdbcTemplate.update(contains("UPDATE pms_product SET stock = stock - ?"), eq(2), eq(201L), eq(2L), eq(2)))
+                .thenReturn(1);
         when(shopJdbcTemplate.queryForObject(contains("INSERT INTO oms_order"), eq(Long.class), any(Object[].class)))
                 .thenReturn(9001L);
 
@@ -199,14 +201,49 @@ class KkumzServiceTest {
                 .receiverName("홍길동")
                 .receiverPhone("010-1111-2222")
                 .receiverAddress("서울특별시 성동구 성수이로 77")
+                .discountAmount(new BigDecimal("50000")) // 미검증 클라이언트 할인액은 무시되어야 함
                 .build();
 
         Map<String, Object> orderResult = kkumzService.createCommerceOrder("matcha-atelier", req);
         assertEquals(9001L, orderResult.get("orderId"));
-        assertEquals(new BigDecimal("72000.00"), orderResult.get("payAmount"));
-        assertEquals("PAID_READY_FOR_SHIPMENT", orderResult.get("status"));
+        assertEquals(0, new BigDecimal("72000").compareTo((BigDecimal) orderResult.get("payAmount")));
+        assertEquals(0, BigDecimal.ZERO.compareTo((BigDecimal) orderResult.get("discountAmount")));
+        assertEquals("PENDING_PAYMENT", orderResult.get("status"));
         verify(shopJdbcTemplate, times(1)).update(contains("INSERT INTO oms_order_item"), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(shopJdbcTemplate, times(1)).update(contains("UPDATE pms_product SET stock"), eq(2), eq(2), eq(201L));
+        verify(shopJdbcTemplate, times(1)).update(contains("UPDATE pms_product SET stock = stock - ?"), eq(2), eq(201L), eq(2L), eq(2));
+
+        // Toss Payments PG 검증 후 PAID_READY_FOR_SHIPMENT 전이 검증
+        String createdOrderSn = String.valueOf(orderResult.get("orderSn"));
+        com.empasy.sync.core.payment.TossPaymentsClient mockToss = Mockito.mock(com.empasy.sync.core.payment.TossPaymentsClient.class);
+        when(mockToss.confirmPayment("pay_key_test_001", createdOrderSn, 72000L))
+                .thenReturn(com.empasy.sync.core.payment.TossPaymentConfirmResponse.builder()
+                        .paymentKey("pay_key_test_001")
+                        .orderId(createdOrderSn)
+                        .status("DONE")
+                        .totalAmount(72000L)
+                        .method("카드")
+                        .approvedAt("2026-11-22T10:30:00+09:00")
+                        .build());
+        kkumzService.setTossPaymentsClient(mockToss);
+
+        Map<String, Object> orderRow = new LinkedHashMap<>();
+        orderRow.put("id", 9001L);
+        orderRow.put("orderSn", createdOrderSn);
+        orderRow.put("memberUsername", "홍길동");
+        orderRow.put("payAmount", new BigDecimal("72000"));
+        orderRow.put("status", 0);
+        orderRow.put("receiverName", "홍길동");
+        when(shopJdbcTemplate.queryForList(contains("FROM oms_order"), eq(createdOrderSn), eq(2L)))
+                .thenReturn(List.of(orderRow));
+        when(shopJdbcTemplate.update(contains("UPDATE oms_order"), eq(9001L)))
+                .thenReturn(1);
+        when(shopJdbcTemplate.queryForList(contains("FROM oms_order_item"), eq(9001L)))
+                .thenReturn(List.of(Map.of("productId", 201L, "productName", "첫물 유기농 세레모니얼 말차 40g 틴케이스", "quantity", 2)));
+
+        Map<String, Object> confirmed = kkumzService.confirmCommerceOrderPayment("matcha-atelier",
+                ConfirmCommercePaymentRequest.builder().paymentKey("pay_key_test_001").orderSn(createdOrderSn).build());
+        assertEquals("PAID_READY_FOR_SHIPMENT", confirmed.get("status"));
+        verify(mockToss, times(1)).confirmPayment("pay_key_test_001", createdOrderSn, 72000L);
         verify(jdbcTemplate, times(1)).update(contains("INSERT INTO kkumz_notification"), anyString(), eq("soyeon.jeju"), eq("COMMERCE_ORDER"), anyString(), anyString(), anyString());
     }
 
@@ -607,7 +644,7 @@ class KkumzServiceTest {
 
         // 2) 타인(minjun.maker)이 soyeon.jeju 소유 사이트 수정 시도 -> 403 Forbidden 차단
         mockMvc.perform(put("/api/v1/kkumz/ideas/idea-kkumz-001/spec")
-                        .header("X-Access-Token", "kkumz-jwt-token-minjun.maker-1700000001")
+                        .header("X-Access-Token", KkumzSystemService.issueSignedToken("minjun.maker", List.of("ROLE_CREATOR")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(specUpdateJson))
                 .andExpect(status().isForbidden())
@@ -616,7 +653,7 @@ class KkumzServiceTest {
 
         // 3) 소유자 본인(soyeon.jeju)이 자신의 사이트 수정 시도 -> 200 OK 정상 허용
         mockMvc.perform(put("/api/v1/kkumz/ideas/idea-kkumz-001/spec")
-                        .header("X-Access-Token", "kkumz-jwt-token-soyeon.jeju-1700000002")
+                        .header("X-Access-Token", KkumzSystemService.issueSignedToken("soyeon.jeju", List.of("ROLE_CREATOR")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(specUpdateJson))
                 .andExpect(status().isOk())
@@ -674,7 +711,7 @@ class KkumzServiceTest {
 
         // soyeon.jeju로 로그인하여 피드 조회 시: 본인 사이트(matcha-atelier)만 canEdit=true, 타인 사이트(desk-orbit)는 canEdit=false
         mockMvc.perform(get("/api/v1/kkumz/feed")
-                        .header("X-Access-Token", "kkumz-jwt-token-soyeon.jeju-1700000010"))
+                        .header("X-Access-Token", KkumzSystemService.issueSignedToken("soyeon.jeju", List.of("ROLE_CREATOR"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result[0].siteSlug").value("matcha-atelier"))
                 .andExpect(jsonPath("$.result[0].isOwner").value(true))
@@ -685,7 +722,7 @@ class KkumzServiceTest {
 
         // 타인(minjun.maker)이 matcha-atelier 사이트에 팀원 모집 공고 등록 시도 -> 403 Forbidden 차단
         mockMvc.perform(post("/api/v1/kkumz/sites/site-kkumz-001/recruits")
-                        .header("X-Access-Token", "kkumz-jwt-token-minjun.maker-1700000011")
+                        .header("X-Access-Token", KkumzSystemService.issueSignedToken("minjun.maker", List.of("ROLE_CREATOR")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"positionRole\":\"FRONTEND\",\"title\":\"무단 공고 등록\",\"headcount\":1}"))
                 .andExpect(status().isForbidden())
@@ -693,7 +730,7 @@ class KkumzServiceTest {
 
         // 타인(minjun.maker)이 matcha-atelier 사이트에 대화형 디자인 수정 시도 -> 403 Forbidden 차단
         mockMvc.perform(post("/api/v1/kkumz/sites/matcha-atelier/chat-refine")
-                        .header("X-Access-Token", "kkumz-jwt-token-minjun.maker-1700000011")
+                        .header("X-Access-Token", KkumzSystemService.issueSignedToken("minjun.maker", List.of("ROLE_CREATOR")))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"instruction\":\"헤더 색상을 빨간색으로 변경\"}"))
                 .andExpect(status().isForbidden())
@@ -754,7 +791,7 @@ class KkumzServiceTest {
 
         // 소유자(soyeon.jeju)가 스캐폴딩 실행 시 DRAFT & PRIVATE & published_version=NULL로 저장됨을 검증
         mockMvc.perform(post("/api/v1/kkumz/ideas/idea-draft-a/scaffold-site")
-                        .header("X-Access-Token", "kkumz-jwt-token-soyeon.jeju-1700000101"))
+                        .header("X-Access-Token", KkumzSystemService.issueSignedToken("soyeon.jeju", List.of("ROLE_CREATOR"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success").value(true))
                 .andExpect(jsonPath("$.result.siteSlug").value("seongsu-aroma-draft"))
@@ -833,15 +870,18 @@ class KkumzServiceTest {
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value(401));
 
+        String minjunToken = KkumzSystemService.issueSignedToken("minjun.maker", List.of("ROLE_CREATOR"));
+        String soyeonToken = KkumzSystemService.issueSignedToken("soyeon.jeju", List.of("ROLE_CREATOR"));
+
         // 2) 타 사용자(minjun.maker)가 타인의 아이디어 상세 조회 시도 -> 403 차단
         mockMvc.perform(get("/api/v1/kkumz/ideas/idea-draft-b")
-                        .header("X-Access-Token", "kkumz-jwt-token-minjun.maker-1700000102"))
+                        .header("X-Access-Token", minjunToken))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(403));
 
         // 3) 소유자(soyeon.jeju)가 본인 아이디어 상세 조회 -> 200 성공
         mockMvc.perform(get("/api/v1/kkumz/ideas/idea-draft-b")
-                        .header("X-Access-Token", "kkumz-jwt-token-soyeon.jeju-1700000103"))
+                        .header("X-Access-Token", soyeonToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.id").value("idea-draft-b"))
                 .andExpect(jsonPath("$.result.isOwner").value(true));
@@ -853,13 +893,13 @@ class KkumzServiceTest {
 
         // 5) 타 사용자(minjun.maker)가 미배포 사이트 런타임 조회 시도 -> 403 차단
         mockMvc.perform(get("/api/v1/kkumz/sites/jeju-secret-tea/runtime")
-                        .header("X-Access-Token", "kkumz-jwt-token-minjun.maker-1700000102"))
+                        .header("X-Access-Token", minjunToken))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(403));
 
         // 6) 소유자(soyeon.jeju)가 미배포 사이트 런타임 조회 -> 200 성공 및 미리보기 메타데이터 포함
         mockMvc.perform(get("/api/v1/kkumz/sites/jeju-secret-tea/runtime")
-                        .header("X-Access-Token", "kkumz-jwt-token-soyeon.jeju-1700000103"))
+                        .header("X-Access-Token", soyeonToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.siteSlug").value("jeju-secret-tea"))
                 .andExpect(jsonPath("$.result.isPublished").value(false))
@@ -922,8 +962,11 @@ class KkumzServiceTest {
         }).when(jdbcTemplate).update(contains("SET deploy_mode = ?, visibility = 'PUBLIC'"),
                 any(), any(), any(), any(), any());
 
+        String soyeonToken = KkumzSystemService.issueSignedToken("soyeon.jeju", List.of("ROLE_CREATOR"));
+        String minjunToken = KkumzSystemService.issueSignedToken("minjun.maker", List.of("ROLE_CREATOR"));
+
         mockMvc.perform(post("/api/v1/kkumz/sites/gongju-stay/deploy")
-                        .header("X-Access-Token", "kkumz-jwt-token-soyeon.jeju-1700000201")
+                        .header("X-Access-Token", soyeonToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"deployMode\":\"DYNAMIC_SDUI\",\"visibility\":\"PUBLIC\"}"))
                 .andExpect(status().isOk())
@@ -934,7 +977,7 @@ class KkumzServiceTest {
 
         // 배포 완료 후 타 사용자(minjun.maker)의 런타임 조회가 200 성공하며 v1 배포본이 반환됨
         mockMvc.perform(get("/api/v1/kkumz/sites/gongju-stay/runtime")
-                        .header("X-Access-Token", "kkumz-jwt-token-minjun.maker-1700000202"))
+                        .header("X-Access-Token", minjunToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.isPublished").value(true))
                 .andExpect(jsonPath("$.result.renderedVersion").value(1))
@@ -946,7 +989,7 @@ class KkumzServiceTest {
 
         // 소유자(soyeon.jeju)가 조회할 때는 최신 작업 버전(v2)과 hasUnpublishedChanges=true가 반환됨
         mockMvc.perform(get("/api/v1/kkumz/sites/gongju-stay/runtime")
-                        .header("X-Access-Token", "kkumz-jwt-token-soyeon.jeju-1700000201"))
+                        .header("X-Access-Token", soyeonToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.activeVersion").value(2))
                 .andExpect(jsonPath("$.result.publishedVersion").value(1))
@@ -956,7 +999,7 @@ class KkumzServiceTest {
 
         // 반면 타 사용자(minjun.maker) 및 비로그인 방문자가 조회할 때는 미배포 작업본(v2)이 아닌 공개 배포본(v1)만 반환됨!
         mockMvc.perform(get("/api/v1/kkumz/sites/gongju-stay/runtime")
-                        .header("X-Access-Token", "kkumz-jwt-token-minjun.maker-1700000202"))
+                        .header("X-Access-Token", minjunToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.renderedVersion").value(1))
                 .andExpect(jsonPath("$.result.layoutSchema.heroTitle").value("v1 정식 배포 헤드라인"));
@@ -970,13 +1013,13 @@ class KkumzServiceTest {
         }).when(jdbcTemplate).update(contains("SET status = 'DRAFT', visibility = 'PRIVATE', published_version = NULL"), anyString());
 
         mockMvc.perform(post("/api/v1/kkumz/sites/gongju-stay/unpublish")
-                        .header("X-Access-Token", "kkumz-jwt-token-soyeon.jeju-1700000201"))
+                        .header("X-Access-Token", soyeonToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.result.isPublished").value(false))
                 .andExpect(jsonPath("$.result.visibility").value("PRIVATE"));
 
         mockMvc.perform(get("/api/v1/kkumz/sites/gongju-stay/runtime")
-                        .header("X-Access-Token", "kkumz-jwt-token-minjun.maker-1700000202"))
+                        .header("X-Access-Token", minjunToken))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value(403));
     }
@@ -1100,7 +1143,11 @@ class KkumzServiceTest {
                 .thenReturn(List.of(siteRow));
         when(shopJdbcTemplate.queryForList(contains("FROM pms_product WHERE id = ? AND site_id = ?"), eq(201L), eq(2L)))
                 .thenReturn(List.of(prodRow));
-        when(shopJdbcTemplate.queryForObject(contains("INSERT INTO oms_order"), eq(Long.class), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
+        when(shopJdbcTemplate.queryForList(contains("FROM sms_coupon"), eq(2L), eq("MATCHA-JEJU-5K")))
+                .thenReturn(List.of(Map.of("amount", new BigDecimal("5000"), "minPoint", new BigDecimal("30000"))));
+        when(shopJdbcTemplate.update(contains("UPDATE pms_product SET stock = stock - ?"), eq(2), eq(201L), eq(2L), eq(2)))
+                .thenReturn(1);
+        when(shopJdbcTemplate.queryForObject(contains("INSERT INTO oms_order"), eq(Long.class), any(Object[].class)))
                 .thenReturn(9001L);
 
         CommerceOrderRequest req = new CommerceOrderRequest();
@@ -1109,14 +1156,15 @@ class KkumzServiceTest {
         req.setReceiverName("한소연");
         req.setReceiverPhone("CONTACT-KR-MATCHA");
         req.setReceiverAddress("제주 서귀포시 안덕면");
-        req.setDiscountAmount(new BigDecimal("5000"));
+        req.setCouponCode("MATCHA-JEJU-5K");
         req.setNote("[옵션: 40g 틴캔] [쿠폰: MATCHA-JEJU-5K (-5,000원)]");
 
         Map<String, Object> res = kkumzService.createCommerceOrder("matcha-atelier", req);
 
-        assertEquals(new BigDecimal("76000"), res.get("totalAmount"));
-        assertEquals(new BigDecimal("5000"), res.get("discountAmount"));
-        assertEquals(new BigDecimal("71000"), res.get("payAmount"));
+        assertEquals(0, new BigDecimal("76000").compareTo((BigDecimal) res.get("totalAmount")));
+        assertEquals(0, new BigDecimal("5000").compareTo((BigDecimal) res.get("discountAmount")));
+        assertEquals(0, new BigDecimal("71000").compareTo((BigDecimal) res.get("payAmount")));
+        assertEquals("PENDING_PAYMENT", res.get("status"));
         assertEquals("[옵션: 40g 틴캔] [쿠폰: MATCHA-JEJU-5K (-5,000원)]", res.get("note"));
         assertEquals(23, res.get("remainingStock"));
     }

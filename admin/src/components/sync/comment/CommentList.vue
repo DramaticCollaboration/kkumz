@@ -94,6 +94,7 @@
   import HistoryFileList from './HistoryFileList.vue';
   import { Popconfirm } from 'ant-design-vue';
   import { getFileAccessHttpUrl } from '/@/utils/common/compUtils';
+  import xss from 'xss';
 
   export default defineComponent({
     name: 'CommentList',
@@ -258,7 +259,8 @@
 
       //const storageEmojiIndex = inject('$globalEmojiIndex')
       const storageEmojiIndex = getGloablEmojiIndex()
-      const { getHtml } = useEmojiHtml(storageEmojiIndex);
+      const { getHtml: rawGetHtml } = useEmojiHtml(storageEmojiIndex);
+      const getHtml = (text) => xss(rawGetHtml(text) || '');
       const bottomCommentRef = ref()
       function handleClickItem(){
         bottomCommentRef.value.changeActive()

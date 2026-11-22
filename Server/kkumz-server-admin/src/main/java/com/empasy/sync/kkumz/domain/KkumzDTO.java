@@ -219,7 +219,19 @@ public class KkumzDTO {
         private String receiverPhone;
         private String receiverAddress;
         private String note;
+        private String couponCode;
         private BigDecimal discountAmount;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ConfirmCommercePaymentRequest {
+        private String paymentKey;
+        private String orderSn;
+        private String orderId;
     }
 
     @Getter

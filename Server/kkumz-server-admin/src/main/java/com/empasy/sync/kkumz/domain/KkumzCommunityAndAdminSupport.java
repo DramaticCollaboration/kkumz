@@ -444,18 +444,29 @@ class KkumzCommunityAndAdminSupport {
 
     Map<String, Object> getAdminDashboardSummary() {
         Integer totalIdeas = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_idea", Integer.class);
-        Integer totalSites = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_site WHERE status = 'ACTIVE'", Integer.class);
+        Integer publishedIdeas = root.jdbcTemplate().queryForObject(
+                "SELECT COUNT(*) FROM kkumz_idea WHERE status IN ('PUBLISHED', 'DEPLOYED', 'ACTIVE')", Integer.class);
+        Integer totalSites = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_site", Integer.class);
+        Integer activeSites = root.jdbcTemplate().queryForObject(
+                "SELECT COUNT(*) FROM kkumz_site WHERE status IN ('ACTIVE', 'PUBLISHED')", Integer.class);
+        Integer totalViews = root.jdbcTemplate().queryForObject(
+                "SELECT COALESCE(SUM(view_count), 0)::int FROM kkumz_site", Integer.class);
+        Integer totalLikes = root.jdbcTemplate().queryForObject(
+                "SELECT COALESCE(SUM(like_count), 0)::int FROM kkumz_site", Integer.class);
         Integer totalBuilds = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_build_job", Integer.class);
         Integer successBuilds = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_build_job WHERE status = 'SUCCESS'", Integer.class);
         Integer aiHealedBuilds = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_build_job WHERE ai_patch_applied = TRUE", Integer.class);
         Integer openRecruits = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_team_recruit WHERE status = 'OPEN'", Integer.class);
         Integer activeTeamMembers = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_team_member WHERE status = 'ACTIVE'", Integer.class);
+        Integer totalReports = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_moderation_report", Integer.class);
         Integer pendingReports = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_moderation_report WHERE status = 'PENDING'", Integer.class);
         Integer totalComments = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_feed_comment", Integer.class);
         Integer activePrompts = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_ai_prompt_template WHERE status = 'ACTIVE'", Integer.class);
         Integer totalNameSuggestions = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_name_suggestion", Integer.class);
         Integer totalLogoSuggestions = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_logo_suggestion", Integer.class);
         Integer totalScreenSpecs = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_screen_spec", Integer.class);
+        Integer specVersionCount = root.jdbcTemplate().queryForObject(
+                "SELECT COUNT(*) FROM kkumz_idea WHERE spec_markdown IS NOT NULL AND TRIM(spec_markdown) <> ''", Integer.class);
         Integer avgBuildDurationMs = root.jdbcTemplate().queryForObject("SELECT COALESCE(ROUND(AVG(duration_ms))::int, 0) FROM kkumz_build_job", Integer.class);
 
         List<Map<String, Object>> bySiteType = root.jdbcTemplate().queryForList("""
@@ -484,14 +495,34 @@ class KkumzCommunityAndAdminSupport {
         int totalB = totalBuilds != null ? totalBuilds : 0;
         int succB = successBuilds != null ? successBuilds : 0;
         int buildSuccessRate = totalB > 0 ? Math.round((succB * 100.0f) / totalB) : 100;
-        int totalAiGenerations = (totalNameSuggestions != null ? totalNameSuggestions : 0)
-                + (totalLogoSuggestions != null ? totalLogoSuggestions : 0)
-                + (totalScreenSpecs != null ? totalScreenSpecs : 0)
-                + (aiHealedBuilds != null ? aiHealedBuilds : 0);
+        int namingCnt = totalNameSuggestions != null ? totalNameSuggestions : 0;
+        int logoCnt = totalLogoSuggestions != null ? totalLogoSuggestions : 0;
+        int screenSpecCnt = totalScreenSpecs != null ? totalScreenSpecs : 0;
+        int specVerCnt = specVersionCount != null ? specVersionCount : 0;
+        int effectiveSpecCount = screenSpecCnt > 0 ? screenSpecCnt : specVerCnt;
+        int totalAiGenerations = namingCnt + logoCnt + effectiveSpecCount + (aiHealedBuilds != null ? aiHealedBuilds : 0);
+
+        int siteTotal = totalSites != null ? totalSites : 0;
+        int siteActive = activeSites != null ? activeSites : 0;
+        int reportTotal = totalReports != null ? totalReports : 0;
+        int reportPending = pendingReports != null ? pendingReports : 0;
+        int viewsTotal = totalViews != null ? totalViews : 0;
+        if (viewsTotal == 0 && bySiteType != null) {
+            for (Map<String, Object> row : bySiteType) {
+                Object v = row.get("totalViews");
+                if (v instanceof Number n) {
+                    viewsTotal += n.intValue();
+                }
+            }
+        }
 
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalIdeas", totalIdeas != null ? totalIdeas : 0);
-        summary.put("totalSites", totalSites != null ? totalSites : 0);
+        summary.put("publishedIdeas", publishedIdeas != null ? publishedIdeas : siteActive);
+        summary.put("totalSites", siteTotal);
+        summary.put("activeSites", siteActive);
+        summary.put("totalViews", viewsTotal);
+        summary.put("totalLikes", totalLikes != null ? totalLikes : 0);
         summary.put("totalBuilds", totalB);
         summary.put("successBuilds", succB);
         summary.put("buildSuccessRate", buildSuccessRate);
@@ -499,12 +530,18 @@ class KkumzCommunityAndAdminSupport {
         summary.put("aiHealedBuilds", aiHealedBuilds != null ? aiHealedBuilds : 0);
         summary.put("activePrompts", activePrompts != null ? activePrompts : 0);
         summary.put("totalAiPromptCalls", totalAiGenerations);
-        summary.put("totalNameSuggestions", totalNameSuggestions != null ? totalNameSuggestions : 0);
-        summary.put("totalLogoSuggestions", totalLogoSuggestions != null ? totalLogoSuggestions : 0);
-        summary.put("totalScreenSpecs", totalScreenSpecs != null ? totalScreenSpecs : 0);
+        summary.put("namingCount", namingCnt);
+        summary.put("logoCount", logoCnt);
+        summary.put("specCount", effectiveSpecCount);
+        summary.put("screenBlueprintCount", screenSpecCnt);
+        summary.put("specVersionCount", specVerCnt);
+        summary.put("totalNameSuggestions", namingCnt);
+        summary.put("totalLogoSuggestions", logoCnt);
+        summary.put("totalScreenSpecs", screenSpecCnt);
         summary.put("openRecruits", openRecruits != null ? openRecruits : 0);
         summary.put("activeTeamMembers", activeTeamMembers != null ? activeTeamMembers : 0);
-        summary.put("pendingReports", pendingReports != null ? pendingReports : 0);
+        summary.put("totalReports", Math.max(reportTotal, reportPending));
+        summary.put("pendingReports", reportPending);
         summary.put("totalComments", totalComments != null ? totalComments : 0);
         summary.put("siteTypeDistribution", bySiteType);
         summary.put("deployModeDistribution", byDeployMode);

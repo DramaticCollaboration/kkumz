@@ -115,6 +115,34 @@ http.interceptors.request.use((config) => {
   return config;
 });
 
+http.interceptors.response.use(
+  (response) => {
+    const code = Number(response?.data?.code);
+    const reqUrl = String(response?.config?.url || '');
+    if (code === 401 && !reqUrl.includes('/sys/login') && !reqUrl.includes('/sys/register')) {
+      const hadToken = Boolean(kkumzAuth.token || readStoredToken());
+      clearAuthSession();
+      if (hadToken && !kkumzAuth.authModalOpen) {
+        openAuthModal('login', undefined, '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
+      }
+      return Promise.reject(new Error(response?.data?.message || '인증이 만료되었습니다.'));
+    }
+    return response;
+  },
+  (error) => {
+    const status = error?.response?.status;
+    const reqUrl = String(error?.config?.url || '');
+    if (status === 401 && !reqUrl.includes('/sys/login') && !reqUrl.includes('/sys/register')) {
+      const hadToken = Boolean(kkumzAuth.token || readStoredToken());
+      clearAuthSession();
+      if (hadToken && !kkumzAuth.authModalOpen) {
+        openAuthModal('login', undefined, '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
+      }
+    }
+    return Promise.reject(error);
+  },
+);
+
 function unwrap<T = KkumzEntity>(res: { data?: Record<string, unknown> }): T {
   if (res?.data && typeof res.data === 'object') {
     if ('result' in res.data && res.data.result !== undefined) {

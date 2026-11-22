@@ -21,7 +21,9 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Kkumz(꿈즈) AI 브랜드·멀티사이트 생성 스튜디오, 창업 팀빌딩 커뮤니티 및 전용 Admin 백오피스 REST 컨트롤러
@@ -167,25 +169,46 @@ public class KkumzController {
         return Result.OK(kkumzService.uploadCustomBrandLogo(ideaId, file, styleName));
     }
 
+    private static final Set<String> ACTIVE_SCRIPT_EXTENSIONS = Set.of(
+            "html", "htm", "xhtml", "svg", "svgz", "xml", "js", "mjs", "cjs", "swf", "mhtml"
+    );
+
+    private static final Set<String> SAFE_INLINE_MEDIA_TYPES = Set.of(
+            "image/png", "image/jpeg", "image/jpg", "image/webp", "image/gif", "image/avif", "application/pdf"
+    );
+
     @GetMapping("/assets/files/{storedName:.+}")
     public ResponseEntity<byte[]> serveStoredAssetFile(
             @PathVariable String storedName,
             @RequestParam(value = "download", required = false, defaultValue = "false") boolean download
     ) {
         StoredAssetPayload payload = kkumzService.loadStoredAssetFile(storedName);
+        String rawMime = payload.getMimeType() != null ? payload.getMimeType().trim().toLowerCase(Locale.ROOT) : "";
+        String lowerName = payload.getOriginalName() != null ? payload.getOriginalName().toLowerCase(Locale.ROOT) : "";
+        String ext = lowerName.contains(".") ? lowerName.substring(lowerName.lastIndexOf('.') + 1) : "";
+
+        boolean forceAttachment = download
+                || ACTIVE_SCRIPT_EXTENSIONS.contains(ext)
+                || !SAFE_INLINE_MEDIA_TYPES.contains(rawMime);
+
         MediaType mediaType;
-        try {
-            mediaType = MediaType.parseMediaType(payload.getMimeType());
-        } catch (Exception e) {
+        if (forceAttachment && ACTIVE_SCRIPT_EXTENSIONS.contains(ext)) {
             mediaType = MediaType.APPLICATION_OCTET_STREAM;
+        } else {
+            try {
+                mediaType = MediaType.parseMediaType(payload.getMimeType());
+            } catch (Exception e) {
+                mediaType = MediaType.APPLICATION_OCTET_STREAM;
+            }
         }
-        ContentDisposition disposition = (download
+        ContentDisposition disposition = (forceAttachment
                 ? ContentDisposition.attachment()
                 : ContentDisposition.inline())
                 .filename(payload.getOriginalName(), StandardCharsets.UTF_8)
                 .build();
         return ResponseEntity.ok()
                 .contentType(mediaType)
+                .header("X-Content-Type-Options", "nosniff")
                 .header(HttpHeaders.CONTENT_DISPOSITION, disposition.toString())
                 .header(HttpHeaders.CACHE_CONTROL, "public, max-age=3600")
                 .body(payload.getBytes());
@@ -375,8 +398,18 @@ public class KkumzController {
             @PathVariable String siteSlug,
             @RequestBody CommerceOrderRequest request
     ) {
-        log.info("꿈즈 멀티사이트 실주문 접수: siteSlug={}, productId={}", siteSlug, request.getProductId());
+        log.info("꿈즈 멀티사이트 결제 대기 주문 생성: siteSlug={}, productId={}", siteSlug, request.getProductId());
         return Result.OK(kkumzService.createCommerceOrder(siteSlug, request));
+    }
+
+    @PostMapping("/sites/{siteSlug}/commerce/payment/toss/confirm")
+    public Result<Map<String, Object>> confirmCommerceOrderPayment(
+            @PathVariable String siteSlug,
+            @RequestBody ConfirmCommercePaymentRequest request
+    ) {
+        log.info("꿈즈 멀티사이트 토스페이먼츠 결제 승인 검증 요청: siteSlug={}, orderSn={}",
+                siteSlug, request != null ? (request.getOrderSn() != null ? request.getOrderSn() : request.getOrderId()) : null);
+        return Result.OK(kkumzService.confirmCommerceOrderPayment(siteSlug, request));
     }
 
     @PostMapping("/sites/{siteSlug}/cms/form-submit")

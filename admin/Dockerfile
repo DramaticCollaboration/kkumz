@@ -1,16 +1,16 @@
 # ===================================================================
 # Kkumz Admin Nginx Web Server (Hybrid Multi-Stage)
 # ===================================================================
-FROM node:22-alpine AS builder
+FROM node:22.14-alpine AS builder
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@9.12.1 --activate
 COPY admin/ ./
 RUN if [ ! -f dist/index.html ]; then \
-      (pnpm install --no-frozen-lockfile || npm install --legacy-peer-deps) && \
+      (pnpm install --frozen-lockfile || npm install --legacy-peer-deps) && \
       (pnpm run build || npm run build); \
     fi
 
-FROM nginx:alpine
+FROM nginx:1.27-alpine
 ENV TZ=Asia/Seoul
 RUN echo 'server { \
     listen 80; \
@@ -33,4 +33,8 @@ RUN echo 'server { \
 COPY --from=builder /app/dist /usr/share/nginx/html
 RUN printf 'window.__PRODUCTION__KKUMZADMIN__CONF__={"VITE_GLOB_APP_TITLE":"꿈즈 Kkumz 관제 콘솔","VITE_GLOB_APP_SHORT_NAME":"KkumzAdmin","VITE_GLOB_API_URL":"/api","VITE_GLOB_DOMAIN_URL":"","VITE_GLOB_API_URL_PREFIX":""};Object.freeze(window.__PRODUCTION__KKUMZADMIN__CONF__);\n' > /usr/share/nginx/html/_app.config.js
 EXPOSE 80
+RUN sed -i "s|/run/nginx.pid|/tmp/nginx.pid|g; s|/var/run/nginx.pid|/tmp/nginx.pid|g" /etc/nginx/nginx.conf && \
+    chown -R nginx:nginx /usr/share/nginx/html /var/cache/nginx /var/log/nginx /etc/nginx/conf.d /var/run
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+    CMD wget -qO- http://127.0.0.1:80/ >/dev/null 2>&1 || exit 1
 CMD ["nginx", "-g", "daemon off;"]
