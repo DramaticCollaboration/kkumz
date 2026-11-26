@@ -28,7 +28,11 @@
       :style="fallbackStyle"
     >
       <div
-        class="w-12 h-12 rounded-full flex items-center justify-center font-extrabold text-lg tracking-tight mb-2.5 border"
+        class="pointer-events-none absolute inset-4 rounded-xl border"
+        :style="{ borderColor: 'rgba(255,255,255,0.16)' }"
+      ></div>
+      <div
+        class="relative z-10 w-14 h-14 rounded-2xl flex items-center justify-center sf-heading font-extrabold text-lg tracking-tight mb-3 border shadow-md backdrop-blur-sm"
         :style="{
           backgroundColor: 'rgba(255,255,255,0.14)',
           borderColor: 'rgba(255,255,255,0.28)',
@@ -37,8 +41,11 @@
       >
         {{ monogram }}
       </div>
-      <span class="text-xs font-bold text-white/90 tracking-wide line-clamp-2 max-w-[16rem]">
+      <span class="relative z-10 text-xs font-bold text-white/95 tracking-wide line-clamp-2 max-w-[16rem]">
         {{ fallbackCaption }}
+      </span>
+      <span class="relative z-10 mt-1 text-[10px] uppercase tracking-[0.2em] text-white/60">
+        VISUAL STUDIO
       </span>
     </div>
   </div>
@@ -106,6 +113,6 @@ const shellStyle = computed(() => ({
 }));
 
 const fallbackStyle = computed(() => ({
-  background: `linear-gradient(135deg, ${props.primaryColor || '#14532d'} 0%, ${props.secondaryColor || '#0f172a'} 100%)`,
+  background: `radial-gradient(circle at 22% 18%, rgba(255,255,255,0.18) 0%, transparent 45%), linear-gradient(135deg, ${props.primaryColor || '#14532d'} 0%, ${props.secondaryColor || '#1c1917'} 100%)`,
 }));
 </script>

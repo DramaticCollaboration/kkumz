@@ -112,6 +112,7 @@ public class KkumzService implements ApplicationContextAware {
     private volatile KkumzGitIntegrationSupport gitSupport;
     private volatile KkumzStorefrontRuntimeSupport runtimeSupport;
     private volatile KkumzCommunityAndAdminSupport communityAdminSupport;
+    private volatile KkumzImageGenerationSupport imageGenSupport;
 
     @PostConstruct
     public void initCrossDomainJdbcTemplates() {
@@ -295,6 +296,23 @@ public class KkumzService implements ApplicationContextAware {
                 if (local == null) {
                     local = new KkumzStorefrontRuntimeSupport(this);
                     this.runtimeSupport = local;
+                }
+            } finally {
+                collaboratorLock.unlock();
+            }
+        }
+        return local;
+    }
+
+    KkumzImageGenerationSupport imageGen() {
+        KkumzImageGenerationSupport local = this.imageGenSupport;
+        if (local == null) {
+            collaboratorLock.lock();
+            try {
+                local = this.imageGenSupport;
+                if (local == null) {
+                    local = new KkumzImageGenerationSupport(this);
+                    this.imageGenSupport = local;
                 }
             } finally {
                 collaboratorLock.unlock();
@@ -501,7 +519,19 @@ public class KkumzService implements ApplicationContextAware {
     }
 
     public Map<String, Object> scaffoldSite(String ideaId) {
-        return buildDeploy().scaffoldSite(ideaId);
+        return buildDeploy().scaffoldSite(ideaId, false);
+    }
+
+    public Map<String, Object> scaffoldSite(String ideaId, boolean forceRegenerate) {
+        return buildDeploy().scaffoldSite(ideaId, forceRegenerate);
+    }
+
+    public Map<String, Object> generateSiteImage(String siteIdOrSlug, GenerateSiteImageRequest req) {
+        return imageGen().generateSingleSiteImage(siteIdOrSlug, req);
+    }
+
+    public Map<String, Object> regenerateSiteContent(String siteIdOrSlug, RegenerateSiteContentRequest req) {
+        return buildDeploy().regenerateSiteContent(siteIdOrSlug, req);
     }
 
     public Map<String, Object> chatRefineSite(String siteIdOrSlug, ChatRefineRequest req) {

@@ -263,6 +263,7 @@ async function loadWorkspace() {
 
   const applicants: KkumzEntity[] = [];
   for (const site of mySites.value) {
+    if (!site.siteSlug) continue;
     try {
       const runtime = await kkumzApi.getSiteRuntime(site.siteSlug);
       const members = runtime?.teamMembers || [];

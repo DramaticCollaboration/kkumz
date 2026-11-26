@@ -14,7 +14,7 @@
         <button
           type="button"
           class="primary-btn"
-          @click="emit('open-live-site', siteRuntime.siteSlug)"
+          @click="emit('open-live-site', siteRuntime.siteSlug || '')"
         >
           {{
             siteRuntime.isPublished
@@ -185,7 +185,7 @@
                   v-if="rel.versionNo !== siteRuntime.activeVersion"
                   type="button"
                   class="rollback-btn"
-                  @click="emit('rollback-release', rel.versionNo)"
+                  @click="rel.versionNo !== undefined && emit('rollback-release', rel.versionNo)"
                 >
                   이 버전으로 롤백
                 </button>

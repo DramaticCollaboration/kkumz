@@ -28,7 +28,7 @@
         </button>
         <button
           class="kkumz-btn-primary text-xs py-1.5"
-          @click="openLiveSiteInNewTab(runtime.siteSlug)"
+          @click="openLiveSiteInNewTab(runtime.siteSlug || '')"
         >
           라이브 사이트 방문
         </button>
@@ -552,8 +552,8 @@ function formatMemberStatusLabel(status?: string) {
 async function loadProjectDirectory() {
   const feed = await kkumzApi.getCommunityFeed({ sortBy: 'POPULAR' });
   activeProjects.value = (feed || []).map((item: KkumzEntity) => ({
-    slug: item.siteSlug,
-    brandName: item.siteName || item.brandName || item.siteSlug,
+    slug: String(item.siteSlug || ''),
+    brandName: String(item.siteName || item.brandName || item.siteSlug || ''),
   }));
 }
 
@@ -583,18 +583,19 @@ async function loadLoungeData() {
 
 async function handleCreateRecruit() {
   if (!runtime.value || !newRecruit.value.title.trim()) return;
+  const siteId = String(runtime.value.siteId || '');
   const skills = newRecruit.value.skillsText
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
-  await kkumzApi.createSiteRecruit(runtime.value.siteId, {
+  await kkumzApi.createSiteRecruit(siteId, {
     positionRole: newRecruit.value.positionRole,
     title: newRecruit.value.title,
     description: newRecruit.value.description,
     requiredSkills: skills,
     headcount: 1,
   });
-  recruits.value = await kkumzApi.listSiteRecruits(runtime.value.siteId);
+  recruits.value = await kkumzApi.listSiteRecruits(siteId);
   newRecruit.value.title = '';
   newRecruit.value.description = '';
   showNewRecruitForm.value = false;
@@ -637,11 +638,12 @@ async function submitTeamApplication() {
     alert('지원자 아이디와 이름을 입력해 주세요.');
     return;
   }
-  members.value = await kkumzApi.applyToTeam(runtime.value.siteId, {
+  const siteId = String(runtime.value.siteId || '');
+  members.value = await kkumzApi.applyToTeam(siteId, {
     recruitId: String(applyingRecruit.value.id || ''),
     username: applicantUsername,
     displayName: applicantDisplayName,
-    positionRole: applyingRecruit.value.positionRole,
+    positionRole: String(applyingRecruit.value.positionRole || ''),
     applicationMessage: applyForm.value.applicationMessage,
   });
   applyingRecruit.value = null;
@@ -649,7 +651,8 @@ async function submitTeamApplication() {
 
 async function handleInviteMember() {
   if (!runtime.value || !inviteForm.value.username.trim()) return;
-  members.value = await kkumzApi.inviteTeamMember(runtime.value.siteId, {
+  const siteId = String(runtime.value.siteId || '');
+  members.value = await kkumzApi.inviteTeamMember(siteId, {
     username: inviteForm.value.username,
     displayName: inviteForm.value.displayName || inviteForm.value.username,
     memberRole: inviteForm.value.memberRole,
@@ -663,11 +666,12 @@ async function handleInviteMember() {
 
 async function handleMemberStatus(memberId: string, status: string, memberRole?: string) {
   if (!runtime.value) return;
-  members.value = await kkumzApi.updateTeamMemberStatus(runtime.value.siteId, memberId, {
+  const siteId = String(runtime.value.siteId || '');
+  members.value = await kkumzApi.updateTeamMemberStatus(siteId, memberId, {
     status,
     memberRole,
   });
-  recruits.value = await kkumzApi.listSiteRecruits(runtime.value.siteId);
+  recruits.value = await kkumzApi.listSiteRecruits(siteId);
 }
 
 async function handleAddComment() {
@@ -680,9 +684,10 @@ async function handleAddComment() {
     );
     return;
   }
+  const siteId = String(runtime.value.siteId || '');
   const commentDisplayName =
     newComment.value.displayName.trim() || kkumzAuth.user?.realname || kkumzAuth.user?.username || '메이커';
-  comments.value = await kkumzApi.addSiteComment(runtime.value.siteId, {
+  comments.value = await kkumzApi.addSiteComment(siteId, {
     username: kkumzAuth.user?.username || commentDisplayName,
     displayName: commentDisplayName,
     authorRoleBadge: newComment.value.authorRoleBadge,
@@ -693,14 +698,15 @@ async function handleAddComment() {
 
 async function submitReport() {
   if (!runtime.value) return;
+  const siteId = String(runtime.value.siteId || '');
   const reporter = reportForm.value.reporterUsername.trim() || kkumzAuth.user?.username || '';
   if (!reporter || !reportForm.value.reasonDetail.trim()) {
     alert('신고자 아이디와 상세 사유를 입력해 주세요.');
     return;
   }
-  await kkumzApi.reportContent(runtime.value.siteId, {
+  await kkumzApi.reportContent(siteId, {
     targetType: 'SITE',
-    targetId: runtime.value.siteId,
+    targetId: siteId,
     reporterUsername: reporter,
     reasonCategory: reportForm.value.reasonCategory,
     reasonDetail: reportForm.value.reasonDetail.trim(),
@@ -721,8 +727,8 @@ watch(
   () => kkumzAuth.user?.username,
   () => {
     if (kkumzAuth.user) {
-      newComment.value.username = kkumzAuth.user.username;
-      newComment.value.displayName = kkumzAuth.user.realname || kkumzAuth.user.username;
+      newComment.value.username = kkumzAuth.user.username || '';
+      newComment.value.displayName = kkumzAuth.user.realname || kkumzAuth.user.username || '';
     }
     loadLoungeData();
   },

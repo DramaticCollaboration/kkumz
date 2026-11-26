@@ -4,11 +4,14 @@ import com.empasy.sync.core.i18n.I18nJsonResolver;
 import com.empasy.sync.core.i18n.SyncLocaleContext;
 import com.empasy.sync.kkumz.system.KkumzSystemOpsDTO.*;
 import jakarta.annotation.PostConstruct;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import tools.jackson.databind.ObjectMapper;
 
 import java.sql.Timestamp;
@@ -479,16 +482,79 @@ public class KkumzSystemOpsService {
         if (rows.isEmpty()) {
             throw new IllegalArgumentException("등록되지 않은 메시지 템플릿 코드입니다: " + req.getTemplateCode());
         }
-        String receiver = (req.getReceiver() != null && !req.getReceiver().isBlank()) ? req.getReceiver().trim() : "admin";
+        String actorUsername = resolveCurrentUsernameFromRequest();
+        String actorUserId = resolveUserIdByUsername(actorUsername);
+        String clientIp = resolveClientIpFromRequest();
+        String receiver = (req.getReceiver() != null && !req.getReceiver().isBlank())
+                ? req.getReceiver().trim()
+                : actorUsername;
         String logId = "log-" + UUID.randomUUID().toString().substring(0, 10);
         jdbcTemplate.update(
                 "INSERT INTO sys_log (id, log_type, log_content, operate_type, userid, username, ip, method, request_url, request_param, client_type, cost_time) " +
-                "VALUES (?, 2, ?, 2, 'usr-kkumz-001', 'admin', '127.0.0.1', 'POST', '/api/v1/kkumz/sys/message/sysMessageTemplate/sendMsg', ?, 'WEB', 12)",
+                "VALUES (?, 2, ?, 2, ?, ?, ?, 'POST', '/api/v1/kkumz/sys/message/sysMessageTemplate/sendMsg', ?, 'WEB', 12)",
                 logId,
                 "알림 템플릿 테스트 발송: " + req.getTemplateCode().trim() + " -> " + receiver,
+                actorUserId,
+                actorUsername,
+                clientIp,
                 req.getTestData() != null ? req.getTestData() : "{}"
         );
         return Map.of("logId", logId, "templateCode", req.getTemplateCode().trim(), "receiver", receiver);
+    }
+
+    private String resolveCurrentUsernameFromRequest() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
+            HttpServletRequest request = attrs.getRequest();
+            String xToken = request.getHeader("X-Access-Token");
+            String authHeader = request.getHeader("Authorization");
+            String paramToken = request.getParameter("token");
+            String primaryToken = (xToken != null && !xToken.isBlank()) ? xToken : paramToken;
+            String extracted = KkumzSystemService.extractUsernameFromToken(primaryToken, authHeader);
+            if (extracted != null && !extracted.isBlank()) {
+                return extracted.trim();
+            }
+        }
+        return "";
+    }
+
+    private String resolveUserIdByUsername(String username) {
+        if (username == null || username.isBlank()) {
+            return "";
+        }
+        try {
+            List<Map<String, Object>> users = jdbcTemplate.queryForList(
+                    "SELECT id FROM sys_user WHERE LOWER(username) = LOWER(?) AND del_flag = 0 LIMIT 1",
+                    username
+            );
+            if (!users.isEmpty() && users.get(0).get("id") != null) {
+                return String.valueOf(users.get(0).get("id"));
+            }
+        } catch (Exception e) {
+            log.debug("Failed to resolve userId for username={}: {}", username, e.getMessage());
+        }
+        return "";
+    }
+
+    private String resolveClientIpFromRequest() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
+            HttpServletRequest request = attrs.getRequest();
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                String first = forwarded.split(",")[0].trim();
+                if (!first.isBlank()) {
+                    return first;
+                }
+            }
+            String realIp = request.getHeader("X-Real-IP");
+            if (realIp != null && !realIp.isBlank()) {
+                return realIp.trim();
+            }
+            String remoteAddr = request.getRemoteAddr();
+            if (remoteAddr != null && !remoteAddr.isBlank()) {
+                return remoteAddr.trim();
+            }
+        }
+        return "";
     }
 
     public Map<String, Object> listLogs(

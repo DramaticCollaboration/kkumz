@@ -177,7 +177,7 @@ async function handleCheckout(payload: {
   if (!payload.items.length || placingOrder.value) return;
   placingOrder.value = true;
   try {
-    let lastResult: KkumzEntity = null;
+    let lastResult: KkumzEntity | null = null;
     let totalQty = 0;
     let totalAmount = 0;
     let remainingDiscount = Math.max(0, Number(payload.discountAmount || 0));

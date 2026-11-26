@@ -71,7 +71,7 @@
             <span>{{ (asset.fileExt || 'DOC').toUpperCase() }}</span>
             <small>참고문서</small>
           </div>
-          <span class="asset-type-chip">{{ formatAssetTypeLabel(asset.assetType) }}</span>
+          <span class="asset-type-chip">{{ formatAssetTypeLabel(asset.assetType || '') }}</span>
         </div>
 
         <div class="asset-item-body">

@@ -442,6 +442,10 @@ class KkumzIdeaAndSpecSupport {
 
         List<Map<String, Object>> assets = root.assets().listIdeaAssetsInternal(ideaId);
         List<Map<String, Object>> catalog = root.accessMeta().listFeatureCatalog();
+        @SuppressWarnings("unchecked")
+        Map<String, Object> existingIntentAnalysis = (Map<String, Object>) idea.getOrDefault("aiIntentAnalysis", Map.of());
+        List<String> existingCustomRequests = extractCustomRequests(existingIntentAnalysis);
+        String promptWithCustomRequests = appendCustomRequestsToPrompt(promptText, existingCustomRequests);
 
         StringBuilder assetsSummary = new StringBuilder();
         if (assets.isEmpty()) {
@@ -459,30 +463,31 @@ class KkumzIdeaAndSpecSupport {
         StringBuilder catalogSummary = new StringBuilder();
         for (Map<String, Object> fc : catalog) {
             catalogSummary.append("- ").append(fc.get("featureCode"))
-                    .append(" [").append(fc.get("engineCode")).append(" / ").append(fc.get("categoryName")).append("] ")
+                    .append(" [").append(fc.get("categoryName")).append("] ")
                     .append(fc.get("title")).append(": ").append(fc.get("subtitle"))
                     .append(" (키워드: ").append(fc.get("searchKeywords")).append(")\n");
         }
 
         Map<String, Object> parsedAnalysis = new LinkedHashMap<>();
         try {
-            String rawAiJson = root.ensureAiGateway().executeStagePrompt(
+            KkumzAiGatewayService aiGateway = root.ensureAiGateway();
+            String rawAiJson = aiGateway.executeStagePrompt(
                     "INTENT_ADVISOR",
                     Map.of(
                             "title", title,
-                            "promptText", promptText,
+                            "promptText", promptWithCustomRequests,
                             "assetsSummary", assetsSummary.toString(),
                             "catalogSummary", catalogSummary.toString()
                     ),
-                    java.time.Duration.ofSeconds(18),
-                    1200
+                    Duration.ofSeconds(60),
+                    1500
             );
             parsedAnalysis.putAll(parseJsonObject(rawAiJson));
         } catch (Exception e) {
             log.warn("INTENT_ADVISOR LLM 호출 경고 (DB 카탈로그 키워드 매칭 엔진으로 보완): {}", e.getMessage());
         }
 
-        Map<String, Object> catalogDiagnosis = diagnoseIntentFromCatalog(title, promptText, categoryHint, assets, catalog);
+        Map<String, Object> catalogDiagnosis = diagnoseIntentFromCatalog(title, promptWithCustomRequests, categoryHint, assets, catalog);
         for (Map.Entry<String, Object> entry : catalogDiagnosis.entrySet()) {
             Object existingVal = parsedAnalysis.get(entry.getKey());
             if (existingVal == null
@@ -619,6 +624,10 @@ class KkumzIdeaAndSpecSupport {
                 && parsedAnalysis.get("expandedPrompt") != null
                 && !String.valueOf(parsedAnalysis.get("expandedPrompt")).isBlank()) {
             finalPrompt = String.valueOf(parsedAnalysis.get("expandedPrompt")).trim();
+        }
+
+        if (!existingCustomRequests.isEmpty() && !(parsedAnalysis.get("customRequests") instanceof List<?> cr && !cr.isEmpty())) {
+            parsedAnalysis.put("customRequests", existingCustomRequests);
         }
 
         List<Map<String, Object>> syncedScreens = buildScreensFromEnabledFeatures(ideaId, title, resolvedSiteType, finalEnabled, catalog);
@@ -886,8 +895,10 @@ class KkumzIdeaAndSpecSupport {
         }
 
         String siteType = String.valueOf(idea.get("siteType"));
+        @SuppressWarnings("unchecked")
+        List<String> customRequests = extractCustomRequests((Map<String, Object>) idea.getOrDefault("aiIntentAnalysis", Map.of()));
         String promptText = root.assets().buildPromptWithAssetContext(
-                rawPromptText,
+                appendCustomRequestsToPrompt(rawPromptText, customRequests),
                 root.assets().listIdeaAssets(ideaId)
         );
 
@@ -896,19 +907,25 @@ class KkumzIdeaAndSpecSupport {
         Map<String, String> layoutLabels = (Map<String, String>) meta.getOrDefault("layoutLabels", Map.of());
         @SuppressWarnings("unchecked")
         Map<String, String> componentLabels = (Map<String, String>) meta.getOrDefault("componentLabels", Map.of());
+        @SuppressWarnings("unchecked")
+        List<String> enabledFeatures = (List<String>) idea.getOrDefault("enabledFeatures", List.of());
 
-        List<String> layoutCatalog = new ArrayList<>();
-        layoutLabels.forEach((code, label) -> layoutCatalog.add(code + "(" + label + ")"));
-        List<String> componentCatalog = new ArrayList<>();
-        componentLabels.forEach((code, label) -> componentCatalog.add(code + "(" + label + ")"));
+        List<String> layoutCatalog = buildConciseLayoutCatalog(layoutLabels);
+        List<String> componentCatalog = buildConciseComponentCatalog(componentLabels, enabledFeatures);
 
-        String rawOutput = root.ensureAiGateway().executeStagePrompt("SPEC_FRS", Map.of(
-                "brandName", brandName,
-                "siteType", siteType,
-                "promptText", promptText,
-                "availableLayouts", layoutCatalog.isEmpty() ? "STANDARD_HERO, STANDARD_GRID, DYNAMIC_CMS_FORM" : String.join(", ", layoutCatalog),
-                "availableComponents", componentCatalog.isEmpty() ? "BrandStoryBanner, FeaturedProductGrid, EditorialJournalSection, ClassBookingForm" : String.join(", ", componentCatalog)
-        ));
+        KkumzAiGatewayService aiGateway = root.ensureAiGateway();
+        String rawOutput = aiGateway.executeStagePrompt(
+                "SPEC_FRS",
+                Map.of(
+                        "brandName", brandName,
+                        "siteType", siteType,
+                        "promptText", promptText,
+                        "availableLayouts", layoutCatalog.isEmpty() ? "STANDARD_HERO, STANDARD_GRID, DYNAMIC_CMS_FORM" : String.join(", ", layoutCatalog),
+                        "availableComponents", componentCatalog.isEmpty() ? "HeroBanner, ProductGrid, MagazineSection, BookingForm, AiConciergeWidget" : String.join(", ", componentCatalog)
+                ),
+                aiGateway.resolveStageTimeout(120L),
+                2800
+        );
 
         String markdown = rawOutput;
         List<Map<String, Object>> screens = new ArrayList<>();
@@ -939,6 +956,71 @@ class KkumzIdeaAndSpecSupport {
         }
 
         return getIdeaDetail(ideaId);
+    }
+
+    private List<String> buildConciseLayoutCatalog(Map<String, String> layoutLabels) {
+        if (layoutLabels == null || layoutLabels.isEmpty()) {
+            return List.of();
+        }
+        List<String> selected = new ArrayList<>();
+        List<String> coreLayouts = List.of(
+                "HERO_BANNER_GRID", "PRODUCT_CATALOG_GRID", "FILTERABLE_3COL_GRID",
+                "ONE_PAGE_CHECKOUT", "GALLERY_SHOWCASE", "MAGAZINE_LIST",
+                "RESERVATION_FORM", "FAQ_CONCIERGE", "STANDARD_HERO", "STANDARD_GRID", "DYNAMIC_CMS_FORM"
+        );
+        for (String code : coreLayouts) {
+            if (layoutLabels.containsKey(code)) {
+                selected.add(code + "(" + layoutLabels.get(code) + ")");
+            }
+        }
+        if (selected.isEmpty()) {
+            for (Map.Entry<String, String> entry : layoutLabels.entrySet()) {
+                selected.add(entry.getKey() + "(" + entry.getValue() + ")");
+                if (selected.size() >= 12) {
+                    break;
+                }
+            }
+        }
+        return selected;
+    }
+
+    private List<String> buildConciseComponentCatalog(
+            Map<String, String> componentLabels,
+            List<String> enabledFeatures
+    ) {
+        if (componentLabels == null || componentLabels.isEmpty()) {
+            return List.of();
+        }
+        List<String> selected = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        if (enabledFeatures != null) {
+            for (String code : enabledFeatures) {
+                if (code != null && componentLabels.containsKey(code) && seen.add(code)) {
+                    selected.add(code + "(" + componentLabels.get(code) + ")");
+                }
+            }
+        }
+        List<String> coreComponents = List.of(
+                "HeroBanner", "ProductGrid", "FeaturedProductGrid", "CategoryTabs",
+                "QuickCartDrawer", "OrderForm", "PhotoGallery", "MagazineSection",
+                "BookingForm", "BrochureDownload", "AiConciergeWidget", "WelcomeCouponBar"
+        );
+        for (String code : coreComponents) {
+            if (componentLabels.containsKey(code) && seen.add(code)) {
+                selected.add(code + "(" + componentLabels.get(code) + ")");
+            }
+        }
+        if (selected.size() < 8) {
+            for (Map.Entry<String, String> entry : componentLabels.entrySet()) {
+                if (seen.add(entry.getKey())) {
+                    selected.add(entry.getKey() + "(" + entry.getValue() + ")");
+                }
+                if (selected.size() >= 18) {
+                    break;
+                }
+            }
+        }
+        return selected;
     }
 
     Map<String, Object> updateSpec(String ideaId, UpdateSpecRequest req) {
@@ -999,6 +1081,45 @@ class KkumzIdeaAndSpecSupport {
         return saveOrRollbackIdeaVersion(ideaId, verReq);
     }
 
+    static List<String> extractCustomRequests(Map<String, Object> aiIntentAnalysis) {
+        List<String> results = new ArrayList<>();
+        if (aiIntentAnalysis == null || aiIntentAnalysis.isEmpty()) {
+            return results;
+        }
+        Object raw = aiIntentAnalysis.get("customRequests");
+        if (raw instanceof List<?> list) {
+            for (Object item : list) {
+                if (item != null) {
+                    String trimmed = String.valueOf(item).trim();
+                    if (!trimmed.isBlank() && !results.contains(trimmed)) {
+                        results.add(trimmed);
+                    }
+                }
+            }
+        }
+        return results;
+    }
+
+    static String appendCustomRequestsToPrompt(String promptText, List<String> customRequests) {
+        String base = promptText != null ? promptText.trim() : "";
+        if (customRequests == null || customRequests.isEmpty()) {
+            return base;
+        }
+        String joined = String.join(", ", customRequests);
+        if (base.contains(joined)) {
+            return base;
+        }
+        return base + "\n[사용자 추가 요청 기능]: " + joined;
+    }
+
+    private static final Set<String> SYSTEM_ENUM_STOPWORDS = Set.of(
+            "HYBRID", "COMMERCE", "CMS_SITE", "ALL", "AUTO", "SYNC_SHOP", "SYNC_CMS", "AI_CORE"
+    );
+
+    private static boolean isSystemEnumToken(String token) {
+        return token == null || token.isBlank() || SYSTEM_ENUM_STOPWORDS.contains(token.trim().toUpperCase(Locale.ROOT));
+    }
+
     Map<String, Object> diagnoseIntentFromCatalog(
             String title,
             String promptText,
@@ -1009,10 +1130,10 @@ class KkumzIdeaAndSpecSupport {
         String corpus = ((title != null ? title : "") + " " + (promptText != null ? promptText : "") + " " + (categoryHint != null ? categoryHint : ""))
                 .toLowerCase(Locale.ROOT);
 
-        // 1. DB 스타터 프리셋 및 기능 카탈로그의 recommendedCategories / searchKeywords를 기반으로 업종 추론
+        // 1. DB 기능 카탈로그의 recommendedCategories / searchKeywords를 기반으로 업종 추론 (내부 시스템 코드 제외)
         String inferredCategory = (categoryHint != null && !categoryHint.isBlank() && !"AUTO".equalsIgnoreCase(categoryHint))
                 ? categoryHint
-                : "라이프스타일 · 브랜드";
+                : "브랜드 · 서비스";
         Map<String, Integer> catScores = new LinkedHashMap<>();
         for (Map<String, Object> fc : catalog) {
             @SuppressWarnings("unchecked")
@@ -1027,8 +1148,8 @@ class KkumzIdeaAndSpecSupport {
             }
             if (hit > 0) {
                 for (String rc : recCats) {
-                    if (!"ALL".equalsIgnoreCase(rc)) {
-                        catScores.merge(rc, hit, Integer::sum);
+                    if (!isSystemEnumToken(rc) && !"전체".equals(rc.trim())) {
+                        catScores.merge(rc.trim(), hit, Integer::sum);
                     }
                 }
             }
@@ -1043,12 +1164,11 @@ class KkumzIdeaAndSpecSupport {
             }
         }
 
-        // 2. DB 52종 기능 카탈로그 전체 스코어링
+        // 2. DB 핵심 기능 카탈로그 전체 스코어링 (내부 enum 노출 원천 차단 및 쉬운 한국어 사유 생성)
         Map<String, Integer> featureScores = new LinkedHashMap<>();
         Map<String, String> featureReasons = new LinkedHashMap<>();
         for (Map<String, Object> fc : catalog) {
             String code = String.valueOf(fc.get("featureCode"));
-            String fTitle = String.valueOf(fc.getOrDefault("title", ""));
             String fSub = String.valueOf(fc.getOrDefault("subtitle", ""));
             @SuppressWarnings("unchecked")
             List<String> keywords = (List<String>) fc.getOrDefault("searchKeywords", List.of());
@@ -1058,28 +1178,34 @@ class KkumzIdeaAndSpecSupport {
             int score = 0;
             List<String> matchedKws = new ArrayList<>();
             for (String kw : keywords) {
-                if (!kw.isBlank() && corpus.contains(kw.toLowerCase(Locale.ROOT))) {
+                if (!isSystemEnumToken(kw) && corpus.contains(kw.toLowerCase(Locale.ROOT))) {
                     score += 5;
-                    matchedKws.add(kw);
-                }
-            }
-            for (String rc : recCats) {
-                if ("ALL".equalsIgnoreCase(rc)) {
-                    score += 3;
-                } else if (corpus.contains(rc.toLowerCase(Locale.ROOT)) || inferredCategory.contains(rc)) {
-                    score += 4;
-                    if (matchedKws.isEmpty()) {
-                        matchedKws.add(rc);
+                    if (!matchedKws.contains(kw.trim())) {
+                        matchedKws.add(kw.trim());
                     }
                 }
             }
-            if (assets != null && assets.size() >= 3 && code.matches("^(CMS_PHOTO_GALLERY|CMS_SPACE_TOUR|SHOP_PRODUCT_CATALOG)$")) {
+            for (String rc : recCats) {
+                if (isSystemEnumToken(rc)) {
+                    continue;
+                }
+                if ("전체".equals(rc.trim())) {
+                    score += 2;
+                } else if (corpus.contains(rc.toLowerCase(Locale.ROOT)) || inferredCategory.contains(rc)) {
+                    score += 4;
+                    if (matchedKws.isEmpty()) {
+                        matchedKws.add(rc.trim());
+                    }
+                }
+            }
+            if (assets != null && assets.size() >= 3
+                    && ("CMS_SPACE_TOUR".equals(code) || "SHOP_PRODUCT_GRID".equals(code))) {
                 score += 6;
             }
             if (score > 0) {
                 featureScores.put(code, score);
                 String reason = !matchedKws.isEmpty()
-                        ? "'" + String.join("·", matchedKws.subList(0, Math.min(3, matchedKws.size()))) + "' 맥락에 최적화된 " + fTitle + " (" + fSub + ")"
+                        ? "입력하신 '" + String.join("·", matchedKws.subList(0, Math.min(2, matchedKws.size()))) + "' 내용에 잘 어울리는 구성이에요."
                         : fSub;
                 featureReasons.put(code, reason);
             }
@@ -1087,26 +1213,25 @@ class KkumzIdeaAndSpecSupport {
 
         List<String> recommended = featureScores.entrySet().stream()
                 .sorted((a, b) -> Integer.compare(b.getValue(), a.getValue()))
-                .limit(12)
+                .limit(7)
                 .map(Map.Entry::getKey)
                 .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
 
+        Set<String> availableCatalogCodes = new LinkedHashSet<>();
+        for (Map<String, Object> fc : catalog) {
+            availableCatalogCodes.add(String.valueOf(fc.get("featureCode")));
+        }
+        // 업종 무관 14종 강제 주입 대신 최소 범용 기본 블록만 보완
         for (String baseCode : List.of(
                 "CMS_HERO_SHOWCASE",
-                "SHOP_PRODUCT_CATALOG",
-                "SHOP_PRICING_MATRIX",
-                "CMS_SPACE_TOUR",
-                "CMS_STEP_RITUAL_GUIDE",
                 "CMS_DYNAMIC_BOOKING_FORM",
                 "CMS_FAQ_ACCORDION",
-                "CMS_LOCATION_DIRECTIONS",
-                "CMS_POLICY_RULES_BOX",
-                "SHOP_PHOTO_REVIEWS",
-                "CMS_LIVE_POLL",
-                "CMS_TRUST_METRICS_BAR",
                 "AI_BRAND_CONCIERGE"
         )) {
-            if (!recommended.contains(baseCode) && recommended.size() < 14) {
+            if (recommended.size() >= 5) {
+                break;
+            }
+            if (!recommended.contains(baseCode) && (availableCatalogCodes.isEmpty() || availableCatalogCodes.contains(baseCode))) {
                 recommended.add(baseCode);
             }
         }
@@ -1115,15 +1240,15 @@ class KkumzIdeaAndSpecSupport {
         boolean hasCms = hasEngineFeature(recommended, catalog, "SYNC_CMS");
         String siteType = (hasShop && hasCms) ? "HYBRID" : (hasShop ? "COMMERCE" : "CMS_SITE");
         String siteTypeReason = "HYBRID".equals(siteType)
-                ? "상품·객실·요금 안내(SyncShop)와 공간 갤러리·매거진·온라인 예약 폼(SyncCMS)이 모두 필요한 하이브리드 사이트로 자동 진단되었습니다."
+                ? "상품·서비스 소개와 브랜드 안내, 예약·문의 기능을 함께 담는 복합 사이트 구성이 잘 어울립니다."
                 : ("COMMERCE".equals(siteType)
-                ? "상품 카탈로그·옵션·장바구니·즉시결제 중심의 브랜드 커머스 스토어(SyncShop)로 진단되었습니다."
-                : "브랜드 스토리·갤러리·온라인 신청 폼 중심의 커뮤니티·웹사이트(SyncCMS)로 진단되었습니다.");
+                ? "상품·서비스를 소개하고 바로 주문·결제까지 연결하는 온라인 스토어 구성이 잘 어울립니다."
+                : "브랜드와 이야기를 알리고 방문자의 문의·신청을 받는 소개형 사이트 구성이 잘 어울립니다.");
 
         String cleanHeadline = cleanConversationalPromptToHeadline(promptText, title != null ? title : "브랜드", inferredCategory);
-        String expandedPrompt = cleanHeadline + " 공식 웹사이트. "
-                + inferredCategory + " 분야의 핵심 고객을 위해 "
-                + "시그니처 상품·프로그램 카탈로그, 투명한 요금·일정 안내, 현장 포토 아카이브, 맞춤형 온라인 예약·문의 신청 폼, 자주 묻는 질문(FAQ)과 오시는 길, 24시간 AI 컨시어지를 통합 제공합니다.";
+        String expandedPrompt = cleanHeadline + " 공식 웹사이트입니다. "
+                + inferredCategory + " 분야의 방문자가 필요한 내용을 한눈에 살펴보고 "
+                + "쉽게 문의·예약하거나 구매할 수 있도록 핵심 소개, 주요 안내, 자주 묻는 질문, AI 자동 상담을 깔끔하게 구성합니다.";
 
         List<String> tags = new ArrayList<>();
         for (String piece : inferredCategory.split("[·,/\\s]+")) {
@@ -1164,11 +1289,15 @@ class KkumzIdeaAndSpecSupport {
             }
         }
 
+        String resolvedArchetype = resolveThemeArchetype(null, siteType, inferredCategory, recommended);
         Map<String, Object> diag = new LinkedHashMap<>();
         diag.put("siteType", siteType);
         diag.put("siteTypeReason", siteTypeReason);
         diag.put("category", inferredCategory);
-        diag.put("heroStyle", "HYBRID".equals(siteType) ? "FULL_SCENIC" : ("COMMERCE".equals(siteType) ? "PROMO_COMMERCE" : "EDITORIAL_STORY"));
+        diag.put("themeArchetype", resolvedArchetype);
+        diag.put("surfaceMode", resolveSurfaceMode(null, resolvedArchetype));
+        diag.put("fontPreset", resolveFontPreset(null, resolvedArchetype));
+        diag.put("heroStyle", resolveDefaultHeroStyleForArchetype(resolvedArchetype, siteType));
         diag.put("brandSlogan", cleanHeadline);
         diag.put("expandedPrompt", expandedPrompt);
         diag.put("tags", tags);
@@ -1200,16 +1329,31 @@ class KkumzIdeaAndSpecSupport {
             Map<String, Object> fc = catalogByCode.get(code);
             String catCode = fc != null ? String.valueOf(fc.getOrDefault("categoryCode", "")) : "";
             switch (catCode) {
-                case "COMMERCE_CATALOG", "ORDER_PRICING", "PROMO_MARKETING" -> heroAndCatalog.add(code);
+                case "SELL_BOOK", "COMMERCE_CATALOG", "ORDER_PRICING", "PROMO_MARKETING" -> heroAndCatalog.add(code);
+                case "STORY_VISUAL" -> {
+                    if ("CMS_SPACE_TOUR".equals(code) || "CMS_PHOTO_GALLERY".equals(code)) {
+                        spaceAndMedia.add(code);
+                    } else if ("CMS_BRAND_MAGAZINE".equals(code) || "CMS_STEP_RITUAL_GUIDE".equals(code)) {
+                        editorialAndGuide.add(code);
+                    } else {
+                        heroAndCatalog.add(code);
+                    }
+                }
                 case "VISUAL_MEDIA" -> spaceAndMedia.add(code);
                 case "CONTENT_EDITORIAL" -> editorialAndGuide.add(code);
-                case "FORM_SCHEDULE" -> formAndSchedule.add(code);
-                case "COMMUNITY_SOCIAL", "TRUST_AI_GUIDE" -> trustAndAi.add(code);
+                case "FORM_SCHEDULE" -> {
+                    if ("SHOP_PHOTO_REVIEWS".equals(code) || "CMS_LIVE_POLL".equals(code)) {
+                        trustAndAi.add(code);
+                    } else {
+                        formAndSchedule.add(code);
+                    }
+                }
+                case "GUIDE_AI", "COMMUNITY_SOCIAL", "TRUST_AI_GUIDE" -> trustAndAi.add(code);
                 default -> heroAndCatalog.add(code);
             }
         }
-        if (!heroAndCatalog.contains("CMS_HERO_BANNER")) {
-            heroAndCatalog.add(0, "CMS_HERO_BANNER");
+        if (!heroAndCatalog.contains("CMS_HERO_SHOWCASE")) {
+            heroAndCatalog.add(0, "CMS_HERO_SHOWCASE");
         }
 
         List<Map<String, Object>> screens = new ArrayList<>();
@@ -1218,11 +1362,11 @@ class KkumzIdeaAndSpecSupport {
         screens.add(new LinkedHashMap<>(Map.of(
                 "id", "scr-" + ideaId + "-01",
                 "screenKey", "SCR_HOME",
-                "screenTitle", "메인 홈 & 시그니처 쇼케이스",
+                "screenTitle", "첫 화면 · 대표 상품 및 가격 안내",
                 "routePath", "/",
                 "layoutType", "STANDARD_HERO",
-                "description", "브랜드 대표 히어로 배너와 핵심 상품·객실·요금 카탈로그를 한눈에 보여주는 메인 랜딩 섹션",
-                "components", heroAndCatalog.isEmpty() ? List.of("CMS_HERO_BANNER", "SHOP_PRODUCT_CATALOG") : heroAndCatalog,
+                "description", "브랜드 대표 첫 화면과 주요 상품·서비스·가격 정보를 한눈에 보여주는 메인 영역",
+                "components", heroAndCatalog.isEmpty() ? List.of("CMS_HERO_SHOWCASE", "SHOP_PRODUCT_GRID") : heroAndCatalog,
                 "sortNo", sort++
         )));
 
@@ -1230,10 +1374,10 @@ class KkumzIdeaAndSpecSupport {
             screens.add(new LinkedHashMap<>(Map.of(
                     "id", "scr-" + ideaId + "-02",
                     "screenKey", "SCR_GALLERY",
-                    "screenTitle", "공간 투어 & 현장 포토 아카이브",
+                    "screenTitle", "사진 갤러리 · 공간 둘러보기",
                     "routePath", "/gallery",
                     "layoutType", "MASONRY_PORTFOLIO",
-                    "description", "구역별 공간 포인트 투어와 고해상도 현장 사진을 라이트박스로 감상하는 비주얼 아카이브",
+                    "description", "대표 사진과 공간·작업물 구역별 소개를 큰 화면으로 둘러보는 갤러리 영역",
                     "components", spaceAndMedia,
                     "sortNo", sort++
             )));
@@ -1243,10 +1387,10 @@ class KkumzIdeaAndSpecSupport {
             screens.add(new LinkedHashMap<>(Map.of(
                     "id", "scr-" + ideaId + "-03",
                     "screenKey", "SCR_MAGAZINE",
-                    "screenTitle", "브랜드 스토리 & 이용 가이드",
+                    "screenTitle", "소식 · 브랜드 이야기 및 이용 방법",
                     "routePath", "/story",
                     "layoutType", "EDITORIAL_MAGAZINE",
-                    "description", "브랜드 저널 아티클과 단계별 이용 코스·가이드를 제공하는 에디토리얼 섹션",
+                    "description", "브랜드 스토리와 소식 글, 단계별 이용 방법을 알기 쉽게 안내하는 영역",
                     "components", editorialAndGuide,
                     "sortNo", sort++
             )));
@@ -1256,10 +1400,10 @@ class KkumzIdeaAndSpecSupport {
             screens.add(new LinkedHashMap<>(Map.of(
                     "id", "scr-" + ideaId + "-04",
                     "screenKey", "SCR_RESERVE",
-                    "screenTitle", "온라인 예약 · 문의 신청",
+                    "screenTitle", "예약 · 문의 신청 및 일정표",
                     "routePath", "/reserve",
                     "layoutType", "DYNAMIC_CMS_FORM",
-                    "description", "일정·인원·옵션 선택을 포함한 맞춤형 동적 신청 폼",
+                    "description", "방문자가 일정과 요청사항을 남길 수 있는 온라인 신청서와 시간표 영역",
                     "components", formAndSchedule,
                     "sortNo", sort++
             )));
@@ -1269,10 +1413,10 @@ class KkumzIdeaAndSpecSupport {
             screens.add(new LinkedHashMap<>(Map.of(
                     "id", "scr-" + ideaId + "-05",
                     "screenKey", "SCR_GUIDE_AI",
-                    "screenTitle", "고객 후기 · FAQ · 오시는 길 & AI 컨시어지",
+                    "screenTitle", "고객 후기 · 자주 묻는 질문 · AI 상담",
                     "routePath", "/concierge",
                     "layoutType", "SPLIT_SHOWCASE",
-                    "description", "실방문객 리뷰, 자주 묻는 질문(FAQ), 오시는 길·주변 코스 안내 및 24시간 AI 컨시어지",
+                    "description", "고객 후기, 자주 묻는 질문, 오시는 길·자료실 및 24시간 AI 자동 상담 영역",
                     "components", trustAndAi,
                     "sortNo", sort
             )));

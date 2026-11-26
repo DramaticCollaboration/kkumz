@@ -1,4 +1,4 @@
-import { formatSiteTypeLabel } from '@/api/kkumzApi';
+import { formatDeployModeLabel, formatSiteTypeLabel } from '@/api/kkumzApi';
 import type { KkumzEntity } from '@/types/kkumz';
 
 export interface StudioStepMeta {
@@ -16,19 +16,12 @@ export const easySteps: StudioStepMeta[] = [
 ];
 
 export const steps: StudioStepMeta[] = [
-  { no: 1, displayNo: 1, title: '1. 아이디어 정의', desc: '사이트 유형 & 프롬프트', optional: false },
-  { no: 2, displayNo: 2, title: '2. 네이밍 & 로고', desc: '브랜드명 8종 & 고화질 로고', optional: false },
-  { no: 3, displayNo: 3, title: '3. 기능명세서 & 화면설계', desc: '블루프린트 & 버전 관리', optional: false },
-  { no: 4, displayNo: 4, title: '4. 실시간 프리뷰 편집', desc: 'AI 대화·비주얼·상품 편집', optional: false },
+  { no: 1, displayNo: 1, title: '1. 사이트 설명하기', desc: '원하는 사이트와 기능 입력', optional: false },
+  { no: 2, displayNo: 2, title: '2. 이름 & 로고 고르기', desc: '브랜드명 8종 & 로고 선택', optional: false },
+  { no: 3, displayNo: 3, title: '3. 화면 구성 확인', desc: '페이지 구성안 & 버전 관리', optional: false },
+  { no: 4, displayNo: 4, title: '4. 화면 보며 바로 수정', desc: 'AI 대화·디자인·내용 편집', optional: false },
   { no: 5, displayNo: 5, title: '5. 맞춤 코드 편집', desc: '전문가용 세부 커스텀', optional: true },
-  { no: 6, displayNo: 6, title: '6. 빌드 & 배포', desc: '라이브 발행 & 버전 롤백', optional: false },
-];
-
-export const engineFilterOptions = [
-  { code: 'ALL', label: '전체 기능' },
-  { code: 'SYNC_SHOP', label: '쇼핑 · 예약 · 요금표' },
-  { code: 'SYNC_CMS', label: '홍보 · 갤러리 · 신청폼' },
-  { code: 'AI_CORE', label: 'AI 자동상담 · 커뮤니티' },
+  { no: 6, displayNo: 6, title: '6. 사이트 오픈 & 배포', desc: '라이브 발행 & 버전 복원', optional: false },
 ];
 
 export function sanitizeBrandStoryText(raw: unknown): string {
@@ -70,13 +63,6 @@ export function renderLogoWithBrand(
   });
 }
 
-export function formatEngineBadge(engineCode: string): string {
-  if (engineCode === 'SYNC_SHOP') return '쇼핑·예약 기능';
-  if (engineCode === 'SYNC_CMS') return '홍보·콘텐츠 기능';
-  if (engineCode === 'AI_CORE') return 'AI 스마트 기능';
-  return engineCode || '기본 기능';
-}
-
 export function formatHeroStyleLabel(
   code: string,
   heroStyles: Array<{ code: string; label: string; desc?: string }> = [],
@@ -95,7 +81,7 @@ export function parseHighlightsFromMarkdown(raw: string): string[] {
     .split('\n')
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !line.startsWith('#'))
-    .map((line) => line.replace(/^[\-*\d.\s✓]+/, '').replace(/\*\*/g, '').trim())
+    .map((line) => line.replace(/^[\-*\d.\s\u2713]+/, '').replace(/\*\*/g, '').trim())
     .filter((line) => line.length > 4);
   return lines.slice(0, 8);
 }
@@ -160,12 +146,18 @@ export function formatApiError(
       : '';
 
   let detail = fallbackDetail;
-  if (status === 500) {
+  if (status === 504 || e.code === 'ECONNABORTED') {
+    detail = cleanServerMsg
+      ? `${fallbackDetail} (${cleanServerMsg})`
+      : `${fallbackDetail} — AI 생성 응답 대기 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.`;
+  } else if (status === 502 || status === 503) {
+    detail = cleanServerMsg
+      ? `${fallbackDetail} (${cleanServerMsg})`
+      : `${fallbackDetail} — AI 생성 서버와 일시적으로 통신할 수 없습니다. 잠시 후 다시 시도해 주세요.`;
+  } else if (status === 500) {
     detail = cleanServerMsg
       ? `${fallbackDetail} (서버 내부 오류 500: ${cleanServerMsg})`
       : `${fallbackDetail} — 서버 내부 오류가 발생하여 요청을 완료하지 못했습니다. 잠시 후 다시 시도를 누르거나 서버 상태를 확인해 주세요.`;
-  } else if (e.code === 'ECONNABORTED') {
-    detail = `${fallbackDetail} — AI 생성 응답 대기 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요.`;
   } else if (!e.response) {
     detail = `${fallbackDetail} — 백엔드 서버와 통신할 수 없습니다. 서버 실행 상태를 확인해 주세요.`;
   } else if (cleanServerMsg) {
@@ -189,4 +181,23 @@ export function normalizeRuntime(raw: KkumzEntity | null | undefined): KkumzEnti
   };
 }
 
-export { formatSiteTypeLabel };
+export function formatCatalogHeadingLabel(siteType?: string): string {
+  const normalized = String(siteType || '').toUpperCase();
+  if (normalized === 'COMMERCE') return '진열 상품';
+  if (normalized === 'CMS_SITE') return '프로그램·서비스';
+  return '상품·예약 항목';
+}
+
+export function formatWorkVersionLabel(siteRuntime?: KkumzEntity | null): string {
+  if (!siteRuntime) return 'v1 · 초안 편집 중';
+  const ver = Number(siteRuntime.activeVersion || 1);
+  if (!siteRuntime.isPublished) {
+    return `v${ver} · 초안 편집 중`;
+  }
+  if (siteRuntime.hasUnpublishedChanges) {
+    return `v${ver} · 미배포 수정본`;
+  }
+  return `v${ver} · ${formatDeployModeLabel(String(siteRuntime.deployMode || ''))}`;
+}
+
+export { formatDeployModeLabel, formatSiteTypeLabel };

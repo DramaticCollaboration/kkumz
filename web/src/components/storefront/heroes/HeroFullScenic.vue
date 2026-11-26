@@ -23,16 +23,16 @@
 
     <div class="max-w-7xl w-full mx-auto px-6 md:px-10 pt-20 md:pt-28 pb-12 relative z-10">
       <div class="max-w-3xl space-y-6">
-        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-xs font-bold">
+        <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/15 backdrop-blur-md border border-white/25 text-xs font-bold max-w-full">
           <span
-            class="w-2 h-2 rounded-full"
+            class="w-2 h-2 rounded-full shrink-0"
             :style="{ backgroundColor: theme.accentColor }"
           ></span>
-          <span>{{ heroBannerCaption?.title || categoryLabel || brandName }}</span>
+          <span class="break-keep">{{ heroBannerCaption?.title || categoryLabel || brandName }}</span>
         </div>
 
         <h1
-          class="sf-heading text-3xl sm:text-5xl md:text-[3.4rem] leading-[1.16] tracking-tight text-white"
+          class="sf-heading text-3xl sm:text-5xl md:text-[3.4rem] leading-[1.18] tracking-tight text-white break-keep"
           :class="theme.archetype === 'COMMUNITY_KINETIC' ? 'font-black' : 'font-bold'"
         >
           {{ heroTitle }}
@@ -49,7 +49,9 @@
             :style="{ backgroundColor: theme.primaryColor, borderRadius: theme.radius }"
           >
             <span>{{ primaryCtaText }}</span>
-            <span aria-hidden="true">-&gt;</span>
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
+            </svg>
           </a>
           <a
             v-if="secondaryCtaHref && secondaryCtaText"

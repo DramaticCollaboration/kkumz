@@ -13,6 +13,8 @@ import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.Model;
 import jakarta.annotation.PostConstruct;
+import lombok.Builder;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -55,13 +57,47 @@ public class KkumzAiGatewayService {
     @Value("${kkumz.ai.llm.model:}")
     private String defaultModelName;
 
+    @Value("${kkumz.ai.llm.image-model:gemini-2.5-flash-image}")
+    private String defaultImageModelName;
+
+    @Value("${kkumz.ai.llm.timeout-seconds:${agentscope.llm.timeout-seconds:120}}")
+    private long configuredFallbackTimeoutSeconds;
+
+    @Getter
+    @Builder
+    public static class GeneratedImageResult {
+        private final byte[] bytes;
+        private final String mimeType;
+        private final String model;
+        private final String revisedPrompt;
+    }
+
+    public boolean isGatewayConfigured() {
+        return llmBaseUrl != null && !llmBaseUrl.isBlank() && llmApiKey != null && !llmApiKey.isBlank();
+    }
+
     private String resolveDefaultModelName() {
         String configured = (defaultModelName != null && !defaultModelName.isBlank()) ? defaultModelName.trim() : "morph-glm53flash";
         return SystemConfigHolder.getValue("kkumz.ai.default-model", configured);
     }
 
-    private Duration resolveDefaultTimeout() {
-        return SystemConfigHolder.getDurationSeconds("kkumz.ai.timeout-seconds", 60L);
+    public String resolveDefaultImageModelName() {
+        String configured = (defaultImageModelName != null && !defaultImageModelName.isBlank())
+                ? defaultImageModelName.trim()
+                : "gemini-2.5-flash-image";
+        return SystemConfigHolder.getValue("kkumz.ai.image-model", configured);
+    }
+
+    Duration resolveDefaultTimeout() {
+        long fallbackSeconds = configuredFallbackTimeoutSeconds > 0 ? configuredFallbackTimeoutSeconds : 120L;
+        Duration configured = SystemConfigHolder.getDurationSeconds("kkumz.ai.timeout-seconds", fallbackSeconds);
+        return configured.getSeconds() > 0 ? configured : Duration.ofSeconds(fallbackSeconds);
+    }
+
+    Duration resolveStageTimeout(long minimumSeconds) {
+        Duration defaultTimeout = resolveDefaultTimeout();
+        Duration minDuration = Duration.ofSeconds(Math.max(1L, minimumSeconds));
+        return defaultTimeout.compareTo(minDuration) >= 0 ? defaultTimeout : minDuration;
     }
 
     @PostConstruct
@@ -71,6 +107,9 @@ public class KkumzAiGatewayService {
             jdbcTemplate.update(
                     "UPDATE kkumz_ai_prompt_template SET model_name = ?, updated_at = CURRENT_TIMESTAMP WHERE model_name IN ('qwen-plus', 'qwen-flash') AND status = 'ACTIVE'",
                     targetModel
+            );
+            jdbcTemplate.update(
+                    "UPDATE sys_config SET config_value = '120', default_value = '120', update_time = CURRENT_TIMESTAMP WHERE config_key = 'kkumz.ai.timeout-seconds' AND config_value = '60' AND default_value = '60'"
             );
         } catch (Exception e) {
             log.debug("AI 프롬프트 템플릿 최적화 동기화 생략: {}", e.getMessage());
@@ -236,6 +275,9 @@ public class KkumzAiGatewayService {
             }
 
             String requestBody = objectMapper.writeValueAsString(payload);
+            long startMs = System.currentTimeMillis();
+            log.info("[KkumzAiGateway] LLM 호출 시작: model={}, payloadChars={}, timeoutSec={}, maxTokens={}",
+                    resolvedModel, requestBody.length(), effectiveTimeout.toSeconds(), maxTokensOverride);
             HttpRequest request = HttpRequest.newBuilder()
                     .uri(URI.create(endpoint))
                     .header("Content-Type", "application/json")
@@ -246,12 +288,15 @@ public class KkumzAiGatewayService {
                     .build();
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            long elapsedMs = System.currentTimeMillis() - startMs;
             if (response.statusCode() >= 200 && response.statusCode() < 300) {
                 JsonNode root = objectMapper.readTree(response.body());
                 JsonNode choices = root.path("choices");
                 if (choices.isArray() && !choices.isEmpty()) {
                     String content = choices.get(0).path("message").path("content").asText("");
                     if (!content.isBlank()) {
+                        log.info("[KkumzAiGateway] LLM 호출 완료: model={}, elapsedMs={}, responseChars={}",
+                                resolvedModel, elapsedMs, content.length());
                         return stripCodeFence(content);
                     }
                 }
@@ -261,8 +306,130 @@ public class KkumzAiGatewayService {
         } catch (IllegalStateException | IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
-            throw new IllegalStateException("LLM 게이트웨이 통신 중 오류가 발생했습니다 (" + endpoint + "): " + e.getMessage(), e);
+            String reason = (e.getMessage() != null && !e.getMessage().isBlank()) ? e.getMessage() : e.getClass().getSimpleName();
+            throw new IllegalStateException("LLM 게이트웨이 통신 중 오류가 발생했습니다 (" + endpoint + "): " + reason, e);
         }
+    }
+
+    /**
+     * SyncLLM 게이트웨이 {@code POST /v1/images/generations} 엔드포인트를 호출하여 도메인 맞춤 이미지를 생성합니다.
+     */
+    public GeneratedImageResult generateImage(String prompt, String size, String modelOverride) {
+        if (prompt == null || prompt.isBlank()) {
+            throw new IllegalArgumentException("이미지 생성 프롬프트는 비어 있을 수 없습니다.");
+        }
+        if (llmBaseUrl == null || llmBaseUrl.isBlank()) {
+            throw new IllegalStateException("LLM 게이트웨이 URL(kkumz.ai.llm.base-url)이 설정되지 않았습니다.");
+        }
+        if (llmApiKey == null || llmApiKey.isBlank()) {
+            throw new IllegalStateException("LLM API Key(kkumz.ai.llm.api-key)가 설정되지 않았습니다.");
+        }
+
+        String resolvedModel = (modelOverride != null && !modelOverride.isBlank())
+                ? modelOverride.trim()
+                : resolveDefaultImageModelName();
+        String effectiveSize = (size != null && !size.isBlank()) ? size.trim() : "1024x768";
+        String endpoint = resolveImageEndpoint(llmBaseUrl);
+
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("model", resolvedModel);
+            payload.put("prompt", prompt.trim());
+            payload.put("size", effectiveSize);
+            payload.put("n", 1);
+            payload.put("response_format", "b64_json");
+
+            String requestBody = objectMapper.writeValueAsString(payload);
+            long startMs = System.currentTimeMillis();
+            log.info("[KkumzAiGateway] AI 이미지 생성 시작: model={}, size={}, promptChars={}",
+                    resolvedModel, effectiveSize, prompt.trim().length());
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(endpoint))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + llmApiKey.trim())
+                    .header("X-Agent-Id", "KKUMZ_STUDIO")
+                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                    .timeout(Duration.ofSeconds(75))
+                    .build();
+
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            long elapsedMs = System.currentTimeMillis() - startMs;
+            if (response.statusCode() < 200 || response.statusCode() >= 300) {
+                throw new IllegalStateException("AI 이미지 게이트웨이 호출 실패 (HTTP " + response.statusCode() + "): " + response.body());
+            }
+
+            JsonNode root = objectMapper.readTree(response.body());
+            JsonNode dataArr = root.path("data");
+            if (!dataArr.isArray() || dataArr.isEmpty()) {
+                throw new IllegalStateException("AI 이미지 게이트웨이 응답에 data 항목이 비어 있습니다.");
+            }
+            JsonNode first = dataArr.get(0);
+            String actualModel = root.path("model").asText(resolvedModel);
+            String revisedPrompt = first.path("revised_prompt").asText("");
+            String mimeType = first.path("mime_type").asText("image/png");
+            byte[] imageBytes = null;
+
+            String b64 = first.path("b64_json").asText("");
+            if (!b64.isBlank()) {
+                String cleanB64 = b64.contains(",") ? b64.substring(b64.indexOf(',') + 1) : b64;
+                imageBytes = java.util.Base64.getDecoder().decode(cleanB64.trim());
+            } else {
+                String imageUrl = first.path("url").asText("");
+                if (!imageUrl.isBlank()) {
+                    URI imgUri = URI.create(imageUrl.trim());
+                    String scheme = imgUri.getScheme() != null ? imgUri.getScheme().toLowerCase(java.util.Locale.ROOT) : "";
+                    if (!"https".equals(scheme) && !"http".equals(scheme)) {
+                        throw new IllegalStateException("허용되지 않은 이미지 다운로드 스킴입니다: " + scheme);
+                    }
+                    HttpRequest imgReq = HttpRequest.newBuilder()
+                            .uri(imgUri)
+                            .timeout(Duration.ofSeconds(30))
+                            .GET()
+                            .build();
+                    HttpResponse<byte[]> imgResp = httpClient.send(imgReq, HttpResponse.BodyHandlers.ofByteArray());
+                    if (imgResp.statusCode() < 200 || imgResp.statusCode() >= 300 || imgResp.body() == null || imgResp.body().length == 0) {
+                        throw new IllegalStateException("생성된 이미지 URL 다운로드 실패 (HTTP " + imgResp.statusCode() + ")");
+                    }
+                    if (imgResp.body().length > 15 * 1024 * 1024) {
+                        throw new IllegalStateException("생성된 이미지 크기가 허용 한도(15MB)를 초과했습니다.");
+                    }
+                    imageBytes = imgResp.body();
+                    String contentType = imgResp.headers().firstValue("Content-Type").orElse("");
+                    if (contentType.toLowerCase(java.util.Locale.ROOT).startsWith("image/")) {
+                        mimeType = contentType.split(";")[0].trim();
+                    }
+                }
+            }
+
+            if (imageBytes == null || imageBytes.length == 0) {
+                throw new IllegalStateException("AI 이미지 게이트웨이에서 유효한 이미지 바이너리를 수신하지 못했습니다.");
+            }
+            log.info("[KkumzAiGateway] AI 이미지 생성 완료: model={}, elapsedMs={}, bytes={}, mime={}",
+                    actualModel, elapsedMs, imageBytes.length, mimeType);
+            return GeneratedImageResult.builder()
+                    .bytes(imageBytes)
+                    .mimeType(mimeType)
+                    .model(actualModel)
+                    .revisedPrompt(revisedPrompt)
+                    .build();
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            String reason = (e.getMessage() != null && !e.getMessage().isBlank()) ? e.getMessage() : e.getClass().getSimpleName();
+            throw new IllegalStateException("AI 이미지 생성 게이트웨이 통신 오류 (" + endpoint + "): " + reason, e);
+        }
+    }
+
+    private String resolveImageEndpoint(String rawBaseUrl) {
+        String trimmed = rawBaseUrl.trim().replaceAll("/+$", "");
+        if (trimmed.endsWith("/images/generations")) {
+            return trimmed;
+        }
+        if (trimmed.endsWith("/chat/completions")) {
+            trimmed = trimmed.substring(0, trimmed.length() - "/chat/completions".length());
+        }
+        return trimmed + "/images/generations";
     }
 
     private Msg createMsg(MsgRole role, String text) {

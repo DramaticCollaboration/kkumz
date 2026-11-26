@@ -46,7 +46,7 @@ class KkumzStorefrontRuntimeSupport {
 
         Integer publishedVer = root.accessMeta().resolvePublishedVersion(site);
         boolean hasUnpublishedChanges = !isPublished || (publishedVer != null && activeVer > publishedVer);
-        int targetVer = (!canViewAsMember && isPublished && publishedVer != null && publishedVer > 0)
+        int targetVer = (root.accessMeta().isHttpRequestActive() && !canViewAsMember && isPublished && publishedVer != null && publishedVer > 0)
                 ? publishedVer
                 : activeVer;
         boolean isPreviewMode = !isPublished || (publishedVer != null && targetVer != publishedVer);
@@ -223,6 +223,9 @@ class KkumzStorefrontRuntimeSupport {
 
         if (layoutSchema.get("customProducts") instanceof List<?> cp && !cp.isEmpty()) {
             runtime.put("products", cp);
+        }
+        if (layoutSchema.get("customCategories") instanceof List<?> cc && !cc.isEmpty()) {
+            runtime.put("categories", cc);
         }
         if (layoutSchema.get("customArticles") instanceof List<?> ca && !ca.isEmpty()) {
             runtime.put("articles", ca);
@@ -666,14 +669,15 @@ class KkumzStorefrontRuntimeSupport {
             formId = ((Number) forms.get(0).get("id")).longValue();
         }
 
+        String clientIp = root.accessMeta().resolveClientIpFromRequest();
         Long submissionId = root.cmsJdbcTemplate().queryForObject("""
                 INSERT INTO cms_form_data (
                     form_id, submission_data, client_ip, status, create_date
-                ) VALUES (?, ?::jsonb, '127.0.0.1', 'RECEIVED', CURRENT_TIMESTAMP)
+                ) VALUES (?, ?::jsonb, ?, 'RECEIVED', CURRENT_TIMESTAMP)
                 RETURNING id
                 """,
                 Long.class,
-                formId, toJson(payload)
+                formId, toJson(payload), clientIp
         );
 
         Integer cnt = root.cmsJdbcTemplate().queryForObject(
@@ -1101,6 +1105,10 @@ class KkumzStorefrontRuntimeSupport {
     }
 
     Long provisionSyncCmsSite(String siteSlug, String brandName, String slogan) {
+        return provisionSyncCmsSite(siteSlug, brandName, slogan, null);
+    }
+
+    Long provisionSyncCmsSite(String siteSlug, String brandName, String slogan, String category) {
         if (root.syncServiceApiClient() != null) {
             try {
                 Map<String, Object> apiRes = root.syncServiceApiClient().provisionCmsSite(siteSlug, brandName, slogan);
@@ -1176,7 +1184,7 @@ class KkumzStorefrontRuntimeSupport {
             if (title1.length() > 250) {
                 title1 = title1.substring(0, 250);
             }
-            Map<String, Object> curatedMedia = root.accessMeta().resolveCuratedMediaForCategory("LIFESTYLE_HYBRID");
+            Map<String, Object> curatedMedia = root.accessMeta().resolveCuratedMediaForCategory(category);
             String defaultHeroCover = curatedMedia.get("hero") != null ? String.valueOf(curatedMedia.get("hero")) : "";
             List<String> curatedCovers = curatedMedia.get("items") instanceof List<?> ci
                     ? ci.stream().map(String::valueOf).toList()
@@ -1232,7 +1240,7 @@ class KkumzStorefrontRuntimeSupport {
                 Integer.class, siteIdShort
         );
         if (bannerCount == null || bannerCount == 0) {
-            Map<String, Object> curatedBannerMedia = root.accessMeta().resolveCuratedMediaForCategory("LIFESTYLE_HYBRID");
+            Map<String, Object> curatedBannerMedia = root.accessMeta().resolveCuratedMediaForCategory(category);
             String defaultBannerImg = curatedBannerMedia.get("hero") != null ? String.valueOf(curatedBannerMedia.get("hero")) : "";
             String bannerTitle = (brandName + " — " + slogan);
             if (bannerTitle.length() > 195) {
@@ -1393,16 +1401,18 @@ class KkumzStorefrontRuntimeSupport {
             }
         }
 
-        // 3. reviews: SyncShop pms_comment 실구매 리뷰 자동 연동 (가짜 민박 리뷰 제거)
+        // 3. reviews: SHOP_PHOTO_REVIEWS 활성 시 SyncShop pms_comment 실구매 리뷰 자동 연동
         if (!(featureBlocks.get("reviews") instanceof List<?> rv && !rv.isEmpty())) {
-            if (commerceData != null && commerceData.get("reviews") instanceof List<?> shopReviews && !shopReviews.isEmpty()) {
+            boolean allowReviews = enabledSet.contains("SHOP_PHOTO_REVIEWS");
+            if (allowReviews && commerceData != null && commerceData.get("reviews") instanceof List<?> shopReviews && !shopReviews.isEmpty()) {
                 featureBlocks.put("reviews", shopReviews);
             }
         }
 
-        // 4. faqItems: SyncShop cms_help 도메인 FAQ 자동 연동 (가짜 주차/바비큐 FAQ 제거)
+        // 4. faqItems: CMS_FAQ_ACCORDION 활성 시 SyncShop cms_help 도메인 FAQ 자동 연동
         if (!(featureBlocks.get("faqItems") instanceof List<?> fq && !fq.isEmpty())) {
-            if (commerceData != null && commerceData.get("faqs") instanceof List<?> shopFaqs && !shopFaqs.isEmpty()) {
+            boolean allowFaq = enabledSet.contains("CMS_FAQ_ACCORDION");
+            if (allowFaq && commerceData != null && commerceData.get("faqs") instanceof List<?> shopFaqs && !shopFaqs.isEmpty()) {
                 featureBlocks.put("faqItems", shopFaqs);
             }
         }
@@ -1431,7 +1441,7 @@ class KkumzStorefrontRuntimeSupport {
         }
 
         // 6. 문자열 플레이스홀더 블록 정리 (AI가 미사용 블록을 안내 문자열로 출력한 경우 제거)
-        for (String blockKey : List.of("subscriptionTiers", "sessionTimetable")) {
+        for (String blockKey : List.of("subscriptionTiers", "sessionTimetable", "brandStory")) {
             if (featureBlocks.get(blockKey) instanceof String) {
                 featureBlocks.remove(blockKey);
             }

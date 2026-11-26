@@ -15,7 +15,7 @@
     <StorefrontHeader
       :brand-name="brandName"
       :logo-svg="runtime.logoSvg"
-      :custom-badge="showFlashDeal ? customBadge : ''"
+      :custom-badge="showFlashDeal ? announcementBadge : ''"
       :primary-coupon="showFlashDeal ? primaryCoupon : null"
       :nav-links="navLinks"
       :has-commerce="products.length > 0"
@@ -68,6 +68,18 @@
               @inspect-product="handleInspectProduct"
               @add-to-cart="handleQuickAddToCart"
               @dismiss-order-result="emit('dismiss-order-result')"
+            />
+          </div>
+
+          <div
+            v-else-if="sectionKey === 'BRAND_STORY' && brandStory"
+            :class="previewMode ? 'cursor-pointer' : ''"
+            @click="previewMode && onPreviewFocus('AI_CHAT')"
+          >
+            <BrandStorySection
+              :brand-name="brandName"
+              :brand-story="brandStory"
+              :theme="theme"
             />
           </div>
 
@@ -228,29 +240,29 @@
     <footer
       class="w-full border-t py-12 px-5 md:px-10"
       :style="{
-        backgroundColor: theme.isDark ? '#050507' : '#0f172a',
+        backgroundColor: 'var(--sf-footer-bg)',
         borderColor: 'rgba(255,255,255,0.1)',
-        color: '#e2e8f0',
+        color: 'var(--sf-footer-ink)',
       }"
     >
       <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
         <div class="space-y-2">
           <div class="flex items-center gap-3">
             <strong class="sf-heading text-lg font-bold text-white">{{ brandName }}</strong>
-            <span class="px-2 py-0.5 rounded bg-white/10 text-[10px] sf-mono uppercase text-white/75">
+            <span class="px-2.5 py-0.5 rounded bg-white/15 text-[11px] font-semibold tracking-wide text-white/90">
               {{ categoryLabel }}
             </span>
           </div>
-          <p v-if="tagline" class="text-xs text-slate-400 max-w-xl leading-relaxed">
+          <p v-if="tagline" class="text-xs opacity-80 max-w-xl leading-relaxed">
             {{ tagline }}
           </p>
-          <p v-if="footerAddressText" class="text-[11px] text-slate-500">
+          <p v-if="footerAddressText" class="text-[11px] opacity-65">
             {{ footerAddressText }}
           </p>
         </div>
 
-        <div class="text-left md:text-right space-y-1 text-xs text-slate-400">
-          <div class="sf-mono text-[11px] text-slate-300">
+        <div class="text-left md:text-right space-y-1 text-xs opacity-75">
+          <div class="sf-mono text-[11px] text-white/90">
             {{ runtime.customDomain || `/s/${runtime.siteSlug || ''}` }}
           </div>
           <div>© {{ currentYear }} {{ brandName }}. All rights reserved.</div>
@@ -353,6 +365,7 @@ import HeroPromoCommerce from './heroes/HeroPromoCommerce.vue';
 import HeroSplitVisual from './heroes/HeroSplitVisual.vue';
 import HeroFullScenic from './heroes/HeroFullScenic.vue';
 import CatalogGridSection from './sections/CatalogGridSection.vue';
+import BrandStorySection from './sections/BrandStorySection.vue';
 import SpecComparisonSection from './sections/SpecComparisonSection.vue';
 import SubscriptionTiersSection from './sections/SubscriptionTiersSection.vue';
 import SessionTimetableSection from './sections/SessionTimetableSection.vue';
@@ -436,6 +449,15 @@ const copyOverrides = computed<StorefrontCopyOverrides>(
 const customBadge = computed(() =>
   String(layoutSchema.value?.customBadge || layoutSchema.value?.announcement || ''),
 );
+const announcementBadge = computed(() => {
+  const badge = customBadge.value.trim();
+  if (!badge) return '';
+  const heroLabel = String(heroBannerCaption.value?.title || categoryLabel.value || '').trim();
+  if (primaryCoupon.value && heroLabel && badge === heroLabel) {
+    return '';
+  }
+  return badge;
+});
 const heroTitle = computed(() => String(layoutSchema.value?.heroTitle || brandName.value));
 const heroSubtitle = computed(() => String(layoutSchema.value?.heroSubtitle || tagline.value));
 
@@ -513,6 +535,13 @@ const featureBlocks = computed<Record<string, any>>(
 const trustMetrics = computed<Array<Record<string, any>>>(() =>
   Array.isArray(featureBlocks.value?.trustMetrics) ? featureBlocks.value.trustMetrics : [],
 );
+const brandStory = computed<Record<string, any> | null>(() => {
+  const raw = featureBlocks.value?.brandStory;
+  if (raw && typeof raw === 'object' && !Array.isArray(raw) && (raw.headline || raw.summary)) {
+    return raw;
+  }
+  return null;
+});
 const specComparison = computed<Record<string, any> | null>(
   () => featureBlocks.value?.specComparison || null,
 );
@@ -557,6 +586,14 @@ const heroBannerImage = computed<string>(() => {
   if (Array.isArray(cmsBanners) && cmsBanners.length > 0 && cmsBanners[0].imageUrl) {
     return String(cmsBanners[0].imageUrl);
   }
+  const firstProdWithPic = products.value.find((p) => p && typeof p.pic === 'string' && p.pic.trim().length > 0);
+  if (firstProdWithPic) {
+    return String(firstProdWithPic.pic);
+  }
+  const firstGallery = galleryImages.value.find((g) => g && (g.fileUrl || g.url));
+  if (firstGallery) {
+    return String(firstGallery.fileUrl || firstGallery.url);
+  }
   return '';
 });
 
@@ -587,6 +624,7 @@ const heroBannerCaption = computed<{ title: string; sub: string } | null>(() => 
 
 const sectionAvailability = computed<Record<SectionKey, boolean>>(() => ({
   CATALOG_GRID: products.value.length > 0,
+  BRAND_STORY: Boolean(brandStory.value),
   SPEC_COMPARISON: Boolean(Array.isArray(specComparison.value?.rows) && specComparison.value.rows.length > 0),
   SUBSCRIPTION_TIERS: subscriptionTiers.value.length > 0,
   SESSION_TIMETABLE: sessionTimetable.value.length > 0,
@@ -617,6 +655,8 @@ function buildSectionNavLink(key: SectionKey): StorefrontNavLink | null {
   switch (key) {
     case 'CATALOG_GRID':
       return { href: '#section-commerce', label: c.navCatalogLabel || `컬렉션 (${products.value.length})` };
+    case 'BRAND_STORY':
+      return { href: '#section-story', label: c.navBrandStoryLabel || '브랜드 철학' };
     case 'SPEC_COMPARISON':
       return { href: '#section-spec', label: c.navSpecLabel || '스펙 비교' };
     case 'SUBSCRIPTION_TIERS':

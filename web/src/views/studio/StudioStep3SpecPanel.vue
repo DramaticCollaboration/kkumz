@@ -184,7 +184,7 @@
                   :title="String(c)"
                 >
                   {{ formatComponentLabel(String(c)) }}
-                  <button type="button" class="tag-del-x" @click="scr.components.splice(cIdx, 1)">×</button>
+                  <button type="button" class="tag-del-x" @click="scr.components?.splice(cIdx, 1)">×</button>
                 </span>
                 <select
                   class="comp-add-select"
@@ -216,7 +216,7 @@
               <span class="ver-user">{{ ver.createdBy }}</span>
             </div>
             <div class="ver-title">{{ ver.title }}</div>
-            <button type="button" class="rollback-btn" @click="emit('rollback-version', ver.versionNo)">
+            <button type="button" class="rollback-btn" @click="ver.versionNo !== undefined && emit('rollback-version', ver.versionNo)">
               v{{ ver.versionNo }} 버전으로 복원
             </button>
           </div>

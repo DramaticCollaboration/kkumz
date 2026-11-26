@@ -393,6 +393,33 @@ public class KkumzDTO {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
+    public static class GenerateSiteImageRequest {
+        private String targetType;
+        private Integer targetIndex;
+        private String itemName;
+        private String prompt;
+        private String caption;
+        private String size;
+        private String username;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class RegenerateSiteContentRequest {
+        private Boolean regenerateCopy;
+        private Boolean regenerateImages;
+        private String styleNote;
+        private String username;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static class StoredAssetPayload {
         private byte[] bytes;
         private String mimeType;

@@ -32,6 +32,8 @@
   background-color: var(--sf-bg);
   color: var(--sf-ink);
   font-family: var(--sf-font-body);
+  word-break: keep-all;
+  overflow-wrap: break-word;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -79,6 +81,8 @@
 
 .sf-heading {
   font-family: var(--sf-font-heading);
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 
 .sf-mono {
@@ -89,6 +93,7 @@
   background-color: var(--sf-card);
   border: 1px solid var(--sf-border);
   border-radius: var(--sf-radius-lg);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
 }
 
 .sf-card-alt {

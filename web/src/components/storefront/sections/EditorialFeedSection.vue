@@ -57,7 +57,9 @@
           </div>
           <div class="pt-3 border-t flex items-center justify-between text-xs font-bold" :style="{ borderColor: 'var(--sf-border)', color: theme.primaryColor }">
             <span>아티클 전문 읽기</span>
-            <span aria-hidden="true">-&gt;</span>
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
+            </svg>
           </div>
         </div>
       </article>
@@ -95,8 +97,11 @@
                 {{ art.description || art.summary }}
               </p>
             </div>
-            <span class="text-xs font-bold" :style="{ color: theme.primaryColor }">
-              자세히 읽기 -&gt;
+            <span class="text-xs font-bold inline-flex items-center gap-1" :style="{ color: theme.primaryColor }">
+              <span>자세히 읽기</span>
+              <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
+              </svg>
             </span>
           </div>
         </article>
@@ -143,7 +148,9 @@
           </div>
           <div class="pt-3 border-t flex items-center justify-between text-xs font-bold" :style="{ borderColor: 'var(--sf-border)', color: theme.primaryColor }">
             <span>전문 열람</span>
-            <span aria-hidden="true">-&gt;</span>
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
+            </svg>
           </div>
         </div>
       </article>

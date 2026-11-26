@@ -86,7 +86,7 @@
               :key="preset.code"
               type="button"
               class="sample-pill"
-              @click="applySample(preset.siteType, preset.prompt)"
+              @click="applySample(preset.siteType || '', preset.prompt || '')"
             >
               # {{ preset.title || preset.label }}
             </button>
@@ -441,14 +441,14 @@ async function handleLike(item: KkumzEntity) {
     );
     return;
   }
-  const res = await kkumzApi.toggleSiteLike(String(item.id || ""), kkumzAuth.user?.username);
+  const res = await kkumzApi.toggleSiteLike(String(item.id || ""), kkumzAuth.user?.username || '');
   item.likeCount = res.likeCount;
 }
 
 async function openCommentModal(item: KkumzEntity) {
   activeSiteForComments.value = item;
   if (kkumzAuth.user?.realname || kkumzAuth.user?.username) {
-    newCommentAuthor.value = kkumzAuth.user.realname || kkumzAuth.user.username;
+    newCommentAuthor.value = kkumzAuth.user.realname || kkumzAuth.user.username || '';
   }
   comments.value = (await kkumzApi.listSiteComments(String(item.id || ""))) || [];
 }

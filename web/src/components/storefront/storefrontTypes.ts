@@ -11,6 +11,7 @@ export type HeroStyle = 'EDITORIAL_STORY' | 'PROMO_COMMERCE' | 'SPLIT_VISUAL' | 
 
 export type SectionKey =
   | 'CATALOG_GRID'
+  | 'BRAND_STORY'
   | 'SPEC_COMPARISON'
   | 'SUBSCRIPTION_TIERS'
   | 'SESSION_TIMETABLE'
@@ -35,6 +36,7 @@ export interface StorefrontCartItem {
 
 export interface StorefrontCopyOverrides {
   navCatalogLabel?: string;
+  navBrandStoryLabel?: string;
   navSpecLabel?: string;
   navSubscriptionLabel?: string;
   navTimetableLabel?: string;
@@ -255,6 +257,7 @@ export function formatKrw(value: number | string | null | undefined): string {
 const DEFAULT_SECTION_ORDER_BY_ARCHETYPE: Record<ThemeArchetype, SectionKey[]> = {
   EDITORIAL_BOTANICAL: [
     'CATALOG_GRID',
+    'BRAND_STORY',
     'STEP_GUIDE',
     'EDITORIAL_FEED',
     'REVIEWS_POLL',
@@ -264,6 +267,7 @@ const DEFAULT_SECTION_ORDER_BY_ARCHETYPE: Record<ThemeArchetype, SectionKey[]> =
   DARK_TECH_SHOWCASE: [
     'CATALOG_GRID',
     'SPEC_COMPARISON',
+    'BRAND_STORY',
     'EDITORIAL_FEED',
     'REVIEWS_POLL',
     'FAQ_LOCATION',
@@ -272,6 +276,7 @@ const DEFAULT_SECTION_ORDER_BY_ARCHETYPE: Record<ThemeArchetype, SectionKey[]> =
   MAGAZINE_HYBRID: [
     'EDITORIAL_FEED',
     'CATALOG_GRID',
+    'BRAND_STORY',
     'SUBSCRIPTION_TIERS',
     'STEP_GUIDE',
     'REVIEWS_POLL',
@@ -280,6 +285,7 @@ const DEFAULT_SECTION_ORDER_BY_ARCHETYPE: Record<ThemeArchetype, SectionKey[]> =
   ],
   COMMUNITY_KINETIC: [
     'SESSION_TIMETABLE',
+    'BRAND_STORY',
     'EDITORIAL_FEED',
     'SPACE_TOUR_GALLERY',
     'REVIEWS_POLL',
@@ -288,6 +294,7 @@ const DEFAULT_SECTION_ORDER_BY_ARCHETYPE: Record<ThemeArchetype, SectionKey[]> =
   ],
   SCENIC_HOSPITALITY: [
     'CATALOG_GRID',
+    'BRAND_STORY',
     'PRICING_MATRIX',
     'SPACE_TOUR_GALLERY',
     'STEP_GUIDE',
@@ -304,6 +311,7 @@ export function resolveOrderedSections(
 ): SectionKey[] {
   const validKeys = new Set<SectionKey>([
     'CATALOG_GRID',
+    'BRAND_STORY',
     'SPEC_COMPARISON',
     'SUBSCRIPTION_TIERS',
     'SESSION_TIMETABLE',

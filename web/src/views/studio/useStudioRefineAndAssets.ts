@@ -13,6 +13,7 @@ export function useStudioRefineAndAssets(state: StudioState) {
     editableArticles,
     editableCmsForm,
     editableProducts,
+    enabledFeatures,
     errorBanner,
     formStep1,
     ideas,
@@ -87,6 +88,187 @@ export function useStudioRefineAndAssets(state: StudioState) {
   async function applyQuickTheme(instruction: string) {
     chatInstruction.value = instruction;
     await applyChatRefine();
+  }
+
+  async function regenerateSiteAll(options: { regenerateCopy: boolean; regenerateImages: boolean }) {
+    if (!siteRuntime.value || busy.value) return;
+    const slug = String(siteRuntime.value.siteSlug || '');
+    if (!slug) return;
+    errorBanner.value = null;
+    busy.value = true;
+    busyMessage.value = options.regenerateCopy
+      ? 'AI가 업종 맞춤 상품·브랜드 스토리·이미지를 처음부터 다시 구성하고 있습니다...'
+      : 'AI가 현재 브랜드·상품에 어울리는 대표 배너와 상품 이미지를 새로 생성하고 있습니다...';
+    try {
+      siteRuntime.value = (await kkumzApi.regenerateSiteContent(slug, {
+        regenerateCopy: options.regenerateCopy,
+        regenerateImages: options.regenerateImages,
+        styleNote: chatInstruction.value.trim() || undefined,
+      })) as StudioEntity;
+      syncVisualFormFromRuntime(siteRuntime.value);
+      if (selectedIdeaId.value) {
+        try {
+          currentIdea.value = (await kkumzApi.getIdeaDetail(selectedIdeaId.value)) as StudioEntity;
+        } catch {
+          // 자산 목록 갱신 생략
+        }
+      }
+      showToast(
+        options.regenerateCopy
+          ? 'AI가 사이트 콘텐츠와 도메인 맞춤 이미지를 새롭게 재구성했습니다.'
+          : 'AI가 사이트 대표 배너와 상품·아티클 이미지를 새로 생성했습니다.',
+        'success',
+      );
+    } catch (err) {
+      reportError(
+        err,
+        'AI 사이트 재구성에 실패했습니다',
+        'AI 이미지 또는 콘텐츠를 재생성하는 중 오류가 발생했습니다.',
+        () => regenerateSiteAll(options),
+      );
+    } finally {
+      busy.value = false;
+      busyMessage.value = '';
+    }
+  }
+
+  async function generateAiHeroImage() {
+    if (!siteRuntime.value || busy.value) return;
+    const slug = String(siteRuntime.value.siteSlug || '');
+    if (!slug) return;
+    errorBanner.value = null;
+    busy.value = true;
+    busyMessage.value = 'AI가 브랜드 분위기에 맞는 대표 히어로 배너 이미지를 생성하고 있습니다...';
+    try {
+      siteRuntime.value = (await kkumzApi.generateSiteImage(slug, {
+        targetType: 'HERO',
+        caption: visualForm.value.heroTitle || previewBrandName.value,
+        size: '1344x768',
+      })) as StudioEntity;
+      syncVisualFormFromRuntime(siteRuntime.value);
+      if (selectedIdeaId.value) {
+        try {
+          currentIdea.value = (await kkumzApi.getIdeaDetail(selectedIdeaId.value)) as StudioEntity;
+        } catch {
+          // 자산 목록 갱신 생략
+        }
+      }
+      showToast('AI 대표 배너 이미지가 생성되어 프리뷰에 즉시 반영되었습니다.', 'success');
+    } catch (err) {
+      reportError(
+        err,
+        'AI 배너 이미지 생성에 실패했습니다',
+        '히어로 배너 이미지를 생성하는 중 오류가 발생했습니다.',
+        () => generateAiHeroImage(),
+      );
+    } finally {
+      busy.value = false;
+      busyMessage.value = '';
+    }
+  }
+
+  async function generateAiCatalogItemImage(kind: 'PRODUCT' | 'ARTICLE', index: number) {
+    if (!siteRuntime.value || busy.value) return;
+    const slug = String(siteRuntime.value.siteSlug || '');
+    if (!slug) return;
+    const targetItem = kind === 'PRODUCT' ? editableProducts.value[index] : editableArticles.value[index];
+    const itemName = String(targetItem?.name || targetItem?.title || '').trim();
+    errorBanner.value = null;
+    busy.value = true;
+    busyMessage.value = `'${itemName || (kind === 'PRODUCT' ? '상품' : '아티클')}' 맞춤 AI 이미지를 생성하고 있습니다...`;
+    try {
+      siteRuntime.value = (await kkumzApi.generateSiteImage(slug, {
+        targetType: kind,
+        targetIndex: index,
+        itemName: itemName || undefined,
+        caption: itemName || undefined,
+        size: kind === 'PRODUCT' ? '1024x768' : '1344x768',
+      })) as StudioEntity;
+      syncVisualFormFromRuntime(siteRuntime.value);
+      if (selectedIdeaId.value) {
+        try {
+          currentIdea.value = (await kkumzApi.getIdeaDetail(selectedIdeaId.value)) as StudioEntity;
+        } catch {
+          // 자산 목록 갱신 생략
+        }
+      }
+      showToast('도메인 맞춤 AI 이미지가 생성되어 즉시 반영되었습니다.', 'success');
+    } catch (err) {
+      reportError(
+        err,
+        'AI 이미지 생성에 실패했습니다',
+        '선택한 항목의 AI 이미지를 생성하는 중 오류가 발생했습니다.',
+        () => generateAiCatalogItemImage(kind, index),
+      );
+    } finally {
+      busy.value = false;
+      busyMessage.value = '';
+    }
+  }
+
+  async function addSectionByChat(feat: StudioEntity) {
+    if (!siteRuntime.value || busy.value) return;
+    const featCode = String(feat.featureCode || '').trim();
+    const featTitle = String(feat.title || featCode).trim();
+    if (!featCode) return;
+    errorBanner.value = null;
+    busy.value = true;
+    busyMessage.value = `'${featTitle}' 구성을 내 사이트에 맞게 새로 만들고 있어요...`;
+    try {
+      siteRuntime.value = (await kkumzApi.chatRefineSite(siteRuntime.value.siteSlug || '', {
+        instruction: `'${featTitle}'(${featCode}) 섹션을 현재 사이트 업종과 내용에 어울리게 새로 채워서 추가해줘.`,
+      })) as StudioEntity;
+      syncVisualFormFromRuntime(siteRuntime.value);
+      if (Array.isArray(siteRuntime.value?.enabledFeatures)) {
+        enabledFeatures.value = siteRuntime.value.enabledFeatures.map((c: unknown) => String(c));
+      }
+      showToast(`'${featTitle}' 구성을 화면에 추가했어요.`, 'success');
+    } catch (err) {
+      reportError(
+        err,
+        `'${featTitle}' 구성 추가에 실패했습니다`,
+        '새 섹션을 추가하는 중 오류가 발생했습니다.',
+        () => addSectionByChat(feat),
+      );
+    } finally {
+      busy.value = false;
+      busyMessage.value = '';
+    }
+  }
+
+  async function removeSectionFromSite(feat: StudioEntity) {
+    if (!siteRuntime.value || busy.value) return;
+    const featCode = String(feat.featureCode || '').trim();
+    const featTitle = String(feat.title || featCode).trim();
+    if (!featCode) return;
+    const currentCodes: string[] = Array.isArray(siteRuntime.value.enabledFeatures)
+      ? siteRuntime.value.enabledFeatures.map((c: unknown) => String(c))
+      : [...enabledFeatures.value];
+    const nextEnabled = currentCodes.filter((c) => c !== featCode);
+    errorBanner.value = null;
+    busy.value = true;
+    busyMessage.value = `'${featTitle}' 구성을 화면에서 정리하고 있어요...`;
+    try {
+      siteRuntime.value = (await kkumzApi.chatRefineSite(siteRuntime.value.siteSlug || '', {
+        instruction: '',
+        layoutOverrides: {
+          enabledFeatures: nextEnabled,
+        },
+      })) as StudioEntity;
+      syncVisualFormFromRuntime(siteRuntime.value);
+      enabledFeatures.value = [...nextEnabled];
+      showToast(`'${featTitle}' 구성을 화면에서 뺐어요.`, 'info');
+    } catch (err) {
+      reportError(
+        err,
+        `'${featTitle}' 구성 제거에 실패했습니다`,
+        '섹션 구성을 변경하는 중 오류가 발생했습니다.',
+        () => removeSectionFromSite(feat),
+      );
+    } finally {
+      busy.value = false;
+      busyMessage.value = '';
+    }
   }
 
   async function ensureIdeaForUpload(): Promise<string> {
@@ -520,6 +702,11 @@ export function useStudioRefineAndAssets(state: StudioState) {
     moveEditableArticle,
     applyChatRefine,
     applyQuickTheme,
+    regenerateSiteAll,
+    generateAiHeroImage,
+    generateAiCatalogItemImage,
+    addSectionByChat,
+    removeSectionFromSite,
     ensureIdeaForUpload,
     handleUploadIdeaFiles,
     onAssetMetaChange,

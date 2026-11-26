@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * ===============================================================================
- * 🚀 Kkumz AI 이커머스 자율운영 플랫폼 7개 전체 화면 런타임 하네스 테스트
+ * Kkumz AI 이커머스 자율운영 플랫폼 7개 전체 화면 런타임 하네스 테스트
  * ===============================================================================
  * 실행 방법:
  *   node scripts/harness/screen_test_runner.mjs
@@ -36,11 +36,11 @@ function logScreenHeader(id, name, filePath) {
 }
 
 function logPass(msg) {
-  console.log(`  ${colors.green}✔ [PASS]${colors.reset} ${msg}`);
+  console.log(`  ${colors.green}[PASS]${colors.reset} ${msg}`);
 }
 
 function logFail(msg) {
-  console.log(`  ${colors.red}✖ [FAIL]${colors.reset} ${msg}`);
+  console.log(`  ${colors.red}[FAIL]${colors.reset} ${msg}`);
 }
 
 const screenConfigs = [
@@ -204,7 +204,7 @@ const screenConfigs = [
 ];
 
 async function runScreenTests() {
-  logHeader('🚀 Kkumz 7개 전체 화면 런타임 하네스 테스트 실행');
+  logHeader('Kkumz 7개 전체 화면 런타임 하네스 테스트 실행');
 
   let totalAssertions = 0;
   let passedScreens = 0;
@@ -236,10 +236,10 @@ async function runScreenTests() {
   console.log(`  • 누적 검증 항목수 (Assertions): ${colors.bright}${totalAssertions}개 검증 완결${colors.reset}\n`);
 
   if (passedScreens === screenConfigs.length) {
-    console.log(`  ${colors.green}${colors.bright}🎉 [SUCCESS] 모든 Kkumz 화면 명세가 성공적으로 검증되었습니다!${colors.reset}\n`);
+    console.log(`  ${colors.green}${colors.bright}[SUCCESS] 모든 Kkumz 화면 명세가 성공적으로 검증되었습니다!${colors.reset}\n`);
     process.exit(0);
   } else {
-    console.log(`  ${colors.red}${colors.bright}❌ [FAILED] 일부 화면 검증에 실패했습니다.${colors.reset}\n`);
+    console.log(`  ${colors.red}${colors.bright}[FAILED] 일부 화면 검증에 실패했습니다.${colors.reset}\n`);
     process.exit(1);
   }
 }

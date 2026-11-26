@@ -6,46 +6,53 @@
     <div class="feature-catalog-head">
       <div>
         <div class="feature-head-title-row">
-          <span class="step-kicker">내 사이트에 추가할 수 있는 편리한 기능 모음 · 총 {{ featureCatalog.length || 52 }}가지</span>
-          <span class="feature-stat-pill">전체 {{ featureCatalog.length }}가지</span>
-          <span class="feature-stat-pill recommended">AI 추천 {{ recommendedFeatureCodes.length }}가지</span>
-          <span class="feature-stat-pill active">현재 선택 {{ enabledFeatures.length }}가지</span>
+          <span class="step-kicker">원하는 기능 추가 · 조정</span>
+          <span class="feature-stat-pill active">선택 {{ enabledFeatures.length }}개</span>
+          <span
+            v-if="customFeatureRequests.length > 0"
+            class="feature-stat-pill custom"
+          >
+            직접 요청 {{ customFeatureRequests.length }}개
+          </span>
         </div>
-        <h3>내 사이트에 넣고 싶은 세부 기능 골라 담기</h3>
+        <h3>내 사이트에 넣고 싶은 기능 자유롭게 추가하기</h3>
         <p>
-          검색창에 원하는 기능을 검색하거나 클릭해서 자유롭게 켜고 끌 수 있습니다.
+          원하는 기능을 말로 바로 적어 넣거나, 아래 기본 구성을 눌러 간편하게 켜고 끌 수 있어요.
         </p>
       </div>
       <div class="feature-head-actions">
         <button
+          v-if="recommendedFeatureCodes.length > 0"
           type="button"
           class="secondary-btn"
           :disabled="busy"
           @click="emit('select-recommended')"
         >
-          AI 추천 기능 {{ recommendedFeatureCodes.length }}가지 한 번에 켜기
+          AI 추천 구성으로 맞추기
         </button>
         <button
+          v-if="selectedIdeaId"
           type="button"
           class="secondary-btn"
-          :disabled="busy || !selectedIdeaId"
+          :disabled="busy"
           @click="emit('save-features')"
         >
-          선택한 기능 저장 · {{ enabledFeatures.length }}가지
+          변경 내용 저장
         </button>
       </div>
     </div>
 
-    <div class="feature-search-bar">
+    <div class="feature-prompt-bar">
       <div class="feature-search-input-wrap">
-        <span class="search-icon-label">기능 검색</span>
+        <span class="search-icon-label">기능 직접 추가</span>
         <input
           :value="featureSearchQuery"
           type="text"
           data-testid="feature-search-input"
           class="feature-search-input"
-          placeholder="원하는 기능 검색: 요금표, 객실, 예약폼, 공간 소개, 자주 묻는 질문, 오시는 길, 쿠폰, 후기"
+          placeholder="원하는 기능을 편하게 적어보세요. 예: 요금표, 포트폴리오 갤러리, 견적 문의, 카톡 상담"
           @input="(e: Event) => emit('update:featureSearchQuery', (e.target as HTMLInputElement).value)"
+          @keydown.enter.prevent="submitCustomRequest"
         />
         <button
           v-if="featureSearchQuery"
@@ -53,20 +60,45 @@
           class="clear-search-btn"
           @click="emit('update:featureSearchQuery', '')"
         >
-          검색 초기화 ×
+          지우기
         </button>
       </div>
-      <div class="engine-filter-pills">
-        <button
-          v-for="eng in engineFilterOptions"
-          :key="eng.code"
-          type="button"
-          class="engine-pill"
-          :class="{ active: activeEngineFilter === eng.code }"
-          @click="emit('update:activeEngineFilter', eng.code)"
+      <button
+        type="button"
+        class="feature-add-prompt-btn"
+        data-testid="feature-add-prompt-btn"
+        :disabled="busy || !featureSearchQuery.trim()"
+        @click="submitCustomRequest"
+      >
+        + 사이트에 담기
+      </button>
+    </div>
+
+    <div
+      v-if="customFeatureRequests.length > 0"
+      class="custom-feature-request-strip"
+      data-testid="custom-feature-requests"
+    >
+      <div class="custom-request-head">
+        <strong>내가 직접 적은 기능 요청</strong>
+        <span>AI가 사이트를 만들 때 화면 구성과 내용에 함께 반영해요</span>
+      </div>
+      <div class="custom-request-chip-row">
+        <span
+          v-for="reqText in customFeatureRequests"
+          :key="reqText"
+          class="custom-request-chip"
         >
-          {{ eng.label }}
-        </button>
+          {{ reqText }}
+          <button
+            type="button"
+            class="custom-request-del-btn"
+            :aria-label="`${reqText} 삭제`"
+            @click="emit('remove-custom-request', reqText)"
+          >
+            ×
+          </button>
+        </span>
       </div>
     </div>
 
@@ -77,15 +109,16 @@
         :class="{ active: activeFeatureCategoryTab === 'ALL' }"
         @click="emit('update:activeFeatureCategoryTab', 'ALL')"
       >
-        전체 기능 · {{ featureCatalog.length }}
+        전체 · {{ featureCatalog.length }}
       </button>
       <button
+        v-if="recommendedFeatureCodes.length > 0"
         type="button"
         class="feat-cat-tab recommended"
         :class="{ active: activeFeatureCategoryTab === 'RECOMMENDED' }"
         @click="emit('update:activeFeatureCategoryTab', 'RECOMMENDED')"
       >
-        AI 맞춤 추천 · {{ recommendedFeatureCodes.length }}
+        AI 추천 · {{ recommendedFeatureCodes.length }}
       </button>
       <button
         type="button"
@@ -107,69 +140,88 @@
       </button>
     </div>
 
-    <div v-if="filteredFeatureCatalog.length > 0" class="feature-card-grid">
-      <div
+    <div v-if="filteredFeatureCatalog.length > 0" class="feature-compact-grid">
+      <button
         v-for="feat in filteredFeatureCatalog"
         :key="feat.featureCode"
-        class="feature-catalog-card"
+        type="button"
+        class="feature-compact-card"
         :data-feature-code="feat.featureCode"
         :class="{
-          selected: isFeatureEnabled(feat.featureCode),
-          recommended: isFeatureRecommended(feat.featureCode),
+          selected: isFeatureEnabled(String(feat.featureCode || '')),
+          recommended: isFeatureRecommended(String(feat.featureCode || '')),
         }"
-        @click="emit('toggle-feature', feat.featureCode)"
+        @click="emit('toggle-feature', String(feat.featureCode || ''))"
       >
-        <div class="feat-card-top">
-          <div class="feat-badges">
-            <span class="feat-engine-badge" :class="(feat.engineCode || 'SYNC_CMS').toLowerCase()">
-              {{ formatEngineBadge(feat.engineCode) }}
-            </span>
-            <span class="feat-cat-badge">{{ feat.badgeLabel || feat.categoryName }}</span>
-            <span v-if="isFeatureRecommended(feat.featureCode)" class="feat-ai-rec-badge">
+        <div class="feat-compact-top">
+          <div class="feat-compact-title-wrap">
+            <strong class="feat-compact-title">{{ feat.title }}</strong>
+            <span
+              v-if="isFeatureRecommended(String(feat.featureCode || ''))"
+              class="feat-ai-rec-badge"
+            >
               AI 추천
             </span>
           </div>
-          <span class="feat-toggle-pill" :class="{ on: isFeatureEnabled(feat.featureCode) }">
-            {{ isFeatureEnabled(feat.featureCode) ? '포함됨' : '+ 담기' }}
-          </span>
-        </div>
-
-        <h4 class="feat-card-title">{{ feat.title }}</h4>
-        <p class="feat-card-sub">{{ feat.subtitle }}</p>
-        <p class="feat-card-desc">{{ feat.description }}</p>
-
-        <div v-if="aiFeatureReasons[feat.featureCode]" class="feat-ai-reason-box">
-          <strong>추천 이유:</strong> {{ aiFeatureReasons[feat.featureCode] }}
-        </div>
-
-        <div v-if="Array.isArray(feat.searchKeywords) && feat.searchKeywords.length" class="feat-keyword-row">
           <span
-            v-for="kw in feat.searchKeywords.slice(0, 5)"
-            :key="kw"
-            class="feat-kw-chip"
+            class="feat-toggle-pill"
+            :class="{ on: isFeatureEnabled(String(feat.featureCode || '')) }"
           >
-            #{{ kw }}
+            {{ isFeatureEnabled(String(feat.featureCode || '')) ? '포함됨' : '+ 넣기' }}
           </span>
         </div>
-      </div>
-    </div>
-    <div v-else class="feature-empty-box">
-      <strong>찾으시는 기능 카드가 없습니다.</strong>
-      <p>검색어를 지우거나 전체 기능 탭을 눌러 모든 기능을 확인해 보세요.</p>
-      <button
-        type="button"
-        class="secondary-btn"
-        @click="resetFilters"
-      >
-        전체 기능 목록 보기
+
+        <p class="feat-compact-sub">{{ feat.subtitle }}</p>
+
+        <p
+          v-if="resolveCleanReason(String(feat.featureCode || ''), String(feat.subtitle || ''))"
+          class="feat-compact-reason"
+        >
+          {{ resolveCleanReason(String(feat.featureCode || ''), String(feat.subtitle || '')) }}
+        </p>
       </button>
+    </div>
+
+    <div v-else class="feature-empty-box">
+      <template v-if="featureSearchQuery.trim()">
+        <strong>'{{ featureSearchQuery.trim() }}' 기능을 직접 요청으로 담을 수 있어요</strong>
+        <p>
+          기본 목록에 없는 기능도 괜찮아요. 아래 버튼을 누르면 AI가 내 사이트 구성과 내용에 맞춰 알아서 반영해 드립니다.
+        </p>
+        <div class="feature-empty-actions">
+          <button
+            type="button"
+            class="feature-add-prompt-btn"
+            @click="submitCustomRequest"
+          >
+            + '{{ featureSearchQuery.trim() }}' 요청에 추가하기
+          </button>
+          <button
+            type="button"
+            class="secondary-btn"
+            @click="resetFilters"
+          >
+            기본 구성 전체 보기
+          </button>
+        </div>
+      </template>
+      <template v-else>
+        <strong>선택된 분류에 표시할 구성이 아직 없어요.</strong>
+        <p>전체 탭을 눌러 기본 구성을 살펴보거나, 위 입력창에 원하는 기능을 직접 적어 추가해 보세요.</p>
+        <button
+          type="button"
+          class="secondary-btn"
+          @click="resetFilters"
+        >
+          기본 구성 전체 보기
+        </button>
+      </template>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { KkumzEntity } from '@/types/kkumz';
-import { engineFilterOptions, formatEngineBadge } from './studioFormatters';
 
 const props = defineProps<{
   featureCatalog: KkumzEntity[];
@@ -177,10 +229,10 @@ const props = defineProps<{
   filteredFeatureCatalog: KkumzEntity[];
   recommendedFeatureCodes: string[];
   enabledFeatures: string[];
+  customFeatureRequests: string[];
   aiFeatureReasons: Record<string, string>;
   featureSearchQuery: string;
   activeFeatureCategoryTab: string;
-  activeEngineFilter: string;
   busy: boolean;
   selectedIdeaId: string;
 }>();
@@ -188,11 +240,14 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'update:featureSearchQuery', val: string): void;
   (e: 'update:activeFeatureCategoryTab', val: string): void;
-  (e: 'update:activeEngineFilter', val: string): void;
   (e: 'select-recommended'): void;
   (e: 'save-features'): void;
   (e: 'toggle-feature', code: string): void;
+  (e: 'add-custom-request', text: string): void;
+  (e: 'remove-custom-request', text: string): void;
 }>();
+
+const SYSTEM_CODE_PATTERN = /\b(HYBRID|COMMERCE|CMS_SITE|SYNC_SHOP|SYNC_CMS|AI_CORE)\b/i;
 
 function countFeaturesByCategory(catCode: string): number {
   return props.featureCatalog.filter((f: KkumzEntity) => f.categoryCode === catCode).length;
@@ -206,10 +261,23 @@ function isFeatureRecommended(code: string): boolean {
   return props.recommendedFeatureCodes.includes(code);
 }
 
+function resolveCleanReason(code: string, subtitle: string): string {
+  const raw = String(props.aiFeatureReasons[code] || '').trim();
+  if (!raw || raw === subtitle.trim()) return '';
+  if (SYSTEM_CODE_PATTERN.test(raw)) return '';
+  return raw;
+}
+
+function submitCustomRequest() {
+  const trimmed = props.featureSearchQuery.trim();
+  if (!trimmed || props.busy) return;
+  emit('add-custom-request', trimmed);
+  emit('update:featureSearchQuery', '');
+}
+
 function resetFilters() {
   emit('update:featureSearchQuery', '');
   emit('update:activeFeatureCategoryTab', 'ALL');
-  emit('update:activeEngineFilter', 'ALL');
 }
 </script>
 

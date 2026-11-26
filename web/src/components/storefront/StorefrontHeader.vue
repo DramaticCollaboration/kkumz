@@ -22,10 +22,10 @@
       :style="headerStyle"
       :class="theme.archetype === 'COMMUNITY_KINETIC' ? 'border-b-2' : 'border-b'"
     >
-      <div class="max-w-7xl mx-auto px-5 md:px-10 h-18 md:h-20 flex items-center justify-between gap-4">
+      <div class="max-w-7xl mx-auto px-4 sm:px-5 md:px-10 min-h-[64px] md:min-h-[76px] py-2 flex items-center justify-between gap-3 md:gap-4">
         <a
           href="#top"
-          class="flex items-center gap-3 shrink-0 group"
+          class="flex items-center gap-3 shrink-0 group min-w-0"
           @click="handleLogoClick"
         >
           <div
@@ -36,19 +36,19 @@
           ></div>
           <span
             v-else
-            class="sf-heading text-lg md:text-xl font-extrabold tracking-tight"
+            class="sf-heading text-lg md:text-xl font-extrabold tracking-tight whitespace-nowrap"
             :style="{ color: 'var(--sf-ink)' }"
           >
             {{ brandName }}
           </span>
         </a>
 
-        <nav class="hidden lg:flex items-center gap-1 xl:gap-2">
+        <nav class="hidden lg:flex items-center gap-1 xl:gap-2 min-w-0">
           <a
             v-for="link in navLinks"
             :key="link.href"
             :href="link.href"
-            class="px-3 py-2 text-xs xl:text-sm font-semibold transition rounded-lg"
+            class="px-3 py-2 text-xs xl:text-sm font-semibold transition rounded-lg whitespace-nowrap shrink-0"
             :class="theme.isDark ? 'sf-mono uppercase tracking-wider text-zinc-300 hover:text-white hover:bg-white/10' : 'hover:opacity-75'"
             :style="theme.isDark ? {} : { color: 'var(--sf-ink-soft)' }"
           >
@@ -56,15 +56,15 @@
           </a>
         </nav>
 
-        <div class="flex items-center gap-2.5 shrink-0">
+        <div class="flex items-center gap-2 shrink-0">
           <button
             v-if="hasCommerce"
             type="button"
-            class="relative px-3.5 py-2 text-xs font-bold sf-btn-outline flex items-center gap-2"
+            class="relative px-3 sm:px-3.5 py-2 text-xs font-bold sf-btn-outline flex items-center gap-2 whitespace-nowrap"
             data-testid="sf-header-cart-btn"
             @click="emit('open-cart')"
           >
-            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
               <line x1="3" y1="6" x2="21" y2="6" />
               <path d="M16 10a4 4 0 0 1-8 0" />
@@ -81,7 +81,7 @@
 
           <button
             type="button"
-            class="px-4 py-2 text-xs font-bold sf-btn-primary shadow-sm"
+            class="px-3.5 sm:px-4 py-2 text-xs font-bold sf-btn-primary shadow-sm whitespace-nowrap"
             data-testid="sf-header-concierge-btn"
             @click="emit('open-concierge')"
           >
@@ -154,8 +154,14 @@ const headerStyle = computed(() => ({
 
 <style scoped>
 .sf-header-logo {
-  height: 38px;
-  max-width: 210px;
+  height: 36px;
+  max-width: 156px;
+}
+@media (min-width: 640px) {
+  .sf-header-logo {
+    height: 38px;
+    max-width: 210px;
+  }
 }
 .sf-header-logo :deep(svg) {
   height: 100%;

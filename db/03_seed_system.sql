@@ -71,7 +71,7 @@ INSERT INTO sys_dict (id, dict_name, dict_code, description, create_by, dict_nam
 ('dict-kkumz-006', '화면 컴포넌트 유형', 'kkumz_component_type', 'AI 기획서 및 스튜디오 UI 컴포넌트 코드', 'admin', '{"ko-KR":"화면 컴포넌트 유형","en-US":"UI Component Type"}'::jsonb),
 ('dict-kkumz-007', '스튜디오 스타터 프리셋', 'kkumz_starter_preset', '아이디어 스튜디오 및 쇼케이스 기본 템플릿 프리셋', 'admin', '{"ko-KR":"스튜디오 스타터 프리셋","en-US":"Studio Starter Preset"}'::jsonb),
 ('dict-kkumz-008', '업로드 자료 용도 분류', 'kkumz_asset_type', '스튜디오 사진·로고·문서 업로드 자산 용도 코드', 'admin', '{"ko-KR":"업로드 자료 용도 분류","en-US":"Upload Asset Purpose"}'::jsonb),
-('dict-kkumz-009', '기능 카탈로그 분류', 'kkumz_feature_category', 'SyncShop·SyncCMS·AI 52종 전체 기능 카탈로그의 8대 도메인 분류', 'admin', '{"ko-KR":"기능 카탈로그 분류","en-US":"Feature Catalog Category"}'::jsonb),
+('dict-kkumz-009', '사이트 구성 분류', 'kkumz_feature_category', '실제 화면에 바로 반영되는 핵심 사이트 구성 블록의 4대 분류', 'admin', '{"ko-KR":"사이트 구성 분류","en-US":"Site Section Category"}'::jsonb),
 ('dict-kkumz-010', '히어로 배너 레이아웃 무드', 'kkumz_hero_style', '라이브 사이트 최상단 히어로 섹션 레이아웃 아키타입', 'admin', '{"ko-KR":"히어로 배너 레이아웃 무드","en-US":"Hero Banner Mood"}'::jsonb);
 
 INSERT INTO sys_dict_item (id, dict_id, item_text, item_value, description, sort_order, status, item_text_i18n) VALUES
@@ -162,14 +162,10 @@ INSERT INTO sys_dict_item (id, dict_id, item_text, item_value, description, sort
 ('ditem-kkumz-095', 'dict-kkumz-008', '현장 포토 갤러리', 'GALLERY', '라이브 사이트의 브랜드 포토 갤러리 섹션에 노출됩니다.', 5, 1, '{"ko-KR":"현장 포토 갤러리","en-US":"On-Site Photo Gallery"}'::jsonb),
 ('ditem-kkumz-096', 'dict-kkumz-008', '보유 브랜드 로고', 'LOGO', '기존에 보유한 로고(SVG/PNG/JPG)를 사이트 헤더 로고로 등록합니다.', 6, 1, '{"ko-KR":"보유 브랜드 로고","en-US":"Brand Logo Assets"}'::jsonb),
 ('ditem-kkumz-097', 'dict-kkumz-008', '안내문·요금표 문서', 'DOC', '요금표·이용안내·브로셔 문서에서 텍스트를 추출해 AI 기획서와 컨시어지에 반영합니다.', 7, 1, '{"ko-KR":"안내문·요금표 문서","en-US":"Guides & Rate Sheet Documents"}'::jsonb),
-('ditem-kkumz-901', 'dict-kkumz-009', '상품·객실·메뉴 진열', 'COMMERCE_CATALOG', 'SyncShop 기반 상품·객실·메뉴·클래스 카탈로그 및 다중 옵션 모듈', 1, 1, '{"ko-KR":"상품·객실·메뉴 진열","en-US":"Product, Room & Menu Showcase"}'::jsonb),
-('ditem-kkumz-902', 'dict-kkumz-009', '요금표·예약결제·할인', 'ORDER_PRICING', '시즌별 상세 요금표, 스펙 비교표, 정기구독, 장바구니 및 즉시 예약 결제', 2, 1, '{"ko-KR":"요금표·예약결제·할인","en-US":"Rate Sheet, Booking & Discounts"}'::jsonb),
-('ditem-kkumz-903', 'dict-kkumz-009', '쿠폰·타임특가·리뷰', 'PROMO_MARKETING', '웰컴 쿠폰팩, 타임특가 플래시딜, 프리오더 게이지 및 실구매 포토 리뷰', 3, 1, '{"ko-KR":"쿠폰·타임특가·리뷰","en-US":"Coupons, Flash Sales & Reviews"}'::jsonb),
-('ditem-kkumz-904', 'dict-kkumz-009', '배너·포토·공간투어', 'VISUAL_MEDIA', '시네마틱 히어로 배너, 현장 포토 갤러리, 구역별 스페이스 투어 및 자료실', 4, 1, '{"ko-KR":"배너·포토·공간투어","en-US":"Banners, Photos & Space Tour"}'::jsonb),
-('ditem-kkumz-905', 'dict-kkumz-009', '매거진·연혁·이용가이드', 'CONTENT_EDITORIAL', '브랜드 매거진 저널, 호스트 인터뷰, 브랜드 연혁 및 단계별 이용 가이드', 5, 1, '{"ko-KR":"매거진·연혁·이용가이드","en-US":"Magazine, History & Guides"}'::jsonb),
-('ditem-kkumz-906', 'dict-kkumz-009', '맞춤예약폼·일정·설문', 'FORM_SCHEDULE', '업종 맞춤 동적 예약·신청 폼, 정규 세션 시간표, 단체 대관 및 오픈 알림', 6, 1, '{"ko-KR":"맞춤예약폼·일정·설문","en-US":"Booking Forms, Schedules & Surveys"}'::jsonb),
-('ditem-kkumz-907', 'dict-kkumz-009', '방명록·투표·팀원모집', 'COMMUNITY_SOCIAL', '실시간 선호도 투표, 방문객 방명록/Q&A, 로컬 콜라보 및 팀원 모집', 7, 1, '{"ko-KR":"방명록·투표·팀원모집","en-US":"Guestbook, Polls & Team Recruitment"}'::jsonb),
-('ditem-kkumz-908', 'dict-kkumz-009', 'AI컨시어지·FAQ·오시는길', 'TRUST_AI_GUIDE', '24시간 AI 컨시어지, AI 취향 진단 큐레이터, FAQ 아코디언, 오시는 길 및 환불 규정', 8, 1, '{"ko-KR":"AI컨시어지·FAQ·오시는길","en-US":"AI Concierge, FAQ & Directions"}'::jsonb),
+('ditem-kkumz-901', 'dict-kkumz-009', '판매 · 가격', 'SELL_BOOK', '상품·서비스 소개, 요금표, 사양 비교, 정기구독, 할인 쿠폰 배너', 1, 1, '{"ko-KR":"판매 · 가격","en-US":"Sales & Pricing"}'::jsonb),
+('ditem-kkumz-902', 'dict-kkumz-009', '소개 · 갤러리', 'STORY_VISUAL', '첫 화면 대표 배너, 핵심 실적, 사진 갤러리, 이용 방법, 소식 게시판', 2, 1, '{"ko-KR":"소개 · 갤러리","en-US":"Story & Gallery"}'::jsonb),
+('ditem-kkumz-903', 'dict-kkumz-009', '예약 · 소통', 'FORM_SCHEDULE', '예약·문의 신청서, 일정표, 고객 후기, 방문자 투표', 3, 1, '{"ko-KR":"예약 · 소통","en-US":"Booking & Engagement"}'::jsonb),
+('ditem-kkumz-904', 'dict-kkumz-009', '안내 · AI 상담', 'GUIDE_AI', '자주 묻는 질문, 오시는 길·자료실, 팀원 모집, AI 자동 상담', 4, 1, '{"ko-KR":"안내 · AI 상담","en-US":"Guide & AI Support"}'::jsonb),
 ('ditem-kkumz-951', 'dict-kkumz-010', '풀스크린 시네마틱 배너', 'FULL_SCENIC', '공간·풍경 사진이 전면 배경으로 펼쳐지는 몰입형 히어로 레이아웃', 1, 1, '{"ko-KR":"풀스크린 시네마틱 배너","en-US":"Fullscreen Cinematic Banner"}'::jsonb),
 ('ditem-kkumz-952', 'dict-kkumz-010', '좌우 스플릿 비주얼 배너', 'SPLIT_VISUAL', '좌측 브랜드 카피·CTA와 우측 대표 사진 프레임이 분할 배치되는 레이아웃', 2, 1, '{"ko-KR":"좌우 스플릿 비주얼 배너","en-US":"Split Visual Hero Banner"}'::jsonb),
 ('ditem-kkumz-953', 'dict-kkumz-010', '에디토리얼 매거진 커버', 'EDITORIAL_STORY', '매거진 표지 감성의 타이포그래피와 호스트 철학 인용구가 강조되는 레이아웃', 3, 1, '{"ko-KR":"에디토리얼 매거진 커버","en-US":"Editorial Magazine Cover"}'::jsonb),
@@ -233,7 +229,7 @@ INSERT INTO sys_dict_item (id, dict_id, item_text, item_value, description, sort
 ('ditem-kkumz-2104', 'dict-kkumz-021', '대화형 프리뷰 수정', 'CHAT_REFINE', '스튜디오 대화형 테마·레이아웃 리파인', 4, 1, '{"ko-KR":"대화형 프리뷰 수정","en-US":"Interactive Preview Editing"}'::jsonb),
 ('ditem-kkumz-2105', 'dict-kkumz-021', '사이트 컨시어지 상담', 'CONCIERGE', '멀티사이트 방문객 AI 컨시어지 응대', 5, 1, '{"ko-KR":"사이트 컨시어지 상담","en-US":"Site Concierge Consultation"}'::jsonb),
 ('ditem-kkumz-2106', 'dict-kkumz-021', 'WebIDE 빌드 패치', 'BUILD_FIX', '샌드박스 빌드 오류 자동 코드 패치', 6, 1, '{"ko-KR":"WebIDE 빌드 패치","en-US":"WebIDE Build Patch"}'::jsonb),
-('ditem-kkumz-2107', 'dict-kkumz-021', '아키텍처·기능 진단', 'INTENT_ADVISOR', '프롬프트 기반 아키텍처 및 52종 기능 추천', 7, 1, '{"ko-KR":"아키텍처·기능 진단","en-US":"Architecture & Feature Audit"}'::jsonb),
+('ditem-kkumz-2107', 'dict-kkumz-021', '아키텍처·기능 진단', 'INTENT_ADVISOR', '프롬프트 기반 사이트 구성 및 18종 핵심 기능 추천', 7, 1, '{"ko-KR":"아키텍처·기능 진단","en-US":"Architecture & Feature Audit"}'::jsonb),
 ('ditem-kkumz-2108', 'dict-kkumz-021', '초기 사이트 콘텐츠 생성', 'SITE_CONTENT_PROVISION', '업종 맞춤 초기 상품·요금표·예약폼 생성', 8, 1, '{"ko-KR":"초기 사이트 콘텐츠 생성","en-US":"Initial Site Content Generation"}'::jsonb),
 ('ditem-kkumz-2201', 'dict-kkumz-022', '활성', 'ACTIVE', '활성 상태', 1, 1, '{"ko-KR":"활성","en-US":"Active"}'::jsonb),
 ('ditem-kkumz-2202', 'dict-kkumz-022', '비활성', 'INACTIVE', '비활성 상태', 2, 1, '{"ko-KR":"비활성","en-US":"Inactive"}'::jsonb),
@@ -246,11 +242,11 @@ INSERT INTO sys_dict_item (id, dict_id, item_text, item_value, description, sort
 ('ditem-kkumz-2402', 'dict-kkumz-024', '에디토리얼 세리프 (Noto Serif KR)', 'SERIF_EDITORIAL', '"Noto Serif KR", "Cormorant Garamond", Georgia, serif', 2, 1, '{"ko-KR":"에디토리얼 세리프 (Noto Serif KR)","en-US":"Editorial Serif (Noto Serif KR)"}'::jsonb),
 ('ditem-kkumz-2403', 'dict-kkumz-024', '테크 모노 (JetBrains Mono)', 'TECH_MONO', '"JetBrains Mono", "Pretendard", monospace', 3, 1, '{"ko-KR":"테크 모노 (JetBrains Mono)","en-US":"Tech Mono (JetBrains Mono)"}'::jsonb),
 ('ditem-kkumz-2404', 'dict-kkumz-024', '키네틱 볼드 (Pretendard Heavy)', 'BOLD_SANS', 'Pretendard, -apple-system, BlinkMacSystemFont, sans-serif', 4, 1, '{"ko-KR":"키네틱 볼드 (Pretendard Heavy)","en-US":"Kinetic Bold (Pretendard Heavy)"}'::jsonb),
-('ditem-kkumz-2501', 'dict-kkumz-025', 'F&B·티·식품 큐레이션', 'FOOD_BEVERAGE', '{"hero":"/images/studio/banner-matcha-jeju.jpg","items":["/images/studio/prod-matcha-tin.jpg","/images/studio/prod-matcha-chawan.jpg","/images/studio/prod-matcha-latte.jpg","/images/studio/prod-matcha-chocolate.jpg"]}', 1, 1, '{"ko-KR":"F&B·티·식품 큐레이션","en-US":"F&B, Tea & Food Curation"}'::jsonb),
-('ditem-kkumz-2502', 'dict-kkumz-025', '테크·하드웨어 큐레이션', 'TECH_HARDWARE', '{"hero":"/images/studio/banner-ai-workstation.jpg","items":["/images/studio/prod-qi2-station.jpg","/images/studio/prod-walnut-shelf.jpg","/images/studio/prod-monitor-lightbar.jpg","/images/studio/prod-macropad.jpg"]}', 2, 1, '{"ko-KR":"테크·하드웨어 큐레이션","en-US":"Tech & Hardware Curation"}'::jsonb),
-('ditem-kkumz-2503', 'dict-kkumz-025', '커뮤니티·스포츠 큐레이션', 'COMMUNITY_MEDIA', '{"hero":"/images/studio/banner-seoul-night-run.jpg","items":["/images/studio/run-course-banpo.jpg","/images/studio/run-course-seongsu.jpg","/images/studio/run-training-track.jpg"]}', 3, 1, '{"ko-KR":"커뮤니티·스포츠 큐레이션","en-US":"Community & Sports Curation"}'::jsonb),
-('ditem-kkumz-2504', 'dict-kkumz-025', '로스터리·라이프스타일 복합', 'LIFESTYLE_HYBRID', '{"hero":"/images/studio/banner-geisha-coffee.jpg","items":["/images/studio/prod-geisha-beans.jpg","/images/studio/prod-dripbag-gift.jpg","/images/studio/prod-pourover-kettle.jpg","/images/studio/prod-coffee-sampler.jpg"]}', 4, 1, '{"ko-KR":"로스터리·라이프스타일 복합","en-US":"Roastery & Lifestyle Complex"}'::jsonb),
-('ditem-kkumz-2505', 'dict-kkumz-025', '숙박·스테이·공간대여', 'HOSPITALITY_STAY', '{"hero":"/images/studio/banner-minbak-creek.jpg","items":["/images/studio/minbak-room-ondol.jpg","/images/studio/minbak-pyeongsang.jpg","/images/studio/minbak-dining-bbq.jpg","/images/studio/minbak-autumn-yard.jpg","/images/studio/minbak-winter-snow.jpg"]}', 5, 1, '{"ko-KR":"숙박·스테이·공간대여","en-US":"Stay, Lodging & Space Rental"}'::jsonb);
+('ditem-kkumz-2501', 'dict-kkumz-025', 'F&B·티·식품 큐레이션', 'FOOD_BEVERAGE', '{"hero":"/images/studio/banner-matcha-jeju.jpg","items":["/images/studio/prod-matcha-tin.jpg","/images/studio/prod-matcha-chawan.jpg","/images/studio/prod-matcha-latte.jpg","/images/studio/prod-matcha-chocolate.jpg"],"keywords":["말차","녹차","다기","티룸","제주차","보성차"]}', 1, 1, '{"ko-KR":"F&B·티·식품 큐레이션","en-US":"F&B, Tea & Food Curation"}'::jsonb),
+('ditem-kkumz-2502', 'dict-kkumz-025', '테크·하드웨어 큐레이션', 'TECH_HARDWARE', '{"hero":"/images/studio/banner-ai-workstation.jpg","items":["/images/studio/prod-qi2-station.jpg","/images/studio/prod-walnut-shelf.jpg","/images/studio/prod-monitor-lightbar.jpg","/images/studio/prod-macropad.jpg"],"keywords":["테크","하드웨어","데스크","키보드","워크스페이스","가젯","오디오"]}', 2, 1, '{"ko-KR":"테크·하드웨어 큐레이션","en-US":"Tech & Hardware Curation"}'::jsonb),
+('ditem-kkumz-2503', 'dict-kkumz-025', '커뮤니티·스포츠 큐레이션', 'COMMUNITY_MEDIA', '{"hero":"/images/studio/banner-seoul-night-run.jpg","items":["/images/studio/run-course-banpo.jpg","/images/studio/run-course-seongsu.jpg","/images/studio/run-training-track.jpg"],"keywords":["러닝","마라톤","스포츠","크루","트레일","러닝크루"]}', 3, 1, '{"ko-KR":"커뮤니티·스포츠 큐레이션","en-US":"Community & Sports Curation"}'::jsonb),
+('ditem-kkumz-2504', 'dict-kkumz-025', '로스터리·라이프스타일 복합', 'LIFESTYLE_HYBRID', '{"hero":"/images/studio/banner-geisha-coffee.jpg","items":["/images/studio/prod-geisha-beans.jpg","/images/studio/prod-dripbag-gift.jpg","/images/studio/prod-pourover-kettle.jpg","/images/studio/prod-coffee-sampler.jpg"],"keywords":["로스터리","스페셜티 커피","원두","드립커피","에스프레소","커피바"]}', 4, 1, '{"ko-KR":"로스터리·라이프스타일 복합","en-US":"Roastery & Lifestyle Complex"}'::jsonb),
+('ditem-kkumz-2505', 'dict-kkumz-025', '숙박·스테이·공간대여', 'HOSPITALITY_STAY', '{"hero":"/images/studio/banner-minbak-creek.jpg","items":["/images/studio/minbak-room-ondol.jpg","/images/studio/minbak-pyeongsang.jpg","/images/studio/minbak-dining-bbq.jpg","/images/studio/minbak-autumn-yard.jpg","/images/studio/minbak-winter-snow.jpg"],"keywords":["ACCOMMODATION","숙박","민박","스테이","펜션","캠핑","글램핑","리조트","호텔","공간대여"]}', 5, 1, '{"ko-KR":"숙박·스테이·공간대여","en-US":"Stay, Lodging & Space Rental"}'::jsonb);
 
 -- ============================================================================
 -- 시스템 통합 동적 환경설정 초기 시드 (sys_config)
@@ -269,12 +265,13 @@ INSERT INTO sys_config (
 ('cfg-kkumz-008', 'INTEGRATION', 'kkumz.server.public-base-url', 'Kkumz 공개 API Base URL', 'http://localhost:9580', 'http://localhost:9580', 'STRING', FALSE, TRUE, 1, 80, 'WebIDE 번들 및 외부 사이트에서 Kkumz 런타임 API 호출 시 사용하는 공개 URL', 'admin'),
 ('cfg-kkumz-009', 'INTEGRATION', 'kkumz.integration.circuit-cooldown-ms', '외부 연동 서킷브레이커 쿨다운 (ms)', '60000', '60000', 'NUMBER', FALSE, TRUE, 1, 90, '원격 서비스 장애 감지 시 로컬 DB 어댑터 폴백 유지 시간(밀리초)', 'admin'),
 ('cfg-kkumz-010', 'AI_LLM', 'kkumz.ai.default-model', 'AI 스튜디오 기본 LLM 모델명', 'morph-glm53flash', 'morph-glm53flash', 'STRING', FALSE, TRUE, 1, 10, '단계별 프롬프트에 모델이 지정되지 않았을 때 사용할 기본 LLM 모델 식별자', 'admin'),
-('cfg-kkumz-011', 'AI_LLM', 'kkumz.ai.timeout-seconds', 'AI 추론 요청 타임아웃 (초)', '60', '60', 'NUMBER', FALSE, TRUE, 1, 20, 'AI 게이트웨이 단일 추론 호출 최대 대기 시간(초)', 'admin'),
+('cfg-kkumz-011', 'AI_LLM', 'kkumz.ai.timeout-seconds', 'AI 추론 요청 타임아웃 (초)', '120', '120', 'NUMBER', FALSE, TRUE, 1, 20, 'AI 게이트웨이 단일 추론 호출 최대 대기 시간(초)', 'admin'),
 ('cfg-kkumz-012', 'SECURITY', 'kkumz.security.jwt-expire-ms', 'JWT 인증 세션 유효기간 (ms)', '86400000', '86400000', 'NUMBER', FALSE, TRUE, 1, 10, '로그인 액세스 토큰 기본 만료 시간(밀리초)', 'admin'),
 ('cfg-kkumz-013', 'STORAGE', 'kkumz.storage.upload-dir', '미디어·문서 업로드 로컬 루트 경로', 'uploads/kkumz', 'uploads/kkumz', 'STRING', FALSE, TRUE, 1, 10, '스튜디오 업로드 자산 및 Git 번들 저장 디렉터리 경로', 'admin'),
 ('cfg-kkumz-014', 'STORAGE', 'kkumz.storage.public-prefix', '정적 자산 공개 URL Prefix', '/api/v1/kkumz/assets/files', '/api/v1/kkumz/assets/files', 'STRING', FALSE, TRUE, 1, 20, '업로드된 미디어 파일 서빙을 위한 공개 URL 접두사', 'admin'),
 ('cfg-kkumz-015', 'BIZ_POLICY', 'kkumz.policy.default-rate-limit-rpm', 'API 키 기본 분당 호출 한도 (RPM)', '600', '600', 'NUMBER', FALSE, TRUE, 1, 10, '신규 API 액세스 키 발급 시 기본 분당 호출 허용 횟수', 'admin'),
-('cfg-kkumz-016', 'STORAGE', 'kkumz.storage.media-base-url', '공유 미디어 허브 공개 Base URL', '/media', '/media', 'STRING', FALSE, TRUE, 1, 30, 'MinIO/S3 공유 오브젝트 스토리지 프록시 미디어 기본 경로', 'admin');
+('cfg-kkumz-016', 'STORAGE', 'kkumz.storage.media-base-url', '공유 미디어 허브 공개 Base URL', '/media', '/media', 'STRING', FALSE, TRUE, 1, 30, 'MinIO/S3 공유 오브젝트 스토리지 프록시 미디어 기본 경로', 'admin'),
+('cfg-kkumz-017', 'AI_LLM', 'kkumz.ai.image-model', 'AI 스튜디오 기본 이미지 생성 모델명', 'gemini-2.5-flash-image', 'gemini-2.5-flash-image', 'STRING', FALSE, TRUE, 1, 30, 'SyncLLM /v1/images/generations 호출 시 사용하는 기본 도메인 이미지 생성 모델', 'admin');
 
 -- ============================================================================
 -- 기본 홈 라우트, 조직 부서 트리, 알림 템플릿 및 초기 감사 로그 시드

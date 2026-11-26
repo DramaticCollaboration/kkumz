@@ -1,18 +1,26 @@
 <template>
-  <aside class="studio-sidebar">
+  <aside class="studio-sidebar" :class="{ compact }">
     <div class="sidebar-top-stack">
-      <div class="sidebar-brand" v-if="currentIdea">
+      <div class="sidebar-collapse-row">
+        <span v-if="!compact" class="sidebar-mode-pill" :class="{ pro: !easyMode }">
+          {{ easyMode ? '3단계 이지 모드' : '6단계 전문가 모드' }}
+        </span>
+        <button
+          type="button"
+          class="sidebar-compact-btn"
+          :title="compact ? '단계 메뉴 펼치기' : '단계 메뉴 접기 (프리뷰 넓게 보기)'"
+          @click="emit('toggle-compact')"
+        >
+          {{ compact ? '»' : '« 접기' }}
+        </button>
+      </div>
+
+      <div class="sidebar-brand" v-if="currentIdea && !compact">
         <div v-if="previewLogoSvg" class="mini-logo" v-html="previewLogoSvg"></div>
         <div class="mini-meta">
           <strong>{{ previewBrandName }}</strong>
           <span>{{ formatSiteTypeLabel(siteType || currentIdea.siteType) }}</span>
         </div>
-      </div>
-
-      <div class="sidebar-mode-badge-box">
-        <span class="sidebar-mode-pill" :class="{ pro: !easyMode }">
-          {{ easyMode ? '초보자 맞춤 3단계 이지 모드' : '전체 6단계 전문가 모드' }}
-        </span>
       </div>
 
       <nav class="vertical-stepper">
@@ -22,6 +30,7 @@
           type="button"
           class="step-nav-btn"
           :data-testid="`step-nav-btn-${step.no}`"
+          :title="`${step.title} — ${step.desc}`"
           :disabled="busy"
           :class="{
             active: isStepNavActive(step.no),
@@ -31,7 +40,7 @@
           @click="emit('go-step', step.no)"
         >
           <span class="step-index">{{ step.displayNo }}</span>
-          <div class="step-labels">
+          <div v-if="!compact" class="step-labels">
             <div class="step-title-row">
               <strong>{{ step.title }}</strong>
               <span v-if="step.optional" class="opt-badge">선택</span>
@@ -42,7 +51,7 @@
       </nav>
     </div>
 
-    <div class="sidebar-footer">
+    <div v-if="!compact" class="sidebar-footer">
       <button
         type="button"
         class="sidebar-mode-toggle-btn"
@@ -70,11 +79,13 @@ const props = defineProps<{
   displayedSteps: StudioStepMeta[];
   activeStep: number;
   busy: boolean;
+  compact?: boolean;
 }>();
 
 const emit = defineEmits<{
   (e: 'go-step', stepNo: number): void;
   (e: 'set-mode', isEasy: boolean): void;
+  (e: 'toggle-compact'): void;
 }>();
 
 function isStepNavActive(stepNo: number): boolean {

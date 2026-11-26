@@ -42,7 +42,6 @@ export function useStudioState() {
   const aiIntentAnalysis = ref<StudioEntity>({});
   const featureSearchQuery = ref('');
   const activeFeatureCategoryTab = ref('ALL');
-  const activeEngineFilter = ref('ALL');
   const analyzingIntent = ref(false);
 
   const step4HeroInputRef = ref<HTMLInputElement | null>(null);
@@ -234,17 +233,19 @@ export function useStudioState() {
       visualForm.value.heroBannerImage ||
       String(layout.heroBannerImage || '');
     if (bannerImg) {
-      return {
+      const bannerStyle: Record<string, string> = {
         backgroundImage: `linear-gradient(135deg, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.48) 100%), url("${bannerImg}")`,
         backgroundSize: 'cover',
         backgroundPosition: 'center',
         color: '#ffffff',
       };
+      return bannerStyle;
     }
-    return {
+    const gradientStyle: Record<string, string> = {
       background: `linear-gradient(135deg, ${primary} 0%, ${secondary} 100%)`,
       color: '#ffffff',
     };
+    return gradientStyle;
   });
 
   const selectedNameObj = computed(
@@ -344,16 +345,22 @@ export function useStudioState() {
     return {};
   });
 
+  const customFeatureRequests = computed<string[]>(() => {
+    const raw = aiIntentAnalysis.value?.customRequests;
+    if (!Array.isArray(raw)) return [];
+    return raw.map((item) => String(item || '').trim()).filter(Boolean);
+  });
+
   const filteredFeatureCatalog = computed<StudioEntity[]>(() => {
-    const q = featureSearchQuery.value.trim().toLowerCase();
+    const rawQ = featureSearchQuery.value.trim().toLowerCase();
+    const tokens = rawQ
+      .split(/[\s,·/]+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length > 0);
     const catTab = activeFeatureCategoryTab.value;
-    const eng = activeEngineFilter.value;
 
     return featureCatalog.value.filter((feat) => {
       const code = String(feat.featureCode || '');
-      if (eng !== 'ALL' && String(feat.engineCode || '') !== eng) {
-        return false;
-      }
       if (catTab === 'RECOMMENDED' && !recommendedFeatureCodes.value.includes(code)) {
         return false;
       } else if (catTab === 'SELECTED' && !enabledFeatures.value.includes(code)) {
@@ -366,7 +373,7 @@ export function useStudioState() {
       ) {
         return false;
       }
-      if (!q) return true;
+      if (tokens.length === 0) return true;
       const keywords = Array.isArray(feat.searchKeywords) ? feat.searchKeywords.join(' ') : '';
       const haystack = [
         feat.featureCode,
@@ -375,13 +382,33 @@ export function useStudioState() {
         feat.description,
         feat.categoryName,
         feat.badgeLabel,
-        feat.engineCode,
         keywords,
       ]
         .filter(Boolean)
         .join(' ')
         .toLowerCase();
-      return haystack.includes(q);
+      return tokens.some((tok) => haystack.includes(tok));
+    });
+  });
+
+  const activeRuntimeFeatureCodes = computed<string[]>(() => {
+    const fromRuntime = siteRuntime.value?.enabledFeatures;
+    if (Array.isArray(fromRuntime) && fromRuntime.length > 0) {
+      return fromRuntime.map((c) => String(c));
+    }
+    return enabledFeatures.value;
+  });
+
+  const activeRuntimeFeatures = computed<StudioEntity[]>(() => {
+    const activeSet = new Set(activeRuntimeFeatureCodes.value);
+    return featureCatalog.value.filter((feat) => activeSet.has(String(feat.featureCode || '')));
+  });
+
+  const addableRuntimeFeatures = computed<StudioEntity[]>(() => {
+    const activeSet = new Set(activeRuntimeFeatureCodes.value);
+    return featureCatalog.value.filter((feat) => {
+      const code = String(feat.featureCode || '');
+      return code && code !== 'CMS_HERO_SHOWCASE' && !activeSet.has(code);
     });
   });
 
@@ -464,15 +491,74 @@ export function useStudioState() {
     }
   }
 
+  function addCustomFeatureRequest(rawText: string) {
+    const text = rawText.trim();
+    if (!text) return;
+    const tokens = text
+      .toLowerCase()
+      .split(/[\s,·/]+/)
+      .map((t) => t.trim())
+      .filter((t) => t.length >= 2);
+
+    const matchedTitles: string[] = [];
+    if (tokens.length > 0) {
+      for (const feat of featureCatalog.value) {
+        const code = String(feat.featureCode || '');
+        if (!code) continue;
+        const keywords = Array.isArray(feat.searchKeywords)
+          ? feat.searchKeywords.map((k) => String(k).toLowerCase())
+          : [];
+        const titleLower = String(feat.title || '').toLowerCase();
+        const hit = tokens.some(
+          (tok) =>
+            titleLower.includes(tok) ||
+            keywords.some((kw) => kw.length >= 2 && (kw.includes(tok) || tok.includes(kw))),
+        );
+        if (hit && !enabledFeatures.value.includes(code)) {
+          enabledFeatures.value.push(code);
+          matchedTitles.push(String(feat.title || code));
+        }
+      }
+    }
+
+    const existing = customFeatureRequests.value;
+    if (!existing.includes(text)) {
+      aiIntentAnalysis.value = {
+        ...aiIntentAnalysis.value,
+        customRequests: [...existing, text],
+      };
+    }
+
+    if (matchedTitles.length > 0) {
+      showToast(
+        `'${text}' 요청을 담았고, 어울리는 기본 구성(${matchedTitles.slice(0, 2).join(', ')})도 함께 켰어요.`,
+        'success',
+      );
+    } else {
+      showToast(
+        `'${text}' 요청을 담았어요. AI가 사이트를 만들 때 내용과 화면에 반영해 드립니다.`,
+        'success',
+      );
+    }
+  }
+
+  function removeCustomFeatureRequest(reqText: string) {
+    const next = customFeatureRequests.value.filter((item) => item !== reqText);
+    aiIntentAnalysis.value = {
+      ...aiIntentAnalysis.value,
+      customRequests: next,
+    };
+  }
+
   function selectRecommendedFeatures() {
     const recs = recommendedFeatureCodes.value;
     if (recs.length === 0) {
-      showToast('먼저 AI로 내 설명에 맞는 기능 미리 추천받기를 실행해 주세요.', 'info');
+      showToast('먼저 AI로 내 설명에 맞는 구성 추천받기를 실행해 주세요.', 'info');
       return;
     }
     const merged = new Set<string>([...recs]);
     enabledFeatures.value = Array.from(merged);
-    showToast(`AI가 추천한 ${enabledFeatures.value.length}종 핵심 기능이 선택되었습니다.`, 'success');
+    showToast(`AI가 추천한 ${enabledFeatures.value.length}개 핵심 구성으로 맞췄어요.`, 'success');
   }
 
   function applyExpandedPrompt() {
@@ -732,7 +818,6 @@ export function useStudioState() {
     aiIntentAnalysis,
     featureSearchQuery,
     activeFeatureCategoryTab,
-    activeEngineFilter,
     analyzingIntent,
     step4HeroInputRef,
     step4CatalogImageInputRef,
@@ -804,7 +889,10 @@ export function useStudioState() {
     recommendedFeatureCodes,
     enabledFeatureSummaries,
     aiFeatureReasons,
+    customFeatureRequests,
     filteredFeatureCatalog,
+    activeRuntimeFeatures,
+    addableRuntimeFeatures,
     setStudioMode,
     openLiveSiteBySlug,
     onStep1PromptInput,
@@ -814,6 +902,8 @@ export function useStudioState() {
     forceMoveToStep2,
     formatAssetTypeLabel,
     toggleFeatureCard,
+    addCustomFeatureRequest,
+    removeCustomFeatureRequest,
     selectRecommendedFeatures,
     applyExpandedPrompt,
     applyStarterPreset,

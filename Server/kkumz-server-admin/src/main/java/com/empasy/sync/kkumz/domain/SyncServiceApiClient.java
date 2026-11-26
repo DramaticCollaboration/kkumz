@@ -62,7 +62,10 @@ public class SyncServiceApiClient {
     private final Map<String, Long> unreachableUntilEpochMs = new ConcurrentHashMap<>();
 
     private String resolveCmsBaseUrl() {
-        return SystemConfigHolder.getValue("kkumz.integration.cms.base-url", defaultCmsBaseUrl);
+        return resolveEffectiveBaseUrl(
+                SystemConfigHolder.getValue("kkumz.integration.cms.base-url", defaultCmsBaseUrl),
+                defaultCmsBaseUrl
+        );
     }
 
     private String resolveCmsAccessKey() {
@@ -74,7 +77,55 @@ public class SyncServiceApiClient {
     }
 
     private String resolveShopBaseUrl() {
-        return SystemConfigHolder.getValue("kkumz.integration.shop.base-url", defaultShopBaseUrl);
+        return resolveEffectiveBaseUrl(
+                SystemConfigHolder.getValue("kkumz.integration.shop.base-url", defaultShopBaseUrl),
+                defaultShopBaseUrl
+        );
+    }
+
+    /**
+     * 컨테이너/운영 환경(비-루프백 기본 엔드포인트 구성)에서 DB 초기 시드의 loopback 주소가
+     * 서비스 간 통신을 가로채지 않도록 유효 엔드포인트를 정규화합니다.
+     */
+    String resolveEffectiveBaseUrl(String configuredUrl, String envDefaultUrl) {
+        String configured = trimTrailingSlash(configuredUrl);
+        String envDefault = trimTrailingSlash(envDefaultUrl);
+        if (!StringUtils.hasText(configured)) {
+            return envDefault;
+        }
+        if (isLoopbackEndpoint(configured) && StringUtils.hasText(envDefault) && !isLoopbackEndpoint(envDefault)) {
+            return envDefault;
+        }
+        return configured;
+    }
+
+    private boolean isLoopbackEndpoint(String url) {
+        if (!StringUtils.hasText(url)) {
+            return false;
+        }
+        try {
+            String host = URI.create(url).getHost();
+            return host != null && ("localhost".equalsIgnoreCase(host) || "127.0.0.1".equals(host) || "::1".equals(host));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private String formatExceptionReason(Throwable e) {
+        if (e == null) {
+            return "UnknownError";
+        }
+        Throwable current = e;
+        while (current != null) {
+            if (StringUtils.hasText(current.getMessage())) {
+                return current.getClass().getSimpleName() + ": " + current.getMessage();
+            }
+            if (current.getCause() == null || current.getCause() == current) {
+                return current.getClass().getSimpleName();
+            }
+            current = current.getCause();
+        }
+        return e.getClass().getSimpleName();
     }
 
     private String resolveShopAccessKey() {
@@ -144,10 +195,11 @@ public class SyncServiceApiClient {
                 Map<String, Object> row = rows.get(0);
                 String dbBaseUrl = row.get("base_url") != null ? String.valueOf(row.get("base_url")).trim() : "";
                 String fallbackBaseUrl = "SYNC_CMS".equalsIgnoreCase(serviceCode) ? resolveCmsBaseUrl() : resolveShopBaseUrl();
+                String effectiveBaseUrl = resolveEffectiveBaseUrl(dbBaseUrl, fallbackBaseUrl);
                 return ServiceEndpointCredentials.builder()
                         .keyId(String.valueOf(row.get("id")))
                         .serviceCode(serviceCode)
-                        .baseUrl(StringUtils.hasText(dbBaseUrl) ? trimTrailingSlash(dbBaseUrl) : trimTrailingSlash(fallbackBaseUrl))
+                        .baseUrl(effectiveBaseUrl)
                         .accessKey(String.valueOf(row.get("access_key")))
                         .secretKey(String.valueOf(row.get("secret_key")))
                         .build();
@@ -243,9 +295,10 @@ public class SyncServiceApiClient {
             return result;
         } catch (Exception e) {
             markCircuitOpen(serviceCode);
+            String reason = formatExceptionReason(e);
             result.put("verified", false);
             result.put("latencyMs", System.currentTimeMillis() - startMs);
-            result.put("message", "원격 서비스 연결 실패: " + e.getMessage());
+            result.put("message", "원격 서비스 연결 실패: " + reason);
             return result;
         }
     }
@@ -404,8 +457,9 @@ public class SyncServiceApiClient {
             throw new IllegalStateException(serviceCode + " HTTP " + response.statusCode() + " from " + url);
         } catch (Exception e) {
             markCircuitOpen(serviceCode);
-            log.warn("[SyncServiceApiClient] GET {} 호출 실패: {}", url, e.getMessage());
-            throw new IllegalStateException(serviceCode + " API 연동 오류: " + e.getMessage(), e);
+            String reason = formatExceptionReason(e);
+            log.warn("[SyncServiceApiClient] GET {} 호출 실패: {}", url, reason);
+            throw new IllegalStateException(serviceCode + " API 연동 오류: " + reason, e);
         }
     }
 
@@ -452,8 +506,9 @@ public class SyncServiceApiClient {
             throw new IllegalStateException(serviceCode + " HTTP " + response.statusCode() + " from " + url);
         } catch (Exception e) {
             markCircuitOpen(serviceCode);
-            log.warn("[SyncServiceApiClient] POST {} 호출 실패: {}", url, e.getMessage());
-            throw new IllegalStateException(serviceCode + " API 연동 오류: " + e.getMessage(), e);
+            String reason = formatExceptionReason(e);
+            log.warn("[SyncServiceApiClient] POST {} 호출 실패: {}", url, reason);
+            throw new IllegalStateException(serviceCode + " API 연동 오류: " + reason, e);
         }
     }
 

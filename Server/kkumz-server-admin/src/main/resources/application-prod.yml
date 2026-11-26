@@ -36,6 +36,7 @@ kkumz:
       base-url: ${SYNC_LLM_GATEWAY_URL}
       api-key: ${SYNC_LLM_API_KEY}
       model: ${SYNC_LLM_MODEL}
+      image-model: ${SYNC_LLM_IMAGE_MODEL:gemini-2.5-flash-image}
   storage:
     upload-dir: ${KKUMZ_STORAGE_UPLOAD_DIR}
     public-prefix: ${KKUMZ_STORAGE_PUBLIC_PREFIX:/api/v1/kkumz/assets/files}

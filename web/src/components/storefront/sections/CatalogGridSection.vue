@@ -16,7 +16,7 @@
         </p>
       </div>
 
-      <div v-if="categories.length" class="flex flex-wrap gap-2">
+      <div v-if="effectiveCategories.length" class="flex flex-wrap gap-2">
         <button
           type="button"
           class="px-3.5 py-1.5 text-xs font-bold border transition"
@@ -26,7 +26,7 @@
           전체 ({{ products.length }})
         </button>
         <button
-          v-for="cat in categories"
+          v-for="cat in effectiveCategories"
           :key="cat.id"
           type="button"
           class="px-3.5 py-1.5 text-xs font-bold border transition"
@@ -149,6 +149,13 @@
             </span>
             <div class="text-right">
               <span
+                v-if="discountPercent(prod) > 0"
+                class="inline-block px-1.5 py-0.5 rounded text-[10px] font-extrabold mr-1.5 align-middle"
+                :style="{ backgroundColor: `${theme.accentColor}22`, color: theme.accentColor }"
+              >
+                -{{ discountPercent(prod) }}%
+              </span>
+              <span
                 v-if="Number(prod.originalPrice) > displayProductPrice(prod)"
                 class="text-xs line-through mr-1.5"
                 :style="{ color: 'var(--sf-ink-muted)' }"
@@ -218,16 +225,46 @@ const emit = defineEmits<{
 
 const selectedCategoryId = ref<number | string | null>(null);
 
+const effectiveCategories = computed<Array<{ id: number | string; name: string }>>(() => {
+  const fromProducts: Array<{ id: string; name: string }> = [];
+  const seenNames = new Set<string>();
+  for (const prod of props.products) {
+    const rawName = String(prod?.productCategoryName || '').trim();
+    if (rawName && !seenNames.has(rawName)) {
+      seenNames.add(rawName);
+      fromProducts.push({ id: `cat-${rawName}`, name: rawName });
+    }
+  }
+  const matchedProvided = (props.categories || []).filter((cat) =>
+    props.products.some(
+      (p) =>
+        p.productCategoryId === cat.id ||
+        (cat.name && String(p.productCategoryName || '').trim() === String(cat.name).trim()),
+    ),
+  );
+  if (matchedProvided.length > 0) {
+    return matchedProvided.map((c) => ({ id: c.id, name: String(c.name || '') }));
+  }
+  return fromProducts.length > 1 ? fromProducts : [];
+});
+
 const filteredProducts = computed(() => {
   if (selectedCategoryId.value === null) return props.products;
-  const cat = props.categories.find((c) => c.id === selectedCategoryId.value);
+  const cat = effectiveCategories.value.find((c) => c.id === selectedCategoryId.value);
   const matched = props.products.filter(
     (p) =>
       p.productCategoryId === selectedCategoryId.value ||
-      (cat && p.productCategoryName === cat.name),
+      (cat && String(p.productCategoryName || '').trim() === cat.name),
   );
   return matched.length > 0 ? matched : props.products;
 });
+
+function discountPercent(prod: Record<string, any>): number {
+  const orig = Number(prod?.originalPrice || 0);
+  const sale = displayProductPrice(prod);
+  if (orig <= sale || orig <= 0 || sale <= 0) return 0;
+  return Math.round(((orig - sale) / orig) * 100);
+}
 
 const maxCols = computed<3 | 4>(() =>
   props.theme.archetype === 'EDITORIAL_BOTANICAL' || props.theme.archetype === 'SCENIC_HOSPITALITY' ? 3 : 4,

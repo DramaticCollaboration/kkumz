@@ -2,7 +2,7 @@ import axios from 'axios';
 import type { KkumzEntity, KkumzRecord } from '@/types/kkumz';
 import { computed, reactive } from 'vue';
 
-const AI_TIMEOUT = 120000;
+const AI_TIMEOUT = 150000;
 const TOKEN_STORAGE_KEY = 'kkumz_auth_token';
 const USER_STORAGE_KEY = 'kkumz_auth_user';
 
@@ -161,11 +161,11 @@ function unwrap<T = KkumzEntity>(res: { data?: Record<string, unknown> }): T {
 export function formatSiteTypeLabel(siteType?: string): string {
   switch ((siteType || '').toUpperCase()) {
     case 'COMMERCE':
-      return '온라인 쇼핑몰·예약 사이트';
+      return '온라인 쇼핑몰';
     case 'CMS_SITE':
       return '브랜드·홍보 홈페이지';
     case 'HYBRID':
-      return '홍보 + 쇼핑 복합 사이트';
+      return '홍보 + 쇼핑·예약 복합 사이트';
     default:
       return '브랜드 웹사이트';
   }
@@ -176,9 +176,9 @@ export function formatSiteTypeLabel(siteType?: string): string {
  */
 export function formatDeployModeLabel(deployMode?: string): string {
   if ((deployMode || '').toUpperCase() === 'CUSTOM_BUNDLE') {
-    return '맞춤 디자인 적용';
+    return '맞춤 코드 번들';
   }
-  return '바로 공개됨';
+  return '표준 런타임';
 }
 
 /**
@@ -309,6 +309,7 @@ export const kkumzApi = {
     category?: string;
     tags?: string[];
     enabledFeatures?: string[];
+    aiIntentAnalysis?: KkumzRecord;
     visibility?: string;
     authorUsername?: string;
     authorDisplayName?: string;
@@ -556,9 +557,41 @@ export const kkumzApi = {
     return unwrap<KkumzEntity>(res);
   },
 
-  // 4. 멀티사이트 스캐폴딩, 실시간 프리뷰 편집, WebIDE, 빌드 & 배포
-  async scaffoldSite(ideaId: string) {
-    const res = await http.post(`/ideas/${encodeURIComponent(ideaId)}/scaffold-site`, null, {
+  // 4. 멀티사이트 스캐폴딩, 실시간 프리뷰 편집, AI 이미지/콘텐츠 재생성, WebIDE, 빌드 & 배포
+  async scaffoldSite(ideaId: string, forceRegenerate = false) {
+    const qs = forceRegenerate ? '?forceRegenerate=true' : '';
+    const res = await http.post(`/ideas/${encodeURIComponent(ideaId)}/scaffold-site${qs}`, null, {
+      timeout: AI_TIMEOUT,
+    });
+    return unwrap<KkumzEntity>(res);
+  },
+  async generateSiteImage(
+    siteSlug: string,
+    payload: {
+      targetType: 'HERO' | 'PRODUCT' | 'ARTICLE';
+      targetIndex?: number;
+      itemName?: string;
+      prompt?: string;
+      caption?: string;
+      size?: string;
+      username?: string;
+    },
+  ) {
+    const res = await http.post(`/sites/${encodeURIComponent(siteSlug)}/generate-image`, payload, {
+      timeout: AI_TIMEOUT,
+    });
+    return unwrap<KkumzEntity>(res);
+  },
+  async regenerateSiteContent(
+    siteSlug: string,
+    payload?: {
+      regenerateCopy?: boolean;
+      regenerateImages?: boolean;
+      styleNote?: string;
+      username?: string;
+    },
+  ) {
+    const res = await http.post(`/sites/${encodeURIComponent(siteSlug)}/regenerate-content`, payload || {}, {
       timeout: AI_TIMEOUT,
     });
     return unwrap<KkumzEntity>(res);

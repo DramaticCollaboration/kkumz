@@ -267,9 +267,31 @@ public class KkumzController {
     // =========================================================================
 
     @PostMapping("/ideas/{ideaId}/scaffold-site")
-    public Result<Map<String, Object>> scaffoldSite(@PathVariable String ideaId) {
-        log.info("꿈즈 멀티사이트 스캐폴딩 실행: ideaId={}", ideaId);
-        return Result.OK(kkumzService.scaffoldSite(ideaId));
+    public Result<Map<String, Object>> scaffoldSite(
+            @PathVariable String ideaId,
+            @RequestParam(required = false, defaultValue = "false") boolean forceRegenerate
+    ) {
+        log.info("꿈즈 멀티사이트 스캐폴딩 실행: ideaId={}, forceRegenerate={}", ideaId, forceRegenerate);
+        return Result.OK(kkumzService.scaffoldSite(ideaId, forceRegenerate));
+    }
+
+    @PostMapping("/sites/{siteSlug}/generate-image")
+    public Result<Map<String, Object>> generateSiteImage(
+            @PathVariable String siteSlug,
+            @RequestBody GenerateSiteImageRequest request
+    ) {
+        log.info("꿈즈 멀티사이트 AI 이미지 개별 생성 요청: siteSlug={}, targetType={}",
+                siteSlug, request != null ? request.getTargetType() : null);
+        return Result.OK(kkumzService.generateSiteImage(siteSlug, request));
+    }
+
+    @PostMapping("/sites/{siteSlug}/regenerate-content")
+    public Result<Map<String, Object>> regenerateSiteContent(
+            @PathVariable String siteSlug,
+            @RequestBody(required = false) RegenerateSiteContentRequest request
+    ) {
+        log.info("꿈즈 멀티사이트 AI 콘텐츠·이미지 전체 재구성 요청: siteSlug={}", siteSlug);
+        return Result.OK(kkumzService.regenerateSiteContent(siteSlug, request));
     }
 
     @PostMapping("/sites/{siteSlug}/chat-refine")

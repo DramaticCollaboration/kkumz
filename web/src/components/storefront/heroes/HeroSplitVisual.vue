@@ -9,8 +9,8 @@
         class="flex flex-wrap items-center justify-between gap-2 pb-4 mb-10 border-b text-[11px] font-bold uppercase tracking-[0.16em]"
         :style="{ borderColor: 'var(--sf-border-strong)', color: 'var(--sf-ink-muted)' }"
       >
-        <span>{{ brandName }} JOURNAL &amp; SELECT SHOP</span>
-        <span>{{ categoryLabel || 'ARCHIVE EDITION' }}</span>
+        <span>{{ brandName }} · {{ categoryLabel || 'SIGNATURE EDITION' }}</span>
+        <span>{{ customBadge || 'OFFICIAL EDITION' }}</span>
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
@@ -45,7 +45,9 @@
                 class="px-6 py-3.5 text-xs sm:text-sm font-bold sf-btn-primary inline-flex items-center gap-2"
               >
                 <span>{{ primaryCtaText }}</span>
-                <span aria-hidden="true">-&gt;</span>
+                <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
+                </svg>
               </a>
               <a
                 v-if="secondaryCtaHref && secondaryCtaText"

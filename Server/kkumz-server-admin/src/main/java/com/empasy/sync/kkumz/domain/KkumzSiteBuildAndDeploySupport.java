@@ -25,6 +25,10 @@ class KkumzSiteBuildAndDeploySupport {
     private final KkumzService root;
 
     Map<String, Object> scaffoldSite(String ideaId) {
+        return scaffoldSite(ideaId, false);
+    }
+
+    Map<String, Object> scaffoldSite(String ideaId, boolean forceRegenerate) {
         root.accessMeta().assertIdeaEditable(ideaId);
         long startNs = System.nanoTime();
         Map<String, Object> idea = root.ideaSpec().getIdeaDetail(ideaId);
@@ -88,7 +92,6 @@ class KkumzSiteBuildAndDeploySupport {
         String logoSvg = root.brandKit().resolveOrProvisionLogoSvg(ideaId, idea, brandName, siteSlug, category, tokens, rawLogoSvg);
 
         String brandSlogan = resolveBrandSlogan(idea, brandName, category, aiIntentAnalysis);
-        String resolvedCategoryLabel = root.accessMeta().resolveHumanCategoryLabel(category);
         String themeArchetype = resolveThemeArchetype(
                 aiIntentAnalysis.get("themeArchetype") != null ? String.valueOf(aiIntentAnalysis.get("themeArchetype")) : null,
                 siteType,
@@ -114,10 +117,11 @@ class KkumzSiteBuildAndDeploySupport {
         layoutSchema.put("heroStyle", heroStyle);
         layoutSchema.put("ctaText", needsShop && needsCms ? "시그니처 컬렉션 & 안내 보기" : (needsShop ? "시그니처 컬렉션 보기" : "프로그램·참가 신청하기"));
         layoutSchema.put("showFlashDeal", enabledFeatures.contains("SHOP_FLASH_DEAL"));
+        layoutSchema.put("showPhotoGallery", enabledFeatures.isEmpty() || enabledFeatures.contains("CMS_SPACE_TOUR") || enabledFeatures.contains("CMS_PHOTO_GALLERY"));
         layoutSchema.put("showAiConcierge", enabledFeatures.isEmpty() || enabledFeatures.contains("AI_BRAND_CONCIERGE"));
-        layoutSchema.put("showCmsArticles", needsCms || enabledFeatures.contains("CMS_BRAND_MAGAZINE"));
-        layoutSchema.put("showCmsForm", hasFormFeature || "CMS_SITE".equalsIgnoreCase(siteType));
-        layoutSchema.put("customBadge", resolvedCategoryLabel);
+        layoutSchema.put("showCmsArticles", enabledFeatures.isEmpty() ? needsCms : enabledFeatures.contains("CMS_BRAND_MAGAZINE"));
+        layoutSchema.put("showCmsForm", hasFormFeature || (enabledFeatures.isEmpty() && "CMS_SITE".equalsIgnoreCase(siteType)));
+        layoutSchema.put("customBadge", needsShop ? "공식 온라인 스토어" : "공식 브랜드 쇼케이스");
         layoutSchema.put("enabledFeatures", enabledFeatures);
 
         Long shopSiteId = null;
@@ -126,11 +130,14 @@ class KkumzSiteBuildAndDeploySupport {
             shopSiteId = root.runtime().provisionSyncShopSite(siteSlug, brandName, brandSlogan);
         }
         if (needsCms) {
-            cmsSiteId = root.runtime().provisionSyncCmsSite(siteSlug, brandName, brandSlogan);
+            cmsSiteId = root.runtime().provisionSyncCmsSite(siteSlug, brandName, brandSlogan, category);
         }
 
         root.assets().applyUploadedAssetsToSiteProvisioning(ideaId, brandName, layoutSchema, shopSiteId, cmsSiteId);
-        provisionDomainSiteContent(idea, brandName, siteSlug, brandSlogan, category, enabledFeatures, catalog, layoutSchema, shopSiteId, cmsSiteId);
+        provisionDomainSiteContent(idea, brandName, siteSlug, brandSlogan, category, enabledFeatures, catalog, tokens, layoutSchema, shopSiteId, cmsSiteId, forceRegenerate, true, forceRegenerate, null);
+        if (layoutSchema.get("brandSlogan") != null && !String.valueOf(layoutSchema.get("brandSlogan")).isBlank()) {
+            brandSlogan = String.valueOf(layoutSchema.get("brandSlogan")).trim();
+        }
 
         List<Map<String, Object>> existingSite = root.jdbcTemplate().queryForList(
                 "SELECT id, active_version AS \"activeVersion\" FROM kkumz_site WHERE idea_id = ? OR site_slug = ? ORDER BY updated_at DESC LIMIT 1",
@@ -234,11 +241,25 @@ class KkumzSiteBuildAndDeploySupport {
         Map<String, Object> tokens = new LinkedHashMap<>(parseJsonObject(String.valueOf(latestRel.get("designTokensJson"))));
         Map<String, Object> layout = new LinkedHashMap<>(parseJsonObject(String.valueOf(latestRel.get("layoutSchemaJson"))));
 
+        List<String> previousEnabled = extractStringList(layout.get("enabledFeatures"));
         if (req.getTokenOverrides() != null && !req.getTokenOverrides().isEmpty()) {
             tokens.putAll(req.getTokenOverrides());
         }
         if (req.getLayoutOverrides() != null && !req.getLayoutOverrides().isEmpty()) {
             layout.putAll(req.getLayoutOverrides());
+            if (req.getLayoutOverrides().containsKey("enabledFeatures")) {
+                List<String> updatedEnabled = extractStringList(layout.get("enabledFeatures"));
+                List<String> removedDirectly = new ArrayList<>();
+                for (String prevCode : previousEnabled) {
+                    if (!updatedEnabled.contains(prevCode)) {
+                        removedDirectly.add(prevCode);
+                    }
+                }
+                if (!removedDirectly.isEmpty()) {
+                    applyRemovedFeatureCleanup(layout, removedDirectly);
+                }
+                applyAddedFeatureFlags(layout, updatedEnabled);
+            }
         }
 
         String newSiteName = (req.getSiteName() != null && !req.getSiteName().isBlank())
@@ -255,9 +276,21 @@ class KkumzSiteBuildAndDeploySupport {
         if (!instruction.isBlank()
                 && (req.getTokenOverrides() == null || req.getTokenOverrides().isEmpty())
                 && (req.getLayoutOverrides() == null || req.getLayoutOverrides().isEmpty())) {
+            List<Map<String, Object>> catalog = root.accessMeta().listFeatureCatalog();
+            StringBuilder catalogSummary = new StringBuilder();
+            for (Map<String, Object> fc : catalog) {
+                catalogSummary.append("- ").append(fc.get("featureCode"))
+                        .append(": ").append(fc.get("title"))
+                        .append(" (").append(fc.getOrDefault("subtitle", "")).append(")\n");
+            }
+            List<String> currentEnabled = extractStringList(layout.get("enabledFeatures"));
             String aiJson = root.ensureAiGateway().executeStagePrompt("CHAT_REFINE", Map.of(
+                    "brandName", newSiteName,
+                    "category", String.valueOf(site.getOrDefault("category", "")),
                     "tokensJson", toJson(tokens),
                     "layoutJson", toJson(layout),
+                    "enabledFeaturesJson", toJson(currentEnabled),
+                    "catalogSummary", catalogSummary.toString(),
                     "instruction", instruction
             ));
             Map<String, Object> parsed = parseJsonObject(aiJson);
@@ -284,12 +317,44 @@ class KkumzSiteBuildAndDeploySupport {
             }
             for (String layoutKey : List.of(
                     "themeArchetype", "heroTitle", "heroSubtitle", "heroStyle", "ctaText", "customBadge",
-                    "sectionOrder", "copyOverrides", "showFlashDeal", "showAiConcierge", "enabledFeatures",
-                    "featureBlocks", "customProducts", "customArticles", "customCmsForm"
+                    "sectionOrder", "copyOverrides", "showFlashDeal", "showPhotoGallery", "showCmsArticles",
+                    "showCmsForm", "showAiConcierge", "enabledFeatures",
+                    "customProducts", "customArticles", "customCmsForm"
             )) {
                 if (parsed.containsKey(layoutKey)) {
                     layout.put(layoutKey, parsed.get(layoutKey));
                 }
+            }
+            if (parsed.get("featureBlocks") instanceof Map<?, ?> topBlocks) {
+                Map<String, Object> mergedBlocks = new LinkedHashMap<>();
+                if (layout.get("featureBlocks") instanceof Map<?, ?> prevBlocks) {
+                    prevBlocks.forEach((pk, pv) -> mergedBlocks.put(String.valueOf(pk), pv));
+                }
+                topBlocks.forEach((nk, nv) -> {
+                    if (nv != null) {
+                        mergedBlocks.put(String.valueOf(nk), nv);
+                    }
+                });
+                layout.put("featureBlocks", mergedBlocks);
+            }
+
+            List<String> mergedEnabled = new ArrayList<>(extractStringList(layout.get("enabledFeatures")));
+            List<String> added = extractStringList(parsed.get("addedFeatures"));
+            for (String code : added) {
+                if (!mergedEnabled.contains(code)) {
+                    mergedEnabled.add(code);
+                }
+            }
+            List<String> removed = extractStringList(parsed.get("removedFeatures"));
+            if (!removed.isEmpty()) {
+                mergedEnabled.removeAll(removed);
+                applyRemovedFeatureCleanup(layout, removed);
+            }
+            if (!added.isEmpty()) {
+                applyAddedFeatureFlags(layout, added);
+            }
+            if (!added.isEmpty() || !removed.isEmpty()) {
+                layout.put("enabledFeatures", mergedEnabled);
             }
         }
 
@@ -711,6 +776,104 @@ class KkumzSiteBuildAndDeploySupport {
     }
 
     @SuppressWarnings("unchecked")
+    Map<String, Object> regenerateSiteContent(String siteIdOrSlug, RegenerateSiteContentRequest req) {
+        root.accessMeta().assertSiteEditable(siteIdOrSlug);
+        long startNs = System.nanoTime();
+        Map<String, Object> site = root.accessMeta().findSiteByIdOrSlug(siteIdOrSlug);
+        String siteId = String.valueOf(site.get("id"));
+        String ideaId = site.get("ideaId") != null ? String.valueOf(site.get("ideaId")) : "";
+        String siteSlug = String.valueOf(site.get("siteSlug"));
+        String brandName = String.valueOf(site.getOrDefault("siteName", siteSlug));
+        String brandSlogan = String.valueOf(site.getOrDefault("brandSlogan", ""));
+        String category = String.valueOf(site.getOrDefault("category", "AUTO"));
+        Long shopSiteId = site.get("shopSiteId") instanceof Number n ? n.longValue() : null;
+        Long cmsSiteId = site.get("cmsSiteId") instanceof Number n ? n.longValue() : null;
+        int currentVer = ((Number) site.get("activeVersion")).intValue();
+
+        boolean regenerateCopy = req == null || req.getRegenerateCopy() == null || Boolean.TRUE.equals(req.getRegenerateCopy());
+        boolean regenerateImages = req == null || req.getRegenerateImages() == null || Boolean.TRUE.equals(req.getRegenerateImages());
+        String styleNote = req != null && req.getStyleNote() != null ? req.getStyleNote().trim() : "";
+        String actor = (req != null && req.getUsername() != null && !req.getUsername().isBlank())
+                ? req.getUsername().trim()
+                : String.valueOf(site.getOrDefault("ownerUsername", "admin"));
+
+        Map<String, Object> latestRel = root.accessMeta().getLatestRelease(siteId, currentVer);
+        Map<String, Object> tokens = new LinkedHashMap<>(parseJsonObject(String.valueOf(latestRel.get("designTokensJson"))));
+        Map<String, Object> layout = new LinkedHashMap<>(parseJsonObject(String.valueOf(latestRel.get("layoutSchemaJson"))));
+
+        Map<String, Object> idea = !ideaId.isBlank()
+                ? root.ideaSpec().getIdeaDetail(ideaId)
+                : Map.of("id", ideaId, "siteType", site.getOrDefault("siteType", "HYBRID"), "promptText", brandSlogan, "authorUsername", actor);
+        List<String> enabledFeatures = extractStringList(layout.get("enabledFeatures"));
+        List<Map<String, Object>> catalog = root.accessMeta().listFeatureCatalog();
+
+        if (regenerateCopy) {
+            layout.remove("featureBlocks");
+            layout.remove("customProducts");
+            layout.remove("customArticles");
+            layout.remove("customCategories");
+            layout.remove("aiProvisionStatus");
+            layout.remove("aiProvisionWarning");
+            if (regenerateImages) {
+                layout.remove("heroBannerImage");
+                layout.remove("heroBannerCaption");
+            }
+            provisionDomainSiteContent(
+                    idea, brandName, siteSlug, brandSlogan, category, enabledFeatures,
+                    catalog, tokens, layout, shopSiteId, cmsSiteId, true, regenerateImages, regenerateImages, styleNote
+            );
+            if (layout.get("brandSlogan") != null && !String.valueOf(layout.get("brandSlogan")).isBlank()) {
+                brandSlogan = String.valueOf(layout.get("brandSlogan")).trim();
+            }
+        } else if (regenerateImages) {
+            List<Map<String, Object>> products = layout.get("customProducts") instanceof List<?> lp ? castMapList(lp) : new ArrayList<>();
+            List<Map<String, Object>> articles = layout.get("customArticles") instanceof List<?> la ? castMapList(la) : new ArrayList<>();
+            String themeArchetype = String.valueOf(layout.getOrDefault("themeArchetype", "EDITORIAL_BOTANICAL"));
+            root.imageGen().enrichSiteVisualsWithAiImages(
+                    ideaId, brandName, category, brandSlogan, themeArchetype, actor,
+                    layout, products, articles, shopSiteId, cmsSiteId, true
+            );
+            if (!products.isEmpty()) {
+                layout.put("customProducts", products);
+            }
+            if (!articles.isEmpty()) {
+                layout.put("customArticles", articles);
+            }
+        }
+
+        int nextVer = currentVer + 1;
+        String releaseId = "rel-" + siteId + "-v" + nextVer;
+        String nowTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
+        long durationMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
+        String buildLog = "[" + nowTime + "] [AI Regenerate] copy=" + regenerateCopy + ", images=" + regenerateImages + " (v" + nextVer + ", " + durationMs + "ms)";
+        List<Map<String, Object>> screenSpecs = !ideaId.isBlank() ? root.ideaSpec().listIdeaScreensInternal(ideaId) : List.of();
+        List<Map<String, Object>> webideFiles = buildWebIdeFilesFromScreens(brandName, tokens, layout, screenSpecs);
+        String deployMode = String.valueOf(site.getOrDefault("deployMode", "DYNAMIC_SDUI"));
+
+        root.jdbcTemplate().update("""
+                INSERT INTO kkumz_site_release (
+                    id, site_id, version_no, release_note, deploy_mode, design_tokens_json,
+                    layout_schema_json, webide_files_json, minio_bundle_path, build_status, build_log, created_by, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?, 'SUCCESS', ?, ?, CURRENT_TIMESTAMP)
+                """,
+                releaseId, siteId, nextVer,
+                regenerateCopy ? ("AI 콘텐츠·이미지 전체 재구성 (v" + nextVer + ")") : ("AI 이미지 일괄 재생성 (v" + nextVer + ")"),
+                deployMode, toJson(tokens), toJson(layout), toJson(webideFiles),
+                "/s/" + siteSlug + "/releases/v" + nextVer, buildLog, actor
+        );
+
+        root.jdbcTemplate().update("""
+                UPDATE kkumz_site
+                SET brand_slogan = ?, active_version = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                brandSlogan, nextVer, siteId
+        );
+
+        return root.runtime().getSiteRuntime(siteSlug);
+    }
+
+    @SuppressWarnings("unchecked")
     private void provisionDomainSiteContent(
             Map<String, Object> idea,
             String brandName,
@@ -719,45 +882,68 @@ class KkumzSiteBuildAndDeploySupport {
             String category,
             List<String> enabledFeatures,
             List<Map<String, Object>> catalog,
+            Map<String, Object> tokens,
             Map<String, Object> layoutSchema,
             Long shopSiteId,
-            Long cmsSiteId
+            Long cmsSiteId,
+            boolean forceRegenerateCopy,
+            boolean enableAiImageEnrichment,
+            boolean forceRegenerateImages,
+            String extraStyleNote
     ) {
         String ideaId = String.valueOf(idea.get("id"));
         String siteSlug = (resolvedSiteSlug != null && !resolvedSiteSlug.isBlank())
                 ? resolvedSiteSlug
                 : String.valueOf(idea.getOrDefault("selectedSiteSlug", normalizeSlug(brandName)));
         String siteType = String.valueOf(idea.getOrDefault("siteType", "HYBRID"));
-        String promptText = String.valueOf(idea.getOrDefault("promptText", ""));
-        List<Map<String, Object>> assets = root.assets().listIdeaAssetsInternal(ideaId);
+        String actor = String.valueOf(idea.getOrDefault("authorUsername", "admin"));
+        @SuppressWarnings("unchecked")
+        List<String> customRequests = KkumzIdeaAndSpecSupport.extractCustomRequests(
+                (Map<String, Object>) idea.getOrDefault("aiIntentAnalysis", Map.of())
+        );
+        String promptText = KkumzIdeaAndSpecSupport.appendCustomRequestsToPrompt(
+                String.valueOf(idea.getOrDefault("promptText", "")),
+                customRequests
+        );
+        if (extraStyleNote != null && !extraStyleNote.isBlank()) {
+            promptText = promptText + "\n[추가 연출 요청]: " + extraStyleNote;
+        }
+        List<Map<String, Object>> assets = !ideaId.isBlank() ? root.assets().listIdeaAssetsInternal(ideaId) : List.of();
 
-        // 1. 기존 배포 릴리즈에 이미 생성된 featureBlocks / customProducts / customCmsForm이 있다면 기본값으로 보존
-        try {
-            List<Map<String, Object>> prevSites = root.jdbcTemplate().queryForList(
-                    "SELECT id, active_version AS \"activeVersion\" FROM kkumz_site WHERE idea_id = ? OR site_slug = ? ORDER BY updated_at DESC LIMIT 1",
-                    ideaId, siteSlug
-            );
-            if (!prevSites.isEmpty()) {
-                String prevSiteId = String.valueOf(prevSites.get(0).get("id"));
-                int prevVer = ((Number) prevSites.get(0).get("activeVersion")).intValue();
-                Map<String, Object> prevRel = root.accessMeta().getLatestRelease(prevSiteId, prevVer);
-                Map<String, Object> prevLayout = parseJsonObject(String.valueOf(prevRel.get("layoutSchemaJson")));
-                for (String preserveKey : List.of("featureBlocks", "customProducts", "customArticles", "customCmsForm", "heroStyle")) {
-                    if (prevLayout.get(preserveKey) != null && !layoutSchema.containsKey(preserveKey)) {
-                        layoutSchema.put(preserveKey, prevLayout.get(preserveKey));
+        // 1. 기존 배포 릴리즈에 정상 AI 생성 콘텐츠가 있다면 보존 (DEGRADED 또는 forceRegenerateCopy 시 재실행 허용)
+        boolean prevWasDegraded = false;
+        if (!forceRegenerateCopy) {
+            try {
+                List<Map<String, Object>> prevSites = root.jdbcTemplate().queryForList(
+                        "SELECT id, active_version AS \"activeVersion\" FROM kkumz_site WHERE idea_id = ? OR site_slug = ? ORDER BY updated_at DESC LIMIT 1",
+                        ideaId, siteSlug
+                );
+                if (!prevSites.isEmpty()) {
+                    String prevSiteId = String.valueOf(prevSites.get(0).get("id"));
+                    int prevVer = ((Number) prevSites.get(0).get("activeVersion")).intValue();
+                    Map<String, Object> prevRel = root.accessMeta().getLatestRelease(prevSiteId, prevVer);
+                    Map<String, Object> prevLayout = parseJsonObject(String.valueOf(prevRel.get("layoutSchemaJson")));
+                    prevWasDegraded = "DEGRADED".equalsIgnoreCase(String.valueOf(prevLayout.getOrDefault("aiProvisionStatus", "")));
+                    if (!prevWasDegraded) {
+                        for (String preserveKey : List.of("featureBlocks", "customProducts", "customArticles", "customCategories", "customCmsForm", "heroStyle")) {
+                            if (prevLayout.get(preserveKey) != null && !layoutSchema.containsKey(preserveKey)) {
+                                layoutSchema.put(preserveKey, prevLayout.get(preserveKey));
+                            }
+                        }
                     }
                 }
+            } catch (Exception ignored) {
             }
-        } catch (Exception ignored) {
         }
 
-        boolean alreadyHasFullProvisionedContent =
-                layoutSchema.get("featureBlocks") instanceof Map<?, ?> fb && !fb.isEmpty()
+        boolean alreadyHasFullProvisionedContent = !forceRegenerateCopy && !prevWasDegraded
+                && layoutSchema.get("featureBlocks") instanceof Map<?, ?> fb && !fb.isEmpty()
                 && layoutSchema.get("customProducts") instanceof List<?> cp && !cp.isEmpty()
                 && layoutSchema.get("customCmsForm") instanceof Map<?, ?> cf && !cf.isEmpty();
 
-        // 2. 최초 스캐폴딩이거나 핵심 콘텐츠가 비어 있을 때만 SITE_CONTENT_PROVISION(qwen-flash, 25s 타임아웃) 실행
+        // 2. 최초 스캐폴딩이거나 강제 재생성 / 핵심 콘텐츠 비어 있을 때 SITE_CONTENT_PROVISION 실행 (4096 토큰 + 1회 자동 재시도)
         Map<String, Object> aiContent = new LinkedHashMap<>();
+        String aiProvisionWarning = null;
         if (!alreadyHasFullProvisionedContent) {
             try {
                 StringBuilder assetsSummary = new StringBuilder();
@@ -767,32 +953,73 @@ class KkumzSiteBuildAndDeploySupport {
                             .append(", caption=").append(a.getOrDefault("caption", ""))
                             .append("\n");
                 }
-                String rawProvisionJson = root.ensureAiGateway().executeStagePrompt(
-                        "SITE_CONTENT_PROVISION",
-                        Map.of(
-                                "brandName", brandName,
-                                "brandSlogan", brandSlogan,
-                                "siteType", siteType,
-                                "category", category,
-                                "promptText", promptText,
-                                "enabledFeatures", String.join(", ", enabledFeatures),
-                                "assetsSummary", assetsSummary.toString()
-                        ),
-                        java.time.Duration.ofSeconds(25),
-                        1600
+                Map<String, String> promptVars = Map.of(
+                        "brandName", brandName,
+                        "brandSlogan", brandSlogan,
+                        "siteType", siteType,
+                        "category", category,
+                        "promptText", promptText,
+                        "enabledFeatures", String.join(", ", enabledFeatures),
+                        "assetsSummary", assetsSummary.toString()
                 );
-                aiContent.putAll(parseJsonObject(rawProvisionJson));
+                KkumzAiGatewayService aiGateway = root.ensureAiGateway();
+                String rawProvisionJson = aiGateway.executeStagePrompt(
+                        "SITE_CONTENT_PROVISION",
+                        promptVars,
+                        aiGateway.resolveStageTimeout(90L),
+                        4096
+                );
+                Map<String, Object> parsedFirst = parseJsonObject(rawProvisionJson);
+                if (parsedFirst.isEmpty()) {
+                    log.warn("SITE_CONTENT_PROVISION 1차 응답 JSON 파싱 비어 있음 -> 1회 재시도 실행");
+                    String retryRaw = aiGateway.executeStagePrompt(
+                            "SITE_CONTENT_PROVISION",
+                            promptVars,
+                            aiGateway.resolveStageTimeout(90L),
+                            4096
+                    );
+                    parsedFirst = parseJsonObject(retryRaw);
+                }
+                aiContent.putAll(parsedFirst);
+                if (aiContent.isEmpty()) {
+                    aiProvisionWarning = "AI 콘텐츠 응답이 비어 있어 기본 편집 틀로 초기화되었습니다. 4단계에서 다시 생성하거나 직접 수정해 주세요.";
+                }
             } catch (Exception e) {
-                log.warn("SITE_CONTENT_PROVISION 호출 경고 (DB 기능 카탈로그 defaultConfig 스키마로 보완): {}", e.getMessage());
+                aiProvisionWarning = "AI 초기 콘텐츠 생성에 지연이 발생해 기본 편집 틀로 구성되었습니다. (" + e.getMessage() + ")";
+                log.warn("SITE_CONTENT_PROVISION 호출 경고: {}", e.getMessage());
             }
         }
 
+        if (aiContent.get("brandSlogan") != null && !String.valueOf(aiContent.get("brandSlogan")).isBlank()
+                && !isConversationalRawPrompt(String.valueOf(aiContent.get("brandSlogan")))) {
+            brandSlogan = String.valueOf(aiContent.get("brandSlogan")).trim();
+            layoutSchema.put("brandSlogan", brandSlogan);
+        }
+        if (aiContent.get("heroTitle") != null && !String.valueOf(aiContent.get("heroTitle")).isBlank()
+                && !isConversationalRawPrompt(String.valueOf(aiContent.get("heroTitle")))) {
+            layoutSchema.put("heroTitle", String.valueOf(aiContent.get("heroTitle")).trim());
+        }
         if (aiContent.get("heroSubtitle") != null && !String.valueOf(aiContent.get("heroSubtitle")).isBlank()
                 && !isConversationalRawPrompt(String.valueOf(aiContent.get("heroSubtitle")))) {
             layoutSchema.put("heroSubtitle", String.valueOf(aiContent.get("heroSubtitle")).trim());
         }
+        if (aiContent.get("customBadge") != null && !String.valueOf(aiContent.get("customBadge")).isBlank()) {
+            layoutSchema.put("customBadge", String.valueOf(aiContent.get("customBadge")).trim());
+        }
+        if (aiContent.get("conciergeGreeting") != null && !String.valueOf(aiContent.get("conciergeGreeting")).isBlank()) {
+            layoutSchema.put("conciergeGreeting", String.valueOf(aiContent.get("conciergeGreeting")).trim());
+        }
+        if (aiContent.get("heroImagePrompt") != null && !String.valueOf(aiContent.get("heroImagePrompt")).isBlank()) {
+            layoutSchema.put("heroImagePrompt", String.valueOf(aiContent.get("heroImagePrompt")).trim());
+        }
         if (aiContent.get("themeArchetype") != null && !String.valueOf(aiContent.get("themeArchetype")).isBlank()) {
             layoutSchema.put("themeArchetype", String.valueOf(aiContent.get("themeArchetype")).trim());
+        }
+        if (tokens != null && aiContent.get("surfaceMode") != null && !String.valueOf(aiContent.get("surfaceMode")).isBlank()) {
+            tokens.put("surfaceMode", String.valueOf(aiContent.get("surfaceMode")).trim());
+        }
+        if (tokens != null && aiContent.get("fontPreset") != null && !String.valueOf(aiContent.get("fontPreset")).isBlank()) {
+            tokens.put("fontPreset", String.valueOf(aiContent.get("fontPreset")).trim());
         }
         if (aiContent.get("heroStyle") != null && !String.valueOf(aiContent.get("heroStyle")).isBlank()) {
             layoutSchema.put("heroStyle", String.valueOf(aiContent.get("heroStyle")).trim());
@@ -805,6 +1032,14 @@ class KkumzSiteBuildAndDeploySupport {
         }
         if (aiContent.get("copyOverrides") instanceof Map<?, ?> co && !co.isEmpty()) {
             layoutSchema.put("copyOverrides", co);
+        }
+
+        if (aiProvisionWarning != null) {
+            layoutSchema.put("aiProvisionStatus", "DEGRADED");
+            layoutSchema.put("aiProvisionWarning", aiProvisionWarning);
+        } else {
+            layoutSchema.put("aiProvisionStatus", "SUCCESS");
+            layoutSchema.remove("aiProvisionWarning");
         }
 
         // 3. featureBlocks 병합 (AI 생성 데이터 + 엄격한 선택 기능 게이팅)
@@ -822,41 +1057,55 @@ class KkumzSiteBuildAndDeploySupport {
         root.runtime().hydrateFeatureBlocksStrict(brandName, brandSlogan, category, enabledFeatures, assets, Map.of(), featureBlocks);
         layoutSchema.put("featureBlocks", featureBlocks);
 
-        // 4. 상품/객실(customProducts) 및 SyncShop pms_product 동기화
+        // 4. 상품/객실(customProducts) 및 SyncShop pms_product + pms_product_category 동기화
+        List<Map<String, Object>> resolvedProducts;
         if (aiContent.get("products") instanceof List<?> aiProds && !aiProds.isEmpty()) {
-            List<Map<String, Object>> normalizedProds = normalizeAndSyncProducts(
+            resolvedProducts = normalizeAndSyncProducts(
                     brandName, category, (List<Map<String, Object>>) aiProds, assets, shopSiteId
             );
-            if (!normalizedProds.isEmpty()) {
-                layoutSchema.put("customProducts", normalizedProds);
-            }
+            layoutSchema.put("customProducts", resolvedProducts);
         } else if (layoutSchema.get("customProducts") instanceof List<?> existingProds && !existingProds.isEmpty()) {
-            List<Map<String, Object>> normalizedProds = normalizeAndSyncProducts(
+            resolvedProducts = normalizeAndSyncProducts(
                     brandName, category, (List<Map<String, Object>>) existingProds, assets, shopSiteId
             );
-            layoutSchema.put("customProducts", normalizedProds);
+            layoutSchema.put("customProducts", resolvedProducts);
         } else {
-            List<Map<String, Object>> defaultProds = buildDefaultDomainProducts(brandName, brandSlogan, category);
-            List<Map<String, Object>> normalizedProds = normalizeAndSyncProducts(
+            layoutSchema.put("aiProvisionStatus", "DEGRADED");
+            if (!layoutSchema.containsKey("aiProvisionWarning")) {
+                layoutSchema.put("aiProvisionWarning", "AI 초기 상품 구성이 비어 있어 기본 편집 틀로 초기화되었습니다. 4단계에서 AI 재생성 또는 직접 편집을 진행해 주세요.");
+            }
+            List<Map<String, Object>> defaultProds = buildNeutralStarterProducts(brandName, brandSlogan, category);
+            resolvedProducts = normalizeAndSyncProducts(
                     brandName, category, defaultProds, assets, shopSiteId
             );
-            layoutSchema.put("customProducts", normalizedProds);
+            layoutSchema.put("customProducts", resolvedProducts);
         }
+        syncProductCategoriesIntoLayoutAndShop(resolvedProducts, layoutSchema, shopSiteId);
 
         // 5. 매거진/공지(customArticles) 및 SyncCMS cms_content 동기화
+        List<Map<String, Object>> resolvedArticles;
         if (aiContent.get("articles") instanceof List<?> aiArts && !aiArts.isEmpty()) {
-            List<Map<String, Object>> normalizedArts = normalizeAndSyncArticles(
+            resolvedArticles = normalizeAndSyncArticles(
                     brandName, (List<Map<String, Object>>) aiArts, assets, cmsSiteId
             );
-            if (!normalizedArts.isEmpty()) {
-                layoutSchema.put("customArticles", normalizedArts);
-            }
-        } else if (!(layoutSchema.get("customArticles") instanceof List<?> existingArts && !existingArts.isEmpty())) {
-            List<Map<String, Object>> defaultArts = buildDefaultDomainArticles(brandName, brandSlogan, category);
-            List<Map<String, Object>> normalizedArts = normalizeAndSyncArticles(
+            layoutSchema.put("customArticles", resolvedArticles);
+        } else if (layoutSchema.get("customArticles") instanceof List<?> existingArts && !existingArts.isEmpty()) {
+            resolvedArticles = castMapList(existingArts);
+        } else {
+            List<Map<String, Object>> defaultArts = buildNeutralStarterArticles(brandName, brandSlogan);
+            resolvedArticles = normalizeAndSyncArticles(
                     brandName, defaultArts, assets, cmsSiteId
             );
-            layoutSchema.put("customArticles", normalizedArts);
+            layoutSchema.put("customArticles", resolvedArticles);
+        }
+
+        // 5-2. SyncLLM 이미지 생성 게이트웨이 기반 도메인 맞춤 AI 이미지 자동 생성·바인딩 (regenerateImages=false 시 생략)
+        if (enableAiImageEnrichment) {
+            String resolvedArchetype = String.valueOf(layoutSchema.getOrDefault("themeArchetype", "EDITORIAL_BOTANICAL"));
+            root.imageGen().enrichSiteVisualsWithAiImages(
+                    ideaId, brandName, category, brandSlogan, resolvedArchetype, actor,
+                    layoutSchema, resolvedProducts, resolvedArticles, shopSiteId, cmsSiteId, forceRegenerateImages
+            );
         }
 
         // 6. 동적 폼(customCmsForm) 및 SyncCMS cms_form.schema_json 동기화
@@ -883,6 +1132,7 @@ class KkumzSiteBuildAndDeploySupport {
                 }
             }
         } else if (!layoutSchema.containsKey("customCmsForm") && hasAnyFormFeature(enabledFeatures)) {
+            final String resolvedFormDescription = brandSlogan;
             // 선택된 폼 기능이 활성화된 경우에만 DB kkumz_feature_catalog defaultConfig 기반 폼 구성
             catalog.stream()
                     .filter(fc -> "CMS_DYNAMIC_BOOKING_FORM".equals(fc.get("featureCode")) || "CMS_DYNAMIC_FORM".equals(fc.get("featureCode")))
@@ -893,7 +1143,7 @@ class KkumzSiteBuildAndDeploySupport {
                         formMap.put("id", 1L);
                         formMap.put("title", brandName + " 온라인 신청 · 문의");
                         formMap.put("formName", brandName + " 온라인 신청 · 문의");
-                        formMap.put("description", brandSlogan);
+                        formMap.put("description", resolvedFormDescription);
                         formMap.put("submitText", "신청서 접수하기");
                         Object rawFields = defCfg.get("fields");
                         if (rawFields instanceof List<?> fl && !fl.isEmpty()) {
@@ -936,11 +1186,14 @@ class KkumzSiteBuildAndDeploySupport {
             }
             int defaultPrice = idx == 1 ? 150000 : (idx == 2 ? 75000 : 120000);
             int price = rp.get("price") instanceof Number n && n.intValue() > 0 ? n.intValue() : defaultPrice;
+            int originalPrice = rp.get("originalPrice") instanceof Number n && n.intValue() > 0 ? n.intValue() : price;
             int promoPrice = rp.get("promotionPrice") instanceof Number n && n.intValue() > 0 ? n.intValue() : price;
             int stock = rp.get("stock") instanceof Number n ? n.intValue() : 10;
             String unit = String.valueOf(rp.getOrDefault("unit", "건"));
             String catName = String.valueOf(rp.getOrDefault("productCategoryName", category));
             String badge = String.valueOf(rp.getOrDefault("badge", rp.getOrDefault("note", "SIGNATURE")));
+            String detailDesc = String.valueOf(rp.getOrDefault("detailDesc", desc)).trim();
+            String imagePrompt = rp.get("imagePrompt") != null ? String.valueOf(rp.get("imagePrompt")).trim() : "";
 
             Long prodId = rp.get("id") instanceof Number n ? n.longValue() : (long) (91000 + idx);
             if (shopSiteId != null && root.shopJdbcTemplate() != null) {
@@ -957,8 +1210,8 @@ class KkumzSiteBuildAndDeploySupport {
                                     sub_title = ?, description = ?, unit = ?, product_category_name = ?, note = ?
                                 WHERE id = ?
                                 """,
-                                pic, BigDecimal.valueOf(price), BigDecimal.valueOf(promoPrice), BigDecimal.valueOf(price),
-                                subTitle, desc, unit, catName, badge, prodId
+                                pic, BigDecimal.valueOf(price), BigDecimal.valueOf(promoPrice), BigDecimal.valueOf(originalPrice),
+                                subTitle, detailDesc, unit, catName, badge, prodId
                         );
                     } else {
                         prodId = root.shopJdbcTemplate().queryForObject("""
@@ -972,8 +1225,8 @@ class KkumzSiteBuildAndDeploySupport {
                                 Long.class,
                                 shopSiteId, brandName, name, pic, "SKU-" + shopSiteId + "-" + idx,
                                 idx, 15 + idx * 3,
-                                BigDecimal.valueOf(price), BigDecimal.valueOf(promoPrice), BigDecimal.valueOf(price),
-                                subTitle, desc, stock, unit, catName, badge
+                                BigDecimal.valueOf(price), BigDecimal.valueOf(promoPrice), BigDecimal.valueOf(originalPrice),
+                                subTitle, detailDesc, stock, unit, catName, badge
                         );
                     }
                 } catch (Exception e) {
@@ -986,18 +1239,83 @@ class KkumzSiteBuildAndDeploySupport {
             item.put("name", name);
             item.put("subTitle", subTitle);
             item.put("description", desc);
+            item.put("detailDesc", detailDesc);
             item.put("pic", pic);
             item.put("price", price);
+            item.put("originalPrice", originalPrice);
             item.put("promotionPrice", promoPrice);
             item.put("stock", stock);
             item.put("unit", unit);
             item.put("brandName", brandName);
             item.put("productCategoryName", catName);
             item.put("badge", badge);
+            if (!imagePrompt.isBlank()) {
+                item.put("imagePrompt", imagePrompt);
+            }
             result.add(item);
             idx++;
         }
         return result;
+    }
+
+    private void syncProductCategoriesIntoLayoutAndShop(
+            List<Map<String, Object>> products,
+            Map<String, Object> layoutSchema,
+            Long shopSiteId
+    ) {
+        if (products == null || products.isEmpty()) {
+            return;
+        }
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        for (Map<String, Object> p : products) {
+            String cat = String.valueOf(p.getOrDefault("productCategoryName", "")).trim();
+            if (!cat.isBlank()) {
+                counts.merge(cat, 1, Integer::sum);
+            }
+        }
+        if (counts.isEmpty()) {
+            return;
+        }
+        List<Map<String, Object>> categories = new ArrayList<>();
+        long seq = 1L;
+        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+            String catName = entry.getKey();
+            Long catId = 71000L + seq;
+            if (shopSiteId != null && root.shopJdbcTemplate() != null) {
+                try {
+                    List<Map<String, Object>> existing = root.shopJdbcTemplate().queryForList(
+                            "SELECT id FROM pms_product_category WHERE site_id = ? AND name = ? LIMIT 1",
+                            shopSiteId, catName
+                    );
+                    if (!existing.isEmpty()) {
+                        catId = ((Number) existing.get(0).get("id")).longValue();
+                        root.shopJdbcTemplate().update(
+                                "UPDATE pms_product_category SET product_count = ? WHERE id = ?",
+                                entry.getValue(), catId
+                        );
+                    } else {
+                        catId = root.shopJdbcTemplate().queryForObject("""
+                                INSERT INTO pms_product_category (
+                                    site_id, parent_id, name, level, product_count, product_unit, nav_status, show_status, sort, description
+                                ) VALUES (?, 0, ?, 0, ?, '개', 1, 1, ?, ?)
+                                RETURNING id
+                                """,
+                                Long.class,
+                                shopSiteId, catName, entry.getValue(), (int) seq, catName + " 카테고리"
+                        );
+                    }
+                } catch (Exception e) {
+                    log.debug("pms_product_category 동기화 생략: {}", e.getMessage());
+                }
+            }
+            Map<String, Object> c = new LinkedHashMap<>();
+            c.put("id", catId);
+            c.put("name", catName);
+            c.put("productCount", entry.getValue());
+            categories.add(c);
+            seq++;
+        }
+        layoutSchema.put("customCategories", categories);
     }
 
     private List<Map<String, Object>> normalizeAndSyncArticles(
@@ -1035,98 +1353,133 @@ class KkumzSiteBuildAndDeploySupport {
         return result;
     }
 
-    private List<Map<String, Object>> buildDefaultDomainProducts(String brandName, String brandSlogan, String category) {
-        String catLower = category != null ? category.toLowerCase(Locale.ROOT) : "";
-        boolean isStay = catLower.matches(".*(숙박|민박).*")
-                || catLower.matches(".*(스테이|펜션).*")
-                || catLower.matches(".*(캠핑|글램핑).*")
-                || brandName.matches(".*(민박|스테이).*")
-                || brandName.contains("펜션");
+    private List<Map<String, Object>> buildNeutralStarterProducts(String brandName, String brandSlogan, String category) {
+        String resolvedCat = (category != null && !category.isBlank() && !"AUTO".equalsIgnoreCase(category.trim()))
+                ? root.accessMeta().resolveHumanCategoryLabel(category)
+                : "대표 상품";
         List<Map<String, Object>> items = new ArrayList<>();
-        if (isStay) {
-            items.add(new LinkedHashMap<>(Map.of(
-                    "name", brandName + " 시그니처 독채 스테이 (기준 2~4인)",
-                    "subTitle", "자연 풍경을 품은 프라이빗 메인 객실 · 웰컴 다과 및 기본 어메니티 제공",
-                    "description", brandSlogan,
-                    "price", 150000,
-                    "promotionPrice", 130000,
-                    "unit", "박",
-                    "stock", 5,
-                    "productCategoryName", "시그니처 객실",
-                    "badge", "SIGNATURE"
-            )));
-            items.add(new LinkedHashMap<>(Map.of(
-                    "name", brandName + " 패밀리 · 단체 온돌 스위트 (기준 4~8인)",
-                    "subTitle", "가족 및 소모임을 위한 여유로운 거실 + 침실 + 전용 바비큐 데크 패키지",
-                    "description", "넓은 평상과 전용 다이닝 테라스를 함께 이용할 수 있는 대표 패밀리 객실입니다.",
-                    "price", 220000,
-                    "promotionPrice", 190000,
-                    "unit", "박",
-                    "stock", 4,
-                    "productCategoryName", "패밀리·단체 객실",
-                    "badge", "BEST"
-            )));
-            items.add(new LinkedHashMap<>(Map.of(
-                    "name", brandName + " 프라이빗 평상 · 당일 피크닉 대여 패키지",
-                    "subTitle", "당일(10:00~18:00) 자연 속 휴식과 바비큐·다과를 즐기는 프라이빗 대여 프로그램",
-                    "description", "숙박 없이도 하루 동안 온전히 쉬어갈 수 있는 당일 전용 공간 대여권입니다.",
-                    "price", 80000,
-                    "promotionPrice", 65000,
-                    "unit", "회",
-                    "stock", 8,
-                    "productCategoryName", "당일 프로그램",
-                    "badge", "SEASONAL"
-            )));
-            return items;
-        }
-        items.add(new LinkedHashMap<>(Map.of(
-                "name", brandName + " 시그니처 대표 컬렉션",
-                "subTitle", brandSlogan,
-                "description", brandName + "의 철학과 품질 기준을 담아 선보이는 대표 시그니처 라인업입니다.",
-                "price", 68000,
-                "promotionPrice", 58000,
-                "unit", "세트",
-                "stock", 25,
-                "productCategoryName", category != null && !category.isBlank() ? category : "시그니처",
-                "badge", "SIGNATURE"
-        )));
-        items.add(new LinkedHashMap<>(Map.of(
-                "name", brandName + " 프리미엄 스페셜 에디션 패키지",
-                "subTitle", "선물용 및 프리미엄 고객을 위한 올인원 큐레이션 구성",
-                "description", "가장 인기 있는 핵심 구성을 한데 모은 스페셜 패키지입니다.",
-                "price", 115000,
-                "promotionPrice", 98000,
-                "unit", "세트",
-                "stock", 15,
-                "productCategoryName", category != null && !category.isBlank() ? category : "프리미엄",
-                "badge", "BEST"
-        )));
-        items.add(new LinkedHashMap<>(Map.of(
-                "name", brandName + " 스타터 트라이얼 & 체험권",
-                "subTitle", "처음 방문하시는 고객을 위한 부담 없는 입문 구성",
-                "description", brandName + "의 핵심 매력을 경험해 볼 수 있는 스타터 프로그램입니다.",
-                "price", 35000,
-                "promotionPrice", 29000,
-                "unit", "건",
-                "stock", 40,
-                "productCategoryName", "스타터·체험",
-                "badge", "NEW"
-        )));
+        Map<String, Object> primary = new LinkedHashMap<>();
+        primary.put("name", brandName + " 대표 상품 #1");
+        primary.put("subTitle", brandSlogan);
+        primary.put("description", brandName + "의 대표 상품 설명을 입력해 주세요.");
+        primary.put("price", 39000);
+        primary.put("promotionPrice", 35000);
+        primary.put("unit", "개");
+        primary.put("stock", 20);
+        primary.put("productCategoryName", resolvedCat);
+        primary.put("badge", "SIGNATURE");
+        items.add(primary);
+
+        Map<String, Object> secondary = new LinkedHashMap<>();
+        secondary.put("name", brandName + " 추천 구성 #2");
+        secondary.put("subTitle", "주요 구성 및 혜택을 입력해 주세요.");
+        secondary.put("description", brandName + "의 인기 추천 구성입니다.");
+        secondary.put("price", 59000);
+        secondary.put("promotionPrice", 54000);
+        secondary.put("unit", "세트");
+        secondary.put("stock", 15);
+        secondary.put("productCategoryName", resolvedCat);
+        secondary.put("badge", "BEST");
+        items.add(secondary);
         return items;
     }
 
-    private List<Map<String, Object>> buildDefaultDomainArticles(String brandName, String brandSlogan, String category) {
+    private List<Map<String, Object>> buildNeutralStarterArticles(String brandName, String brandSlogan) {
         List<Map<String, Object>> articles = new ArrayList<>();
-        articles.add(new LinkedHashMap<>(Map.of(
-                "title", "[브랜드 스토리] " + brandName + " — " + brandSlogan,
-                "categoryName", "브랜드 스토리",
-                "summary", brandName + "이 추구하는 공간의 철학과 사계절 자연스러운 휴식의 가치를 소개합니다."
-        )));
-        articles.add(new LinkedHashMap<>(Map.of(
-                "title", "[이용 및 예약 안내] " + brandName + " 100% 즐기는 시그니처 가이드",
-                "categoryName", "이용 가이드",
-                "summary", "방문 전 확인하면 좋은 체크인·이용 코스, 주변 추천 명소 및 예약 팁을 정리했습니다."
-        )));
+        Map<String, Object> story = new LinkedHashMap<>();
+        story.put("title", brandName + " 브랜드 소개");
+        story.put("categoryName", "브랜드 스토리");
+        story.put("summary", brandSlogan != null && !brandSlogan.isBlank()
+                ? brandSlogan
+                : brandName + "의 핵심 가치와 운영 철학을 소개합니다.");
+        articles.add(story);
+
+        Map<String, Object> guide = new LinkedHashMap<>();
+        guide.put("title", brandName + " 이용 및 주문 안내");
+        guide.put("categoryName", "이용 가이드");
+        guide.put("summary", "이용 방법, 배송·예약 안내 및 자주 묻는 질문을 확인하실 수 있습니다.");
+        articles.add(guide);
         return articles;
+    }
+
+    private static final Map<String, List<String>> FEATURE_TO_BLOCK_KEYS = Map.ofEntries(
+            Map.entry("SHOP_PRICING_MATRIX", List.of("pricingMatrix")),
+            Map.entry("SHOP_SPEC_COMPARISON", List.of("specComparison")),
+            Map.entry("SHOP_SUBSCRIPTION_TIERS", List.of("subscriptionTiers")),
+            Map.entry("CMS_SESSION_TIMETABLE", List.of("sessionTimetable")),
+            Map.entry("CMS_SPACE_TOUR", List.of("spaceTour")),
+            Map.entry("CMS_PHOTO_GALLERY", List.of("spaceTour")),
+            Map.entry("CMS_STEP_RITUAL_GUIDE", List.of("stepGuide")),
+            Map.entry("SHOP_PHOTO_REVIEWS", List.of("reviews")),
+            Map.entry("CMS_LIVE_POLL", List.of("pollWidget")),
+            Map.entry("CMS_FAQ_ACCORDION", List.of("faqItems")),
+            Map.entry("CMS_LOCATION_DIRECTIONS", List.of("locationGuide", "policyRules")),
+            Map.entry("CMS_POLICY_RULES_BOX", List.of("policyRules")),
+            Map.entry("CMS_TRUST_METRICS_BAR", List.of("trustMetrics"))
+    );
+
+    private static final Map<String, String> FEATURE_TO_VISIBILITY_FLAG = Map.of(
+            "SHOP_FLASH_DEAL", "showFlashDeal",
+            "CMS_SPACE_TOUR", "showPhotoGallery",
+            "CMS_PHOTO_GALLERY", "showPhotoGallery",
+            "CMS_BRAND_MAGAZINE", "showCmsArticles",
+            "CMS_DYNAMIC_BOOKING_FORM", "showCmsForm",
+            "CMS_DYNAMIC_FORM", "showCmsForm",
+            "AI_BRAND_CONCIERGE", "showAiConcierge"
+    );
+
+    private List<String> extractStringList(Object raw) {
+        List<String> list = new ArrayList<>();
+        if (raw instanceof List<?> rawList) {
+            for (Object item : rawList) {
+                if (item != null) {
+                    String trimmed = String.valueOf(item).trim();
+                    if (!trimmed.isBlank() && !list.contains(trimmed)) {
+                        list.add(trimmed);
+                    }
+                }
+            }
+        }
+        return list;
+    }
+
+    @SuppressWarnings("unchecked")
+    private void applyRemovedFeatureCleanup(Map<String, Object> layout, List<String> removedFeatures) {
+        if (layout == null || removedFeatures == null || removedFeatures.isEmpty()) {
+            return;
+        }
+        Map<String, Object> featureBlocks = layout.get("featureBlocks") instanceof Map<?, ?> fb
+                ? new LinkedHashMap<>((Map<String, Object>) fb)
+                : new LinkedHashMap<>();
+        boolean blocksChanged = false;
+        for (String code : removedFeatures) {
+            String flagKey = FEATURE_TO_VISIBILITY_FLAG.get(code);
+            if (flagKey != null) {
+                layout.put(flagKey, false);
+            }
+            List<String> blockKeys = FEATURE_TO_BLOCK_KEYS.get(code);
+            if (blockKeys != null) {
+                for (String bk : blockKeys) {
+                    if (featureBlocks.remove(bk) != null) {
+                        blocksChanged = true;
+                    }
+                }
+            }
+        }
+        if (blocksChanged) {
+            layout.put("featureBlocks", featureBlocks);
+        }
+    }
+
+    private void applyAddedFeatureFlags(Map<String, Object> layout, List<String> addedFeatures) {
+        if (layout == null || addedFeatures == null || addedFeatures.isEmpty()) {
+            return;
+        }
+        for (String code : addedFeatures) {
+            String flagKey = FEATURE_TO_VISIBILITY_FLAG.get(code);
+            if (flagKey != null) {
+                layout.put(flagKey, true);
+            }
+        }
     }
 }

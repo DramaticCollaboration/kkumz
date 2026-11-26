@@ -198,6 +198,28 @@ class KkumzAccessAndMetadataSupport {
         return null;
     }
 
+    String resolveClientIpFromRequest() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
+            HttpServletRequest request = attrs.getRequest();
+            String forwarded = request.getHeader("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                String first = forwarded.split(",")[0].trim();
+                if (!first.isBlank()) {
+                    return first;
+                }
+            }
+            String realIp = request.getHeader("X-Real-IP");
+            if (realIp != null && !realIp.isBlank()) {
+                return realIp.trim();
+            }
+            String remoteAddr = request.getRemoteAddr();
+            if (remoteAddr != null && !remoteAddr.isBlank()) {
+                return remoteAddr.trim();
+            }
+        }
+        return "";
+    }
+
     String requireAuthenticatedUsername() {
         String current = resolveCurrentUsernameFromRequest();
         if (current != null && !current.isBlank()) {
@@ -714,22 +736,58 @@ class KkumzAccessAndMetadataSupport {
     }
 
     Map<String, Object> resolveCuratedMediaForCategory(String rawCategory) {
-        String key = (rawCategory != null && !rawCategory.isBlank()) ? rawCategory.trim().toUpperCase(Locale.ROOT) : "LIFESTYLE_HYBRID";
-        if (!key.matches("^[A-Z0-9_]+$")) {
-            key = "HOSPITALITY_STAY";
+        if (rawCategory == null || rawCategory.isBlank() || "AUTO".equalsIgnoreCase(rawCategory.trim())) {
+            return Map.of();
         }
+        String normalized = rawCategory.trim();
+        String upperKey = normalized.toUpperCase(Locale.ROOT);
+        String lowerNormalized = normalized.toLowerCase(Locale.ROOT);
         try {
             List<Map<String, Object>> rows = root.jdbcTemplate().queryForList("""
-                    SELECT i.description AS "mediaJson"
+                    SELECT i.item_value AS "itemValue",
+                           i.item_text AS "itemText",
+                           i.description AS "mediaJson"
                     FROM sys_dict_item i
                     JOIN sys_dict d ON d.id = i.dict_id
                     WHERE d.dict_code = 'kkumz_curated_media'
-                      AND i.item_value = ?
                       AND i.status = 1
-                    LIMIT 1
-                    """, key);
-            if (!rows.isEmpty() && rows.get(0).get("mediaJson") != null) {
-                return parseJsonObject(String.valueOf(rows.get(0).get("mediaJson")));
+                    ORDER BY i.sort_order ASC
+                    """);
+            if (rows.isEmpty()) {
+                return Map.of();
+            }
+            for (Map<String, Object> row : rows) {
+                String val = String.valueOf(row.getOrDefault("itemValue", "")).trim();
+                if (val.equalsIgnoreCase(upperKey) && row.get("mediaJson") != null) {
+                    return parseJsonObject(String.valueOf(row.get("mediaJson")));
+                }
+            }
+
+            // DB 사전(kkumz_curated_media)의 명시적 keywords 배열과 직접 일치할 때만 큐레이션 미디어를 사용하고,
+            // 미일치 업종에 엉뚱한 민박·말차·커피 스톡 사진이 배정되지 않도록 빈 맵을 반환(AI 이미지 생성 대상)합니다.
+            Map<String, Object> bestParsed = null;
+            int bestScore = 0;
+            for (Map<String, Object> row : rows) {
+                if (row.get("mediaJson") == null) {
+                    continue;
+                }
+                Map<String, Object> parsed = parseJsonObject(String.valueOf(row.get("mediaJson")));
+                int score = 0;
+                if (parsed.get("keywords") instanceof List<?> keywords) {
+                    for (Object kwObj : keywords) {
+                        String kw = kwObj != null ? String.valueOf(kwObj).trim().toLowerCase(Locale.ROOT) : "";
+                        if (kw.length() >= 2 && lowerNormalized.contains(kw)) {
+                            score += 3;
+                        }
+                    }
+                }
+                if (score > bestScore) {
+                    bestScore = score;
+                    bestParsed = parsed;
+                }
+            }
+            if (bestParsed != null) {
+                return bestParsed;
             }
         } catch (Exception e) {
             log.debug("큐레이션 미디어 사전 조회 생략: {}", e.getMessage());

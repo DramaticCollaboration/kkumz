@@ -22,7 +22,14 @@
       @switch-account="openAuthModal('login', () => initStudio(), '이 사이트의 소유자 또는 협업 팀원 계정으로 로그인해 주세요.')"
     />
 
-    <div v-else class="studio-body">
+    <div
+      v-else
+      class="studio-body"
+      :class="{
+        'is-step4': activeStep === 4,
+        'is-sidebar-compact': sidebarCompact,
+      }"
+    >
       <StudioSidebar
         :current-idea="currentIdea"
         :preview-logo-svg="previewLogoSvg"
@@ -32,8 +39,10 @@
         :displayed-steps="displayedSteps"
         :active-step="activeStep"
         :busy="busy"
+        :compact="sidebarCompact"
         @go-step="goToStep"
         @set-mode="setStudioMode"
+        @toggle-compact="sidebarCompact = !sidebarCompact"
       />
 
       <section class="studio-canvas">
@@ -128,7 +137,7 @@
               v-model="formStep1.promptText"
               rows="3"
               data-testid="step1-prompt-textarea"
-              placeholder="예: 엠파시 회사 홈페이지 만들고 싶어 / 충남 공주 냇가 옆 평상 백숙 민박 예약 사이트 만들고 싶어"
+              placeholder="예: 우리 회사 소개와 견적 문의 홈페이지 만들고 싶어 / 동네 베이커리 카페 메뉴 안내와 주문 사이트 만들고 싶어"
               @input="onStep1PromptInput"
             ></textarea>
           </div>
@@ -194,9 +203,14 @@
             <div class="easy-feature-summary-box" data-testid="easy-feature-summary">
               <div class="easy-feat-summary-top">
                 <strong>
-                  내 사이트에 포함될 기능
+                  내 사이트에 들어갈 기능
                   <span class="easy-feat-count">
-                    · {{ enabledFeatureSummaries.length > 0 ? `${enabledFeatureSummaries.length}가지 선택됨` : '다음 단계 이동 시 AI가 자동 구성' }}
+                    ·
+                    {{
+                      enabledFeatureSummaries.length + customFeatureRequests.length > 0
+                        ? `${enabledFeatureSummaries.length + customFeatureRequests.length}개 준비됨`
+                        : '다음 단계에서 AI가 자동 구성'
+                    }}
                   </span>
                 </strong>
                 <button
@@ -204,23 +218,50 @@
                   class="easy-link-btn"
                   @click="showFeatureCatalogPanel = !showFeatureCatalogPanel"
                 >
-                  {{ showFeatureCatalogPanel ? '기능 목록 접기 ▲' : '+ 다른 기능 더 찾아보기 ▼' }}
+                  {{ showFeatureCatalogPanel ? '구성 패널 닫기 ▲' : '+ 기능 추가 · 구성 바꾸기 ▼' }}
                 </button>
               </div>
-              <div v-if="enabledFeatureSummaries.length > 0" class="easy-feat-pill-row">
+              <div
+                v-if="enabledFeatureSummaries.length > 0 || customFeatureRequests.length > 0"
+                class="easy-feat-pill-row"
+              >
                 <span
                   v-for="item in enabledFeatureSummaries.slice(0, 8)"
                   :key="item.code"
                   class="easy-feat-pill"
                 >
-                  {{ item.title }}
+                  <span>{{ item.title }}</span>
+                  <button
+                    type="button"
+                    class="easy-feat-pill-del"
+                    :aria-label="`${item.title} 제외`"
+                    @click="toggleFeatureCard(item.code)"
+                  >
+                    ×
+                  </button>
+                </span>
+                <span
+                  v-for="reqText in customFeatureRequests"
+                  :key="reqText"
+                  class="easy-feat-pill custom"
+                >
+                  <em class="easy-feat-custom-tag">직접 요청</em>
+                  <span>{{ reqText }}</span>
+                  <button
+                    type="button"
+                    class="easy-feat-pill-del"
+                    :aria-label="`${reqText} 삭제`"
+                    @click="removeCustomFeatureRequest(reqText)"
+                  >
+                    ×
+                  </button>
                 </span>
                 <span v-if="enabledFeatureSummaries.length > 8" class="easy-feat-more-pill">
-                  외 {{ enabledFeatureSummaries.length - 8 }}가지
+                  외 {{ enabledFeatureSummaries.length - 8 }}개
                 </span>
               </div>
               <p v-else class="easy-feat-empty-hint">
-                일일이 고르지 않으셔도 괜찮습니다. 다음 버튼을 누르면 소개 배너, 주요 안내, 자주 묻는 질문, 문의·신청창 등 꼭 필요한 기능을 AI가 자동으로 담아드립니다.
+                일일이 고르지 않으셔도 괜찮아요. 다음 버튼을 누르면 첫 화면 배너, 주요 소개, 자주 묻는 질문, 문의·신청창 등 꼭 필요한 구성을 AI가 자동으로 담아드립니다.
               </p>
             </div>
 
@@ -246,8 +287,8 @@
               :class="{ open: showFeatureCatalogPanel || !easyMode }"
               @click="showFeatureCatalogPanel = !showFeatureCatalogPanel"
             >
-              <span>{{ showFeatureCatalogPanel ? '원하는 기능 직접 골라 담기 닫기 ▲' : '+ 원하는 기능 직접 골라 담기 ▼' }}</span>
-              <small>선택 {{ enabledFeatures.length }}가지</small>
+              <span>{{ showFeatureCatalogPanel ? '원하는 기능 추가·조정 닫기 ▲' : '+ 원하는 기능 추가 · 조정하기 ▼' }}</span>
+              <small>선택 {{ enabledFeatures.length + customFeatureRequests.length }}개</small>
             </button>
 
             <button
@@ -359,18 +400,19 @@
             :filtered-feature-catalog="filteredFeatureCatalog"
             :recommended-feature-codes="recommendedFeatureCodes"
             :enabled-features="enabledFeatures"
+            :custom-feature-requests="customFeatureRequests"
             :ai-feature-reasons="aiFeatureReasons"
             :feature-search-query="featureSearchQuery"
             :active-feature-category-tab="activeFeatureCategoryTab"
-            :active-engine-filter="activeEngineFilter"
             :busy="busy"
             :selected-idea-id="selectedIdeaId"
             @update:feature-search-query="(val) => (featureSearchQuery = val)"
             @update:active-feature-category-tab="(val) => (activeFeatureCategoryTab = val)"
-            @update:active-engine-filter="(val) => (activeEngineFilter = val)"
             @select-recommended="selectRecommendedFeatures"
             @save-features="saveEnabledFeaturesToServer(true)"
             @toggle-feature="toggleFeatureCard"
+            @add-custom-request="addCustomFeatureRequest"
+            @remove-custom-request="removeCustomFeatureRequest"
           />
 
           <div class="panel-actions-split">
@@ -451,11 +493,11 @@
         <!-- 4단계: 실시간 프리뷰 편집 -->
         <div
           v-else-if="activeStep === 4"
-          class="canvas-panel"
+          class="canvas-panel is-step4-panel"
           :class="{ 'is-busy-locked': busy }"
           :inert="busy || undefined"
         >
-          <div class="panel-header">
+          <div class="panel-header step4-panel-header">
             <div>
               <span class="step-kicker">
                 {{
@@ -467,24 +509,12 @@
               <h2>
                 {{
                   easyMode
-                    ? '실시간으로 내 사이트 화면을 보면서 문구·사진·상품을 고치고 바로 오픈하세요'
+                    ? '실시간으로 내 사이트를 보면서 문구·사진·상품을 수정하고 오픈하세요'
                     : '실시간 디자인·문구·상품 편집 및 스토어 프리뷰'
                 }}
               </h2>
-              <p>우측 화면에서 바꾸고 싶은 곳을 클릭하거나, 좌측에서 AI에게 말로 지시해 보세요.</p>
             </div>
             <div class="header-btns">
-              <div class="viewport-btns">
-                <button type="button" :class="{ active: viewportMode === 'DESKTOP' }" @click="viewportMode = 'DESKTOP'">
-                  PC · 100%
-                </button>
-                <button type="button" :class="{ active: viewportMode === 'TABLET' }" @click="viewportMode = 'TABLET'">
-                  태블릿 · 768px
-                </button>
-                <button type="button" :class="{ active: viewportMode === 'MOBILE' }" @click="viewportMode = 'MOBILE'">
-                  모바일 · 390px
-                </button>
-              </div>
               <button
                 type="button"
                 class="instant-open-btn"
@@ -492,13 +522,19 @@
                 :disabled="busy || !siteRuntime"
                 @click="executeQuickLiveOpen"
               >
-                {{ busy ? '오픈 반영 중...' : '내 사이트 지금 바로 오픈' }}
+                {{
+                  busy
+                    ? '오픈 반영 중...'
+                    : siteRuntime?.isPublished
+                      ? '수정본 라이브 재배포'
+                      : '내 사이트 지금 바로 오픈'
+                }}
               </button>
               <button v-if="!easyMode" type="button" class="secondary-btn" @click="goToStep(5)">
                 5단계: 코드 편집
               </button>
               <button v-if="!easyMode" type="button" class="primary-btn" @click="goToStep(6)">
-                6단계: 배포 세부 설정 →
+                6단계: 배포 설정 →
               </button>
             </div>
           </div>
@@ -524,7 +560,7 @@
                 type="button"
                 class="primary-btn"
                 data-testid="open-live-site-btn"
-                @click="openLiveSiteBySlug(siteRuntime.siteSlug)"
+                @click="openLiveSiteBySlug(siteRuntime.siteSlug || '')"
               >
                 오픈된 내 사이트 바로가기 /s/{{ siteRuntime.siteSlug }} ↗
               </button>
@@ -587,27 +623,49 @@
             </button>
           </div>
 
+          <div
+            v-if="siteRuntime && siteRuntime.layoutSchema?.aiProvisionStatus === 'DEGRADED'"
+            class="ai-degraded-banner"
+            data-testid="step4-ai-degraded-notice"
+          >
+            <div class="draft-notice-left">
+              <span class="ai-degraded-chip">AI 콘텐츠 보완 필요</span>
+              <p>
+                {{
+                  siteRuntime.layoutSchema?.aiProvisionWarning ||
+                  'AI 초기 상품·콘텐츠 생성이 완료되지 않아 기본 편집 틀로 구성되었습니다.'
+                }}
+              </p>
+            </div>
+            <button
+              type="button"
+              class="secondary-btn"
+              :disabled="busy"
+              @click="provisionAndGoStep4"
+            >
+              AI 맞춤 콘텐츠 다시 생성
+            </button>
+          </div>
+
           <div class="preview-split" v-if="siteRuntime">
             <div class="chat-panel">
-              <div class="status-box">
+              <div class="status-box status-box-compact">
                 <div class="status-row">
-                  <span>내 사이트 인터넷 주소</span>
-                  <code>/s/{{ siteRuntime.siteSlug }}</code>
+                  <code class="status-slug-code">/s/{{ siteRuntime.siteSlug }}</code>
+                  <strong class="status-type-text">{{ formatSiteTypeLabel(siteRuntime.siteType) }}</strong>
                 </div>
-                <div class="status-row">
-                  <span>사이트 유형</span>
-                  <strong>{{ formatSiteTypeLabel(siteRuntime.siteType) }}</strong>
-                </div>
-                <div class="status-row">
-                  <span>외부 공개 상태</span>
-                  <strong v-if="siteRuntime.isPublished">
-                    배포 완료 (v{{ siteRuntime.publishedVersion || siteRuntime.activeVersion }})
-                  </strong>
-                  <strong v-else>비공개 초안</strong>
-                </div>
-                <div class="status-row">
-                  <span>현재 작업 버전</span>
-                  <strong>v{{ siteRuntime.activeVersion }} · {{ formatDeployModeLabel(siteRuntime.deployMode) }}</strong>
+                <div class="status-row status-row-badges">
+                  <span
+                    class="status-badge-pill"
+                    :class="siteRuntime.isPublished ? 'published' : 'draft'"
+                  >
+                    {{
+                      siteRuntime.isPublished
+                        ? `배포 완료 · v${siteRuntime.publishedVersion || siteRuntime.activeVersion}`
+                        : '비공개 초안'
+                    }}
+                  </span>
+                  <span class="status-version-text">{{ formatWorkVersionLabel(siteRuntime) }}</span>
                 </div>
               </div>
 
@@ -631,52 +689,117 @@
                   :class="{ active: step4Tab === 'CATALOG_EDIT' }"
                   @click="step4Tab = 'CATALOG_EDIT'"
                 >
-                  상품·매거진
+                  상품·글
                 </button>
                 <button
                   type="button"
                   :class="{ active: step4Tab === 'FORM_EDIT' }"
                   @click="step4Tab = 'FORM_EDIT'"
                 >
-                  예약·상담 폼
+                  신청 폼
                 </button>
               </div>
 
               <!-- 탭 1: AI 자연어 대화형 수정 -->
               <div v-if="step4Tab === 'AI_CHAT'" class="tab-pane">
-                <label class="block-label">자연어 디자인·문구 수정 지시</label>
+                <label class="block-label">AI에게 말로 수정 요청하기</label>
                 <textarea
                   v-model="chatInstruction"
                   rows="3"
-                  placeholder="예: 웜 앰버 크래프트 테마로 컬러를 바꾸고 히어로 배너 문구를 더 감성적으로 다듬어줘"
+                  data-testid="step4-ai-chat-textarea"
+                  placeholder="예: 요금표 추가해줘 / 자주 묻는 질문 넣어줘 / 분위기를 더 따뜻하게 바꿔줘 / 후기 영역은 빼줘"
                 ></textarea>
-                <button type="button" class="primary-btn full" :disabled="busy" @click="applyChatRefine">
-                  {{ busy ? '실시간 반영 중...' : '대화형 수정 즉시 반영' }}
+                <button
+                  type="button"
+                  class="primary-btn full"
+                  data-testid="step4-ai-chat-submit"
+                  :disabled="busy"
+                  @click="applyChatRefine"
+                >
+                  {{ busy ? '화면에 반영하는 중...' : '요청 내용 바로 반영하기' }}
                 </button>
 
+                <div
+                  v-if="activeRuntimeFeatures.length > 0 || addableRuntimeFeatures.length > 0"
+                  class="step4-section-composer"
+                  data-testid="step4-section-composer"
+                >
+                  <div v-if="activeRuntimeFeatures.length > 0" class="step4-section-block">
+                    <span class="preset-title">현재 화면에 들어간 구성 · 누르면 바로 뺄 수 있어요</span>
+                    <div class="step4-section-pill-list">
+                      <button
+                        v-for="feat in activeRuntimeFeatures"
+                        :key="String(feat.featureCode)"
+                        type="button"
+                        class="step4-section-pill active"
+                        :disabled="busy || feat.featureCode === 'CMS_HERO_SHOWCASE'"
+                        :title="feat.featureCode === 'CMS_HERO_SHOWCASE' ? '첫 화면 대표 배너는 기본 구성이에요' : '누르면 화면에서 뺍니다'"
+                        @click="removeSectionFromSite(feat)"
+                      >
+                        <span>{{ feat.title }}</span>
+                        <span v-if="feat.featureCode !== 'CMS_HERO_SHOWCASE'" class="step4-pill-x">×</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div v-if="addableRuntimeFeatures.length > 0" class="step4-section-block">
+                    <span class="preset-title">클릭 한 번으로 섹션 바로 추가하기</span>
+                    <div class="step4-section-pill-list">
+                      <button
+                        v-for="feat in addableRuntimeFeatures"
+                        :key="String(feat.featureCode)"
+                        type="button"
+                        class="step4-section-pill addable"
+                        :disabled="busy"
+                        @click="addSectionByChat(feat)"
+                      >
+                        + {{ feat.title }}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
                 <div class="preset-group">
-                  <span class="preset-title">원클릭 컬러 테마 프리셋</span>
-                  <button type="button" @click="applyQuickTheme('보태니컬 포레스트 그린 테마로 변경해줘')">
-                    보태니컬 포레스트 그린 테마
+                  <span class="preset-title">AI 콘텐츠 · 이미지 원클릭 개선</span>
+                  <button
+                    type="button"
+                    :disabled="busy"
+                    @click="regenerateSiteAll({ regenerateCopy: true, regenerateImages: true })"
+                  >
+                    AI 콘텐츠 + 이미지 전체 재구성
                   </button>
-                  <button type="button" @click="applyQuickTheme('다크 인디고 테크 테마로 변경해줘')">
-                    다크 인디고 테크 테마
-                  </button>
-                  <button type="button" @click="applyQuickTheme('웜 앰버 크래프트 테마로 변경해줘')">
-                    웜 앰버 크래프트 테마
-                  </button>
-                  <button type="button" @click="applyQuickTheme('코랄 로즈 부티크 테마로 변경해줘')">
-                    코랄 로즈 부티크 테마
+                  <button
+                    type="button"
+                    :disabled="busy"
+                    @click="regenerateSiteAll({ regenerateCopy: false, regenerateImages: true })"
+                  >
+                    AI 대표 배너·상품 이미지만 새로 생성
                   </button>
                 </div>
 
                 <div class="preset-group">
-                  <span class="preset-title">원클릭 배너 카피 &amp; 레이아웃 지시</span>
-                  <button type="button" @click="applyQuickTheme('히어로 배너 문구를 더 감성적인 에디토리얼 톤으로 변경해줘')">
-                    감성 에디토리얼 헤드라인으로 다듬기
+                  <span class="preset-title">한 번에 분위기 바꾸기</span>
+                  <button type="button" @click="applyQuickTheme('차분하고 자연스러운 딥그린 분위기로 색상을 바꿔줘')">
+                    차분한 자연 · 딥그린 분위기
                   </button>
-                  <button type="button" @click="applyQuickTheme('그랜드 런칭 스페셜 프로모션 배너 문구로 변경해줘')">
-                    런칭 프로모션 배너 문구로 변경
+                  <button type="button" @click="applyQuickTheme('세련된 다크 네이비·인디고 분위기로 바꿔줘')">
+                    세련된 다크 · 모던 분위기
+                  </button>
+                  <button type="button" @click="applyQuickTheme('따뜻한 아이보리·우드 톤의 감성 분위기로 바꿔줘')">
+                    따뜻한 아이보리 · 감성 분위기
+                  </button>
+                  <button type="button" @click="applyQuickTheme('부드러운 로즈·코랄 톤의 밝은 분위기로 바꿔줘')">
+                    밝고 화사한 코랄 분위기
+                  </button>
+                </div>
+
+                <div class="preset-group">
+                  <span class="preset-title">첫 화면 문구 빠르게 다듬기</span>
+                  <button type="button" @click="applyQuickTheme('첫 화면 제목과 소개 문구를 더 감성적이고 읽기 쉽게 다듬어줘')">
+                    첫 화면 문구 감성적으로 다듬기
+                  </button>
+                  <button type="button" @click="applyQuickTheme('오픈 기념 혜택이 돋보이도록 첫 화면 문구와 버튼을 바꿔줘')">
+                    오픈 혜택 강조 문구로 바꾸기
                   </button>
                 </div>
               </div>
@@ -741,6 +864,14 @@
                         type="button"
                         class="tiny-add-btn"
                         :disabled="busy || assetUploading"
+                        @click="generateAiHeroImage"
+                      >
+                        AI 배너 생성
+                      </button>
+                      <button
+                        type="button"
+                        class="tiny-add-btn"
+                        :disabled="busy || assetUploading"
                         @click="triggerStep4HeroUpload"
                       >
                         {{ assetUploading ? '업로드 중...' : '+ 배너 사진 업로드' }}
@@ -776,7 +907,7 @@
                   >
                     <option value="">-- 업로드된 사진 보관함에서 배너 사진 선택 · {{ imageAssets.length }}장 --</option>
                     <option v-for="img in imageAssets" :key="img.id" :value="img.fileUrl">
-                      [{{ formatAssetTypeLabel(img.assetType) }}] {{ img.caption || img.originalName }}
+                      [{{ formatAssetTypeLabel(img.assetType || '') }}] {{ img.caption || img.originalName }}
                     </option>
                   </select>
                 </div>
@@ -889,18 +1020,19 @@
                 />
 
                 <div class="catalog-edit-header">
-                  <strong>진열 상품·객실·메뉴 직접 편집 · {{ editableProducts.length }}종</strong>
-                  <button type="button" class="tiny-add-btn" @click="addEditableProduct">+ 상품 추가</button>
+                  <strong>{{ formatCatalogHeadingLabel(siteRuntime.siteType) }} 직접 편집 · {{ editableProducts.length }}종</strong>
+                  <button type="button" class="tiny-add-btn" @click="addEditableProduct">+ 항목 추가</button>
                 </div>
                 <div class="editable-item-list">
                   <div v-for="(prod, pIdx) in editableProducts" :key="prod.id || pIdx" class="editable-item-card">
                     <div class="editable-card-top">
-                      <span>상품 #{{ pIdx + 1 }}</span>
+                      <span>항목 #{{ pIdx + 1 }}</span>
                       <div class="screen-head-actions">
                         <button
                           type="button"
                           class="order-mini-btn"
                           :disabled="pIdx === 0"
+                          title="위로 이동"
                           @click="moveEditableProduct(pIdx, -1)"
                         >
                           ↑
@@ -909,6 +1041,7 @@
                           type="button"
                           class="order-mini-btn"
                           :disabled="pIdx === editableProducts.length - 1"
+                          title="아래로 이동"
                           @click="moveEditableProduct(pIdx, 1)"
                         >
                           ↓
@@ -918,15 +1051,41 @@
                     </div>
                     <div class="item-media-row">
                       <img v-if="prod.pic" :src="prod.pic" :alt="prod.name" class="item-mini-thumb" />
+                      <div v-else class="item-thumb-empty">사진 미등록</div>
                       <div class="item-media-controls">
-                        <button
-                          type="button"
-                          class="tiny-add-btn"
-                          :disabled="assetUploading"
-                          @click="triggerCatalogItemImageUpload('PRODUCT', pIdx)"
-                        >
-                          + 상품 사진 업로드
-                        </button>
+                        <div class="item-media-btn-row">
+                          <button
+                            type="button"
+                            class="tiny-add-btn"
+                            :disabled="busy || assetUploading"
+                            @click="generateAiCatalogItemImage('PRODUCT', pIdx)"
+                          >
+                            AI 이미지 생성
+                          </button>
+                          <button
+                            type="button"
+                            class="tiny-add-btn"
+                            :disabled="assetUploading"
+                            @click="triggerCatalogItemImageUpload('PRODUCT', pIdx)"
+                          >
+                            + 사진 업로드
+                          </button>
+                          <button
+                            type="button"
+                            class="order-mini-btn"
+                            @click="toggleCatalogUrlEditor(`prod-${pIdx}`)"
+                          >
+                            {{ expandedImageUrlKeys[`prod-${pIdx}`] ? 'URL 닫기' : 'URL 입력' }}
+                          </button>
+                          <button
+                            v-if="prod.pic"
+                            type="button"
+                            class="tiny-del-btn"
+                            @click="prod.pic = ''"
+                          >
+                            비우기
+                          </button>
+                        </div>
                         <select
                           v-if="imageAssets.length > 0"
                           class="asset-picker-select"
@@ -940,20 +1099,42 @@
                         </select>
                       </div>
                     </div>
-                    <input v-model="prod.pic" type="text" placeholder="상품 이미지 URL 직접 입력" />
-                    <div class="editable-price-row">
-                      <input v-model="prod.name" type="text" placeholder="상품/객실/메뉴명" />
-                      <input v-model="prod.productCategoryName" type="text" placeholder="카테고리" />
+                    <div v-if="expandedImageUrlKeys[`prod-${pIdx}`]" class="catalog-field">
+                      <label>이미지 URL</label>
+                      <input v-model="prod.pic" type="text" placeholder="https://... 또는 업로드 경로 입력" />
+                    </div>
+                    <div class="catalog-field">
+                      <label>상품명</label>
+                      <input v-model="prod.name" type="text" placeholder="상품·서비스 이름을 입력하세요" />
+                    </div>
+                    <div class="catalog-field">
+                      <label>카테고리</label>
+                      <input v-model="prod.productCategoryName" type="text" placeholder="예: 한우 구이용, 선물세트" />
                     </div>
                     <div class="editable-price-row">
-                      <input v-model.number="prod.promotionPrice" type="number" placeholder="판매가(원)" title="실제 판매가(원)" />
-                      <input v-model.number="prod.price" type="number" placeholder="정상가(원)" title="정상가(원)" />
+                      <div class="catalog-field">
+                        <label>판매가 (원)</label>
+                        <input v-model.number="prod.promotionPrice" type="number" min="0" placeholder="0" />
+                      </div>
+                      <div class="catalog-field">
+                        <label>정상가 (원)</label>
+                        <input v-model.number="prod.price" type="number" min="0" placeholder="0" />
+                      </div>
                     </div>
                     <div class="editable-price-row">
-                      <input v-model="prod.unit" type="text" placeholder="단위" />
-                      <input v-model.number="prod.stock" type="number" placeholder="일일 재고/객실수" />
+                      <div class="catalog-field">
+                        <label>판매 단위</label>
+                        <input v-model="prod.unit" type="text" placeholder="예: 세트, 팩, 개" />
+                      </div>
+                      <div class="catalog-field">
+                        <label>재고 수량</label>
+                        <input v-model.number="prod.stock" type="number" min="0" placeholder="0" />
+                      </div>
                     </div>
-                    <input v-model="prod.subTitle" type="text" placeholder="상품 한줄 매력 포인트 및 포함 혜택 설명" />
+                    <div class="catalog-field">
+                      <label>한줄 소개·혜택</label>
+                      <input v-model="prod.subTitle" type="text" placeholder="핵심 매력 포인트 및 포함 혜택을 입력하세요" />
+                    </div>
                   </div>
                 </div>
 
@@ -970,6 +1151,7 @@
                           type="button"
                           class="order-mini-btn"
                           :disabled="aIdx === 0"
+                          title="위로 이동"
                           @click="moveEditableArticle(aIdx, -1)"
                         >
                           ↑
@@ -978,6 +1160,7 @@
                           type="button"
                           class="order-mini-btn"
                           :disabled="aIdx === editableArticles.length - 1"
+                          title="아래로 이동"
                           @click="moveEditableArticle(aIdx, 1)"
                         >
                           ↓
@@ -987,15 +1170,41 @@
                     </div>
                     <div class="item-media-row">
                       <img v-if="art.cover" :src="art.cover" :alt="art.title" class="item-mini-thumb" />
+                      <div v-else class="item-thumb-empty">커버 없음</div>
                       <div class="item-media-controls">
-                        <button
-                          type="button"
-                          class="tiny-add-btn"
-                          :disabled="assetUploading"
-                          @click="triggerCatalogItemImageUpload('ARTICLE', aIdx)"
-                        >
-                          + 커버 사진 업로드
-                        </button>
+                        <div class="item-media-btn-row">
+                          <button
+                            type="button"
+                            class="tiny-add-btn"
+                            :disabled="busy || assetUploading"
+                            @click="generateAiCatalogItemImage('ARTICLE', aIdx)"
+                          >
+                            AI 커버 생성
+                          </button>
+                          <button
+                            type="button"
+                            class="tiny-add-btn"
+                            :disabled="assetUploading"
+                            @click="triggerCatalogItemImageUpload('ARTICLE', aIdx)"
+                          >
+                            + 커버 업로드
+                          </button>
+                          <button
+                            type="button"
+                            class="order-mini-btn"
+                            @click="toggleCatalogUrlEditor(`art-${aIdx}`)"
+                          >
+                            {{ expandedImageUrlKeys[`art-${aIdx}`] ? 'URL 닫기' : 'URL 입력' }}
+                          </button>
+                          <button
+                            v-if="art.cover"
+                            type="button"
+                            class="tiny-del-btn"
+                            @click="art.cover = ''"
+                          >
+                            비우기
+                          </button>
+                        </div>
                         <select
                           v-if="imageAssets.length > 0"
                           class="asset-picker-select"
@@ -1009,14 +1218,32 @@
                         </select>
                       </div>
                     </div>
-                    <input v-model="art.cover" type="text" placeholder="커버 이미지 URL 직접 입력" />
-                    <input v-model="art.title" type="text" placeholder="매거진 아티클 제목" />
-                    <div class="editable-price-row">
-                      <input v-model="art.categoryName" type="text" placeholder="카테고리" />
-                      <input v-model="art.author" type="text" placeholder="작성자" />
+                    <div v-if="expandedImageUrlKeys[`art-${aIdx}`]" class="catalog-field">
+                      <label>커버 이미지 URL</label>
+                      <input v-model="art.cover" type="text" placeholder="커버 이미지 URL 직접 입력" />
                     </div>
-                    <input v-model="art.description" type="text" placeholder="목록 노출용 한줄 요약 설명" />
-                    <textarea v-model="art.bodyHtml" rows="2" placeholder="아티클 상세 본문 내용"></textarea>
+                    <div class="catalog-field">
+                      <label>아티클 제목</label>
+                      <input v-model="art.title" type="text" placeholder="매거진 아티클 제목" />
+                    </div>
+                    <div class="editable-price-row">
+                      <div class="catalog-field">
+                        <label>카테고리</label>
+                        <input v-model="art.categoryName" type="text" placeholder="카테고리" />
+                      </div>
+                      <div class="catalog-field">
+                        <label>작성자</label>
+                        <input v-model="art.author" type="text" placeholder="작성자" />
+                      </div>
+                    </div>
+                    <div class="catalog-field">
+                      <label>한줄 요약</label>
+                      <input v-model="art.description" type="text" placeholder="목록 노출용 한줄 요약 설명" />
+                    </div>
+                    <div class="catalog-field">
+                      <label>상세 본문</label>
+                      <textarea v-model="art.bodyHtml" rows="2" placeholder="아티클 상세 본문 내용"></textarea>
+                    </div>
                   </div>
                 </div>
 
@@ -1032,9 +1259,11 @@
                   </button>
                 </div>
 
-                <button type="button" class="primary-btn full" :disabled="busy" @click="saveCatalogAndArticlesOverrides">
-                  {{ busy ? '저장 중...' : '상품·매거진 상세 변경사항 즉시 반영' }}
-                </button>
+                <div class="catalog-sticky-save-bar">
+                  <button type="button" class="primary-btn full" :disabled="busy" @click="saveCatalogAndArticlesOverrides">
+                    {{ busy ? '저장 중...' : '상품·매거진 변경사항 즉시 반영' }}
+                  </button>
+                </div>
               </div>
 
               <!-- 탭 4: 온라인 예약·신청 폼 & AI 컨시어지 직접 편집 -->
@@ -1078,22 +1307,13 @@
               </div>
 
               <div class="step4-left-open-box">
-                <button
-                  type="button"
-                  class="instant-open-btn full"
-                  data-testid="step4-left-instant-open-btn"
-                  :disabled="busy"
-                  @click="executeQuickLiveOpen"
-                >
-                  {{ busy ? '오픈 반영 중...' : '내 사이트 지금 바로 오픈' }}
-                </button>
                 <div class="step4-left-sub-links">
                   <button
                     type="button"
                     class="text-link-btn"
-                    @click="openLiveSiteBySlug(siteRuntime.siteSlug)"
+                    @click="openLiveSiteBySlug(siteRuntime.siteSlug || '')"
                   >
-                    오픈된 내 사이트 화면 바로가기 /s/{{ siteRuntime.siteSlug }} ↗
+                    {{ siteRuntime.isPublished ? '라이브 사이트 열기' : '내 사이트 미리보기' }} /s/{{ siteRuntime.siteSlug }} ↗
                   </button>
                   <button
                     type="button"
@@ -1120,6 +1340,8 @@
               :preview-feature-blocks="previewFeatureBlocks"
               :editable-cms-form="editableCmsForm"
               @focus-tab="focusStep4Editor"
+              @update:viewport-mode="(mode) => (viewportMode = mode)"
+              @open-live-site="openLiveSiteBySlug"
             />
           </div>
           <div v-else class="empty-step-box">
@@ -1186,7 +1408,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, watch } from 'vue';
+import { onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   kkumzApi,
@@ -1206,13 +1428,22 @@ import StudioStep3SpecPanel from './studio/StudioStep3SpecPanel.vue';
 import StudioStep4LivePreviewStage from './studio/StudioStep4LivePreviewStage.vue';
 import StudioStep5WebIdePanel from './studio/StudioStep5WebIdePanel.vue';
 import StudioStep6DeployPanel from './studio/StudioStep6DeployPanel.vue';
-import { formatHeroStyleLabel } from './studio/studioFormatters';
+import {
+  formatCatalogHeadingLabel,
+  formatHeroStyleLabel,
+  formatWorkVersionLabel,
+} from './studio/studioFormatters';
 import { useStudioState } from './studio/useStudioState';
 import { useStudioIdeAndDeploy } from './studio/useStudioIdeAndDeploy';
 import { useStudioRefineAndAssets } from './studio/useStudioRefineAndAssets';
 import { useStudioWorkflow } from './studio/useStudioWorkflow';
 
 const router = useRouter();
+const sidebarCompact = ref(false);
+const expandedImageUrlKeys = reactive<Record<string, boolean>>({});
+function toggleCatalogUrlEditor(key: string) {
+  expandedImageUrlKeys[key] = !expandedImageUrlKeys[key];
+}
 const state = useStudioState();
 const ideAndDeploy = useStudioIdeAndDeploy(state);
 const refineAndAssets = useStudioRefineAndAssets(state);
@@ -1240,7 +1471,6 @@ const {
   aiIntentAnalysis,
   featureSearchQuery,
   activeFeatureCategoryTab,
-  activeEngineFilter,
   analyzingIntent,
   step4HeroInputRef,
   step4CatalogImageInputRef,
@@ -1311,7 +1541,10 @@ const {
   recommendedFeatureCodes,
   enabledFeatureSummaries,
   aiFeatureReasons,
+  customFeatureRequests,
   filteredFeatureCatalog,
+  activeRuntimeFeatures,
+  addableRuntimeFeatures,
   setStudioMode,
   openLiveSiteBySlug,
   onStep1PromptInput,
@@ -1319,6 +1552,8 @@ const {
   forceMoveToStep2,
   formatAssetTypeLabel,
   toggleFeatureCard,
+  addCustomFeatureRequest,
+  removeCustomFeatureRequest,
   selectRecommendedFeatures,
   applyExpandedPrompt,
   applyStarterPreset,
@@ -1359,6 +1594,11 @@ const {
   moveEditableArticle,
   applyChatRefine,
   applyQuickTheme,
+  regenerateSiteAll,
+  generateAiHeroImage,
+  generateAiCatalogItemImage,
+  addSectionByChat,
+  removeSectionFromSite,
   handleUploadIdeaFiles,
   onAssetMetaChange,
   applyAssetTextToPrompt,

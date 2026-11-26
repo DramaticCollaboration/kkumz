@@ -1,27 +1,107 @@
 <template>
   <div class="preview-stage">
-    <div class="preview-click-tip">
-      실제 배포 사이트(/s/{{ siteRuntime.siteSlug }})와 동일한 100% WYSIWYG 프리뷰입니다. 각 영역을 클릭하면 좌측 편집기가 해당 탭으로 전환됩니다.
+    <div class="preview-stage-toolbar">
+      <div class="preview-toolbar-left">
+        <code class="preview-url-chip">/s/{{ siteRuntime.siteSlug }}</code>
+        <span class="preview-click-tip-inline">
+          영역을 클릭하면 좌측 편집기가 해당 탭으로 자동 전환됩니다.
+        </span>
+      </div>
+
+      <div class="preview-toolbar-right">
+        <div class="viewport-btns" role="group" aria-label="프리뷰 해상도 전환">
+          <button
+            type="button"
+            :class="{ active: viewportMode === 'DESKTOP' }"
+            @click="emit('update:viewport-mode', 'DESKTOP')"
+          >
+            PC
+          </button>
+          <button
+            type="button"
+            :class="{ active: viewportMode === 'TABLET' }"
+            @click="emit('update:viewport-mode', 'TABLET')"
+          >
+            태블릿
+          </button>
+          <button
+            type="button"
+            :class="{ active: viewportMode === 'MOBILE' }"
+            @click="emit('update:viewport-mode', 'MOBILE')"
+          >
+            모바일
+          </button>
+        </div>
+        <span class="preview-scale-pill" :title="`렌더링 뷰포트 ${virtualViewportWidth}px (${scalePercent}%)`">
+          {{ virtualViewportWidth }}px · {{ scalePercent }}%
+        </span>
+        <button
+          type="button"
+          class="preview-open-tab-btn"
+          @click="emit('open-live-site', siteRuntime.siteSlug || '')"
+        >
+          새 화면 ↗
+        </button>
+      </div>
     </div>
 
-    <div
-      class="preview-frame unified-storefront-frame"
-      :class="viewportMode.toLowerCase()"
-    >
-      <StorefrontRenderer
-        :runtime="livePreviewRuntime"
-        :preview-mode="true"
-        @focus-tab="(tab) => emit('focus-tab', tab)"
-      />
+    <div ref="viewportHostRef" class="preview-viewport-host">
+      <div
+        class="preview-frame unified-storefront-frame"
+        :class="viewportMode.toLowerCase()"
+        :style="frameShellStyle"
+      >
+        <iframe
+          ref="previewIframeRef"
+          title="실시간 배포 사이트 WYSIWYG 프리뷰"
+          class="preview-iframe"
+          :srcdoc="PREVIEW_IFRAME_SRCDOC"
+          :style="iframeStyle"
+          @load="onIframeLoad"
+        ></iframe>
+
+        <Teleport v-if="iframeMountTarget" :to="iframeMountTarget">
+          <StorefrontRenderer
+            :runtime="livePreviewRuntime"
+            :preview-mode="true"
+            @focus-tab="(tab) => emit('focus-tab', tab)"
+          />
+        </Teleport>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import type { KkumzEntity } from '@/types/kkumz';
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import StorefrontRenderer from '@/components/storefront/StorefrontRenderer.vue';
 import { renderLogoWithBrand } from './studioFormatters';
+
+const PREVIEW_IFRAME_SRCDOC = `<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style data-kkumz-preview-reset="true">
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      min-height: 100%;
+      overflow-x: hidden;
+      background: #ffffff;
+    }
+    #kkumz-preview-mount {
+      width: 100%;
+      min-height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <div id="kkumz-preview-mount"></div>
+</body>
+</html>`;
 
 const props = defineProps<{
   viewportMode: 'DESKTOP' | 'TABLET' | 'MOBILE';
@@ -45,7 +125,163 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'focus-tab', tab: 'AI_CHAT' | 'VISUAL_THEME' | 'CATALOG_EDIT' | 'FORM_EDIT'): void;
+  (e: 'update:viewport-mode', mode: 'DESKTOP' | 'TABLET' | 'MOBILE'): void;
+  (e: 'open-live-site', siteSlug: string): void;
 }>();
+
+const viewportHostRef = ref<HTMLElement | null>(null);
+const previewIframeRef = ref<HTMLIFrameElement | null>(null);
+const iframeMountTarget = ref<HTMLElement | null>(null);
+const hostWidth = ref(0);
+const hostHeight = ref(720);
+
+let resizeObserver: ResizeObserver | null = null;
+let headObserver: MutationObserver | null = null;
+
+const virtualViewportWidth = computed(() => {
+  if (props.viewportMode === 'MOBILE') return 390;
+  if (props.viewportMode === 'TABLET') return 768;
+  return Math.max(1280, Math.round(hostWidth.value || 1280));
+});
+
+const previewScale = computed(() => {
+  const available = hostWidth.value;
+  const target = virtualViewportWidth.value;
+  if (!available || available <= 0 || !target) return 1;
+  return Math.min(1, available / target);
+});
+
+const scalePercent = computed(() => Math.round(previewScale.value * 100));
+
+const displayHeightPx = computed(() => {
+  const measured = hostHeight.value;
+  return Math.max(580, Math.min(820, measured || 720));
+});
+
+const frameShellStyle = computed<Record<string, string>>(() => {
+  const scaledW = Math.round(virtualViewportWidth.value * previewScale.value);
+  return {
+    width: `${scaledW}px`,
+    height: `${displayHeightPx.value}px`,
+  };
+});
+
+const iframeStyle = computed<Record<string, string>>(() => {
+  const scale = previewScale.value;
+  const logicalH = Math.ceil(displayHeightPx.value / Math.max(scale, 0.25));
+  return {
+    width: `${virtualViewportWidth.value}px`,
+    height: `${logicalH}px`,
+    transform: `scale(${scale})`,
+    transformOrigin: 'top left',
+  };
+});
+
+function syncHeadStylesIntoIframe(iframeDoc: Document) {
+  const targetHead = iframeDoc.head;
+  if (!targetHead) return;
+
+  const existingLinkHrefs = new Set<string>();
+  targetHead.querySelectorAll('link[data-kkumz-synced-style="true"]').forEach((node) => {
+    const href = (node as HTMLLinkElement).href;
+    if (href) existingLinkHrefs.add(href);
+  });
+
+  const currentDocLinkHrefs = new Set<string>();
+  document.head.querySelectorAll('link[rel="stylesheet"], link[rel="preconnect"]').forEach((node) => {
+    const srcLink = node as HTMLLinkElement;
+    if (!srcLink.href) return;
+    currentDocLinkHrefs.add(srcLink.href);
+    if (!existingLinkHrefs.has(srcLink.href)) {
+      const clone = iframeDoc.createElement('link');
+      clone.rel = srcLink.rel;
+      clone.href = srcLink.href;
+      if (srcLink.crossOrigin) {
+        clone.crossOrigin = srcLink.crossOrigin;
+      }
+      clone.setAttribute('data-kkumz-synced-style', 'true');
+      targetHead.appendChild(clone);
+    }
+  });
+
+  targetHead.querySelectorAll('link[data-kkumz-synced-style="true"]').forEach((node) => {
+    const href = (node as HTMLLinkElement).href;
+    if (href && !currentDocLinkHrefs.has(href)) {
+      node.remove();
+    }
+  });
+
+  targetHead.querySelectorAll('style[data-kkumz-synced-style="true"]').forEach((node) => node.remove());
+  document.head.querySelectorAll('style').forEach((node) => {
+    const clone = iframeDoc.createElement('style');
+    clone.textContent = node.textContent || '';
+    clone.setAttribute('data-kkumz-synced-style', 'true');
+    targetHead.appendChild(clone);
+  });
+}
+
+function attachIframeDocument() {
+  const iframe = previewIframeRef.value;
+  const iframeDoc = iframe?.contentDocument;
+  if (!iframeDoc) return;
+  const mountEl = iframeDoc.getElementById('kkumz-preview-mount');
+  if (!mountEl) return;
+
+  syncHeadStylesIntoIframe(iframeDoc);
+  iframeMountTarget.value = mountEl;
+
+  if (headObserver) {
+    headObserver.disconnect();
+  }
+  headObserver = new MutationObserver(() => {
+    const currentDoc = previewIframeRef.value?.contentDocument;
+    if (currentDoc) {
+      syncHeadStylesIntoIframe(currentDoc);
+    }
+  });
+  headObserver.observe(document.head, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
+}
+
+function onIframeLoad() {
+  attachIframeDocument();
+}
+
+function updateHostMetrics() {
+  const el = viewportHostRef.value;
+  if (!el) return;
+  hostWidth.value = Math.max(0, el.clientWidth);
+  const vpH = typeof window !== 'undefined' ? window.innerHeight : 900;
+  hostHeight.value = Math.max(580, Math.min(820, Math.round(vpH * 0.76)));
+}
+
+onMounted(() => {
+  updateHostMetrics();
+  if (typeof ResizeObserver !== 'undefined' && viewportHostRef.value) {
+    resizeObserver = new ResizeObserver(() => {
+      updateHostMetrics();
+    });
+    resizeObserver.observe(viewportHostRef.value);
+  }
+  if (previewIframeRef.value?.contentDocument?.readyState === 'complete') {
+    attachIframeDocument();
+  }
+});
+
+onBeforeUnmount(() => {
+  iframeMountTarget.value = null;
+  if (resizeObserver) {
+    resizeObserver.disconnect();
+    resizeObserver = null;
+  }
+  if (headObserver) {
+    headObserver.disconnect();
+    headObserver = null;
+  }
+});
 
 const livePreviewRuntime = computed<Record<string, any>>(() => {
   const base = props.siteRuntime || {};
@@ -122,10 +358,123 @@ const livePreviewRuntime = computed<Record<string, any>>(() => {
 
 <style scoped src="./studio-view.css"></style>
 <style scoped>
+.preview-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+}
+
+.preview-stage-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 12px;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+}
+
+.preview-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.preview-url-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #3730a3;
+  background: #eef2ff;
+  border: 1px solid #c7d2fe;
+  padding: 3px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.preview-click-tip-inline {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #475569;
+}
+
+.preview-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.preview-scale-pill {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #475569;
+  background: #f1f5f9;
+  padding: 4px 8px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+
+.preview-open-tab-btn {
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #1e293b;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.preview-open-tab-btn:hover {
+  border-color: #6366f1;
+  color: #4338ca;
+  background: #eef2ff;
+}
+
+.preview-viewport-host {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  overflow: hidden;
+}
+
 .unified-storefront-frame {
+  position: relative;
+  max-width: none;
   padding: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  max-height: 78vh;
+  overflow: hidden;
+  border-radius: 14px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.12);
+  flex-shrink: 0;
+}
+
+.unified-storefront-frame.mobile {
+  border-radius: 24px;
+  border: 6px solid #1e293b;
+}
+
+.unified-storefront-frame.tablet {
+  border-radius: 18px;
+  border: 4px solid #334155;
+}
+
+.preview-iframe {
+  display: block;
+  border: none;
+  background: #ffffff;
 }
 </style>

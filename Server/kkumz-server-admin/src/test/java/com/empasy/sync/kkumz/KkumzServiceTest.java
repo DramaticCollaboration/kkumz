@@ -378,7 +378,7 @@ class KkumzServiceTest {
         assertEquals(1, articles.size());
         assertEquals("반포 한강 나이트 런", articles.get(0).get("title"));
 
-        when(cmsJdbcTemplate.queryForObject(contains("INSERT INTO cms_form_data"), eq(Long.class), eq(101L), anyString()))
+        when(cmsJdbcTemplate.queryForObject(contains("INSERT INTO cms_form_data"), eq(Long.class), eq(101L), anyString(), anyString()))
                 .thenReturn(5001L);
         when(cmsJdbcTemplate.queryForObject(contains("SELECT COUNT(*) FROM cms_form_data"), eq(Integer.class), eq(101L)))
                 .thenReturn(2);
@@ -1167,5 +1167,346 @@ class KkumzServiceTest {
         assertEquals("PENDING_PAYMENT", res.get("status"));
         assertEquals("[옵션: 40g 틴캔] [쿠폰: MATCHA-JEJU-5K (-5,000원)]", res.get("note"));
         assertEquals(23, res.get("remainingStock"));
+    }
+
+    @Test
+    @DisplayName("21. [프롬프트 기반 의도 분석] 내부 시스템 코드(HYBRID 등) 미노출, 맞춤 추천 정선 및 사용자 직접 요청(customRequests) 보존 검증")
+    void testAnalyzeIdeaIntentSanitizesSystemEnumsAndPreservesCustomRequests() {
+        Map<String, Object> ideaRow = new LinkedHashMap<>();
+        ideaRow.put("id", "idea-corp-001");
+        ideaRow.put("authorUsername", "admin");
+        ideaRow.put("authorDisplayName", "최고관리자");
+        ideaRow.put("title", "엠파시 디자인 스튜디오");
+        ideaRow.put("promptText", "우리 디자인 스튜디오 포트폴리오와 견적 문의 홈페이지 만들고 싶어");
+        ideaRow.put("siteType", "CMS_SITE");
+        ideaRow.put("category", "AUTO");
+        ideaRow.put("tagsJson", "[]");
+        ideaRow.put("enabledFeaturesJson", "[]");
+        ideaRow.put("aiIntentAnalysisJson", "{\"customRequests\":[\"포트폴리오 필터 갤러리\",\"카카오톡 상담 버튼\"]}");
+
+        List<Map<String, Object>> catalogRows = List.of(
+                new LinkedHashMap<>(Map.of(
+                        "id", "fcat-kkumz-006",
+                        "featureCode", "CMS_HERO_SHOWCASE",
+                        "engineCode", "SYNC_CMS",
+                        "categoryCode", "STORY_VISUAL",
+                        "categoryName", "소개 · 갤러리",
+                        "title", "첫 화면 대표 배너",
+                        "subtitle", "대표 사진과 핵심 한 줄 소개로 첫인상을 사로잡아요",
+                        "searchKeywordsJson", "[\"첫화면\",\"회사소개\",\"스튜디오\"]",
+                        "recommendedCategoriesJson", "[\"HYBRID\",\"전체\",\"회사소개\"]"
+                )),
+                new LinkedHashMap<>(Map.of(
+                        "id", "fcat-kkumz-008",
+                        "featureCode", "CMS_SPACE_TOUR",
+                        "engineCode", "SYNC_CMS",
+                        "categoryCode", "STORY_VISUAL",
+                        "categoryName", "소개 · 갤러리",
+                        "title", "사진 갤러리 · 공간 둘러보기",
+                        "subtitle", "작업물·현장 사진을 앨범으로 모아 크게 확대해 볼 수 있어요",
+                        "searchKeywordsJson", "[\"포트폴리오\",\"갤러리\",\"사진\"]",
+                        "recommendedCategoriesJson", "[\"HYBRID\",\"포트폴리오\",\"스튜디오\"]"
+                )),
+                new LinkedHashMap<>(Map.of(
+                        "id", "fcat-kkumz-011",
+                        "featureCode", "CMS_DYNAMIC_BOOKING_FORM",
+                        "engineCode", "SYNC_CMS",
+                        "categoryCode", "FORM_SCHEDULE",
+                        "categoryName", "예약 · 소통",
+                        "title", "예약 · 문의 신청서",
+                        "subtitle", "이름, 연락처, 희망 일정과 요청 내용을 온라인으로 접수받아요",
+                        "searchKeywordsJson", "[\"견적\",\"문의\",\"신청서\"]",
+                        "recommendedCategoriesJson", "[\"HYBRID\",\"전체\",\"회사소개\"]"
+                ))
+        );
+
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_idea"), eq("idea-corp-001")))
+                .thenReturn(List.of(new LinkedHashMap<>(ideaRow)));
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_feature_catalog")))
+                .thenReturn(catalogRows);
+
+        org.mockito.ArgumentCaptor<String> intentJsonCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
+        when(jdbcTemplate.update(contains("SET title = ?, prompt_text = ?"),
+                any(), any(), any(), any(), any(), any(), intentJsonCaptor.capture(), any(), eq("idea-corp-001")))
+                .thenReturn(1);
+
+        AnalyzeIntentRequest req = AnalyzeIntentRequest.builder()
+                .title("엠파시 디자인 스튜디오")
+                .promptText("우리 디자인 스튜디오 포트폴리오와 견적 문의 홈페이지 만들고 싶어")
+                .applyRecommendedFeatures(true)
+                .build();
+
+        kkumzService.analyzeIdeaIntent("idea-corp-001", req);
+
+        String savedIntentJson = intentJsonCaptor.getValue();
+        assertNotNull(savedIntentJson);
+        assertFalse(savedIntentJson.contains("'HYBRID' 맥락에 최적화된"), "내부 시스템 코드 HYBRID가 추천 사유에 노출되어서는 안 됩니다.");
+        assertTrue(savedIntentJson.contains("포트폴리오 필터 갤러리"), "사용자가 직접 추가한 요청(customRequests)이 분석 후에도 보존되어야 합니다.");
+        assertTrue(savedIntentJson.contains("카카오톡 상담 버튼"), "사용자가 직접 추가한 요청(customRequests)이 분석 후에도 보존되어야 합니다.");
+        assertFalse(savedIntentJson.contains("SHOP_PRICING_MATRIX"), "포트폴리오 스튜디오에 무관한 요금표 기능이 강제 주입되어서는 안 됩니다.");
+    }
+
+    @Test
+    @DisplayName("22. [Step 4 섹션 제거 & 리뷰/FAQ 엄격 게이팅] chatRefineSite 기능 제외 시 블록·플래그 정리 및 런타임 미노출 검증")
+    void testChatRefineDirectFeatureRemovalClearsBlockAndFlags() {
+        Map<String, Object> siteRow = new LinkedHashMap<>();
+        siteRow.put("id", "site-clean-01");
+        siteRow.put("ideaId", "idea-clean-01");
+        siteRow.put("siteSlug", "studio-clean");
+        siteRow.put("siteName", "클린 스튜디오");
+        siteRow.put("siteType", "HYBRID");
+        siteRow.put("category", "스튜디오");
+        siteRow.put("brandSlogan", "간결한 브랜드 경험");
+        siteRow.put("shopSiteId", 5L);
+        siteRow.put("activeVersion", 1);
+        siteRow.put("publishedVersion", null);
+        siteRow.put("visibility", "PRIVATE");
+        siteRow.put("status", "DRAFT");
+        siteRow.put("ownerUsername", "admin");
+
+        Map<String, Object> releaseV1 = new LinkedHashMap<>();
+        releaseV1.put("id", "rel-clean-v1");
+        releaseV1.put("versionNo", 1);
+        releaseV1.put("deployMode", "DYNAMIC_SDUI");
+        releaseV1.put("releaseNote", "초기 생성");
+        releaseV1.put("designTokensJson", "{\"primary\":\"#0f766e\"}");
+        releaseV1.put("layoutSchemaJson", """
+                {
+                  "heroTitle": "클린 스튜디오",
+                  "showCmsForm": true,
+                  "enabledFeatures": ["CMS_HERO_SHOWCASE", "SHOP_PRICING_MATRIX", "SHOP_PHOTO_REVIEWS", "CMS_DYNAMIC_BOOKING_FORM"],
+                  "featureBlocks": {
+                    "pricingMatrix": {"title": "요금표", "rows": [{"tier": "기본", "price": "100,000원"}]},
+                    "reviews": [{"author": "김고객", "rating": 5, "comment": "좋아요"}]
+                  }
+                }
+                """);
+        releaseV1.put("webideFilesJson", "[]");
+
+        org.mockito.ArgumentCaptor<String> savedLayoutCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_site WHERE site_slug = ?"), anyString(), anyString()))
+                .thenAnswer(inv -> List.of(new LinkedHashMap<>(siteRow)));
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_site_release"), eq("site-clean-01"), eq(1)))
+                .thenReturn(List.of(releaseV1));
+        when(jdbcTemplate.update(contains("INSERT INTO kkumz_site_release"),
+                anyString(), eq("site-clean-01"), eq(2), anyString(), anyString(), savedLayoutCaptor.capture(), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(1);
+
+        // v2 런타임 조회 시 방금 저장된 layout_schema_json을 반환하도록 연결
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_site_release"), eq("site-clean-01"), eq(2)))
+                .thenAnswer(inv -> {
+                    Map<String, Object> relV2 = new LinkedHashMap<>(releaseV1);
+                    relV2.put("id", "rel-clean-v2");
+                    relV2.put("versionNo", 2);
+                    relV2.put("layoutSchemaJson", savedLayoutCaptor.getValue());
+                    return List.of(relV2);
+                });
+        // SyncShop에 기존 리뷰가 있더라도 SHOP_PHOTO_REVIEWS를 뺐으면 런타임에 다시 주입되지 않아야 함
+        when(shopJdbcTemplate.queryForList(contains("FROM pms_comment"), eq(5L)))
+                .thenReturn(List.of(Map.of("id", 1L, "author", "기존리뷰어", "rating", 5, "comment", "재주입 금지")));
+        when(jdbcTemplate.update(contains("SET site_name = ?, brand_slogan = ?, logo_svg = ?, active_version = ?"),
+                any(), any(), any(), eq(2), eq("site-clean-01")))
+                .thenAnswer(inv -> {
+                    siteRow.put("activeVersion", 2);
+                    return 1;
+                });
+
+        ChatRefineRequest refineReq = ChatRefineRequest.builder()
+                .instruction("")
+                .layoutOverrides(Map.of("enabledFeatures", List.of("CMS_HERO_SHOWCASE")))
+                .build();
+
+        Map<String, Object> runtime = kkumzService.chatRefineSite("studio-clean", refineReq);
+
+        String savedLayout = savedLayoutCaptor.getValue();
+        assertTrue(savedLayout.contains("\"showCmsForm\":false"), "CMS_DYNAMIC_BOOKING_FORM 제거 시 showCmsForm이 false로 정리되어야 합니다.");
+        assertFalse(savedLayout.contains("pricingMatrix"), "SHOP_PRICING_MATRIX 제거 시 featureBlocks.pricingMatrix가 삭제되어야 합니다.");
+        assertFalse(savedLayout.contains("\"reviews\""), "SHOP_PHOTO_REVIEWS 제거 시 featureBlocks.reviews가 삭제되어야 합니다.");
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> runtimeBlocks = (Map<String, Object>) runtime.get("featureBlocks");
+        assertNull(runtimeBlocks.get("reviews"), "SHOP_PHOTO_REVIEWS가 제외된 상태에서는 SyncShop 리뷰가 다시 주입되지 않아야 합니다.");
+    }
+
+    @Test
+    @DisplayName("23. [비숙박 업종 이미지 오매칭 차단 & DEGRADED 투명성] 정육 쇼핑몰 스캐폴딩 시 민박·커피 사진 강제 주입 차단 및 AI 지연 상태 기록 검증")
+    void testScaffoldBlocksUnrelatedCuratedMediaAndMarksDegradedWhenAiUnavailable() {
+        Map<String, Object> butcherIdea = new LinkedHashMap<>();
+        butcherIdea.put("id", "idea-hanwoo-01");
+        butcherIdea.put("authorUsername", "admin");
+        butcherIdea.put("authorDisplayName", "최고관리자");
+        butcherIdea.put("title", "프리미엄 한우 정육 쇼핑몰");
+        butcherIdea.put("promptText", "1++ 등급 한우 등심 안심 선물세트를 산지 직송으로 판매하는 프리미엄 정육 쇼핑몰");
+        butcherIdea.put("siteType", "COMMERCE");
+        butcherIdea.put("category", "프리미엄 온라인 정육 쇼핑몰");
+        butcherIdea.put("selectedBrandName", "한우큐레이션");
+        butcherIdea.put("selectedSiteSlug", "hanwoo-curation");
+        butcherIdea.put("selectedLogoSvg", "<svg viewBox='0 0 100 30'><text>한우큐레이션</text></svg>");
+        butcherIdea.put("designTokensJson", "{\"primary\":\"#7c2d12\"}");
+        butcherIdea.put("enabledFeaturesJson", "[\"SHOP_PRODUCT_CATALOG\"]");
+
+        List<Map<String, Object>> curatedMediaRows = List.of(
+                Map.of(
+                        "itemValue", "LIFESTYLE_HYBRID",
+                        "itemText", "로스터리·라이프스타일 복합",
+                        "mediaJson", "{\"hero\":\"/images/studio/banner-geisha-coffee.jpg\",\"items\":[\"/images/studio/prod-geisha-beans.jpg\"],\"keywords\":[\"로스터리\",\"원두\"]}"
+                ),
+                Map.of(
+                        "itemValue", "HOSPITALITY_STAY",
+                        "itemText", "숙박·스테이·공간대여",
+                        "mediaJson", "{\"hero\":\"/images/studio/banner-minbak-creek.jpg\",\"items\":[\"/images/studio/minbak-room-ondol.jpg\"],\"keywords\":[\"ACCOMMODATION\",\"숙박\",\"민박\",\"스테이\"]}"
+                )
+        );
+
+        Map<String, Object> siteRow = new LinkedHashMap<>();
+        siteRow.put("id", "site-hanwoo-01");
+        siteRow.put("ideaId", "idea-hanwoo-01");
+        siteRow.put("siteSlug", "hanwoo-curation");
+        siteRow.put("siteName", "한우큐레이션");
+        siteRow.put("siteType", "COMMERCE");
+        siteRow.put("category", "프리미엄 온라인 정육 쇼핑몰");
+        siteRow.put("deployMode", "DYNAMIC_SDUI");
+        siteRow.put("activeVersion", 1);
+        siteRow.put("status", "DRAFT");
+        siteRow.put("visibility", "PRIVATE");
+        siteRow.put("ownerUsername", "admin");
+
+        org.mockito.ArgumentCaptor<String> savedLayoutCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
+
+        when(jdbcTemplate.queryForList(
+                argThat(sql -> sql != null && sql.contains("FROM kkumz_idea") && !sql.contains("FROM kkumz_idea_")),
+                eq("idea-hanwoo-01")))
+                .thenReturn(List.of(butcherIdea));
+        when(jdbcTemplate.queryForList(contains("kkumz_curated_media")))
+                .thenReturn(curatedMediaRows);
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_site WHERE idea_id = ?"), eq("idea-hanwoo-01"), eq("hanwoo-curation")))
+                .thenReturn(List.of());
+        when(jdbcTemplate.update(contains("INSERT INTO kkumz_site_release"),
+                anyString(), anyString(), eq(1), anyString(), anyString(), anyString(), savedLayoutCaptor.capture(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(1);
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_site WHERE site_slug = ?"), eq("hanwoo-curation"), eq("hanwoo-curation")))
+                .thenReturn(List.of(siteRow));
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_site_release"), eq("site-hanwoo-01"), eq(1)))
+                .thenAnswer(inv -> {
+                    Map<String, Object> rel = new LinkedHashMap<>();
+                    rel.put("id", "rel-hanwoo-v1");
+                    rel.put("versionNo", 1);
+                    rel.put("deployMode", "DYNAMIC_SDUI");
+                    rel.put("releaseNote", "초안");
+                    rel.put("designTokensJson", "{\"primary\":\"#7c2d12\"}");
+                    rel.put("layoutSchemaJson", savedLayoutCaptor.getValue());
+                    rel.put("webideFilesJson", "[]");
+                    return List.of(rel);
+                });
+
+        Map<String, Object> runtime = kkumzService.scaffoldSite("idea-hanwoo-01");
+        String savedLayout = savedLayoutCaptor.getValue();
+
+        assertFalse(savedLayout.contains("minbak-room-ondol.jpg"), "정육 쇼핑몰에 민박 온돌방 이미지가 주입되어서는 안 됩니다.");
+        assertFalse(savedLayout.contains("prod-geisha-beans.jpg"), "정육 쇼핑몰에 무관한 커피 원두 이미지가 강제 폴백되어서는 안 됩니다.");
+        assertTrue(savedLayout.contains("\"aiProvisionStatus\":\"DEGRADED\""), "AI 미응답 시 DEGRADED 상태가 투명하게 기록되어야 합니다.");
+        assertTrue(savedLayout.contains("\"customBadge\":\"공식 온라인 스토어\""), "상단 배지가 카테고리 문자열과 중복되지 않아야 합니다.");
+        assertNotNull(runtime.get("products"));
+    }
+
+    @Test
+    @DisplayName("24. [AI 콘텐츠 전체 필드 반영 & DB 키워드 미디어 매칭] SITE_CONTENT_PROVISION 성공 시 모든 AI 필드 반영 및 숙박 키워드 미디어 매칭 검증")
+    @SuppressWarnings("unchecked")
+    void testScaffoldAppliesFullAiContentAndMatchesDbKeywordsCuratedMedia() {
+        com.empasy.sync.kkumz.domain.KkumzAiGatewayService mockAiGateway =
+                Mockito.mock(com.empasy.sync.kkumz.domain.KkumzAiGatewayService.class);
+        org.springframework.beans.factory.ObjectProvider<com.empasy.sync.kkumz.domain.KkumzAiGatewayService> aiProvider =
+                Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(aiProvider.getIfAvailable()).thenReturn(mockAiGateway);
+        when(mockAiGateway.executeStagePrompt(eq("SITE_CONTENT_PROVISION"), anyMap(), any(), anyInt()))
+                .thenReturn("""
+                        {
+                          "heroTitle": "산골 계곡의 고요한 쉼표",
+                          "heroSubtitle": "맑은 시냇물 소리와 따뜻한 온돌이 반겨주는 프라이빗 스테이",
+                          "customBadge": "공주 프라이빗 힐링 스테이",
+                          "conciergeGreeting": "안녕하세요, 계곡 스테이 예약 문의를 도와드립니다.",
+                          "themeArchetype": "SCENIC_HOSPITALITY",
+                          "heroStyle": "FULL_SCENIC",
+                          "products": [
+                            {"name": "시냇가 독채 온돌방", "subTitle": "기준 4인 프라이빗 마당 포함", "price": 180000, "promotionPrice": 160000, "unit": "박", "stock": 3, "productCategoryName": "독채 객실", "badge": "SIGNATURE"}
+                          ],
+                          "articles": [
+                            {"title": "사계절 계곡 산책 코스", "categoryName": "주변 안내", "summary": "민박 바로 앞 맑은 물길 산책로를 소개합니다."}
+                          ]
+                        }
+                        """);
+
+        KkumzService aiEnabledService = new KkumzService(jdbcTemplate, new ObjectMapper(), aiProvider);
+        Map<String, Object> stayIdea = new LinkedHashMap<>();
+        stayIdea.put("id", "idea-stay-02");
+        stayIdea.put("authorUsername", "admin");
+        stayIdea.put("authorDisplayName", "최고관리자");
+        stayIdea.put("title", "맑은물 계곡 민박");
+        stayIdea.put("promptText", "충남 공주 계곡 옆 프라이빗 민박 예약 사이트");
+        stayIdea.put("siteType", "HYBRID");
+        stayIdea.put("category", "숙박 · 민박 · 스테이");
+        stayIdea.put("selectedBrandName", "맑은물스테이");
+        stayIdea.put("selectedSiteSlug", "malgeunmul-stay");
+        stayIdea.put("selectedLogoSvg", "<svg viewBox='0 0 100 30'><text>맑은물스테이</text></svg>");
+        stayIdea.put("designTokensJson", "{\"primary\":\"#14532d\"}");
+        stayIdea.put("enabledFeaturesJson", "[\"SHOP_PRODUCT_CATALOG\",\"CMS_BRAND_MAGAZINE\"]");
+
+        List<Map<String, Object>> curatedMediaRows = List.of(
+                Map.of(
+                        "itemValue", "HOSPITALITY_STAY",
+                        "itemText", "숙박·스테이·공간대여",
+                        "mediaJson", "{\"hero\":\"/images/studio/banner-minbak-creek.jpg\",\"items\":[\"/images/studio/minbak-room-ondol.jpg\"],\"keywords\":[\"ACCOMMODATION\",\"숙박\",\"민박\",\"스테이\"]}"
+                )
+        );
+
+        Map<String, Object> siteRow = new LinkedHashMap<>();
+        siteRow.put("id", "site-stay-02");
+        siteRow.put("ideaId", "idea-stay-02");
+        siteRow.put("siteSlug", "malgeunmul-stay");
+        siteRow.put("siteName", "맑은물스테이");
+        siteRow.put("siteType", "HYBRID");
+        siteRow.put("category", "숙박 · 민박 · 스테이");
+        siteRow.put("deployMode", "DYNAMIC_SDUI");
+        siteRow.put("activeVersion", 1);
+        siteRow.put("status", "DRAFT");
+        siteRow.put("visibility", "PRIVATE");
+        siteRow.put("ownerUsername", "admin");
+
+        org.mockito.ArgumentCaptor<String> savedLayoutCaptor = org.mockito.ArgumentCaptor.forClass(String.class);
+
+        when(jdbcTemplate.queryForList(
+                argThat(sql -> sql != null && sql.contains("FROM kkumz_idea") && !sql.contains("FROM kkumz_idea_")),
+                eq("idea-stay-02")))
+                .thenReturn(List.of(stayIdea));
+        when(jdbcTemplate.queryForList(contains("kkumz_curated_media")))
+                .thenReturn(curatedMediaRows);
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_site WHERE idea_id = ?"), eq("idea-stay-02"), eq("malgeunmul-stay")))
+                .thenReturn(List.of());
+        when(jdbcTemplate.update(contains("INSERT INTO kkumz_site_release"),
+                anyString(), anyString(), eq(1), anyString(), anyString(), anyString(), savedLayoutCaptor.capture(), anyString(), anyString(), anyString(), any()))
+                .thenReturn(1);
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_site WHERE site_slug = ?"), eq("malgeunmul-stay"), eq("malgeunmul-stay")))
+                .thenReturn(List.of(siteRow));
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_site_release"), eq("site-stay-02"), eq(1)))
+                .thenAnswer(inv -> {
+                    Map<String, Object> rel = new LinkedHashMap<>();
+                    rel.put("id", "rel-stay-v1");
+                    rel.put("versionNo", 1);
+                    rel.put("deployMode", "DYNAMIC_SDUI");
+                    rel.put("releaseNote", "초안");
+                    rel.put("designTokensJson", "{\"primary\":\"#14532d\"}");
+                    rel.put("layoutSchemaJson", savedLayoutCaptor.getValue());
+                    rel.put("webideFilesJson", "[]");
+                    return List.of(rel);
+                });
+
+        aiEnabledService.scaffoldSite("idea-stay-02");
+        String savedLayout = savedLayoutCaptor.getValue();
+
+        assertTrue(savedLayout.contains("\"aiProvisionStatus\":\"SUCCESS\""), "AI 생성 성공 시 SUCCESS 상태가 기록되어야 합니다.");
+        assertTrue(savedLayout.contains("산골 계곡의 고요한 쉼표"), "AI 생성 heroTitle이 반영되어야 합니다.");
+        assertTrue(savedLayout.contains("공주 프라이빗 힐링 스테이"), "AI 생성 customBadge가 반영되어야 합니다.");
+        assertTrue(savedLayout.contains("계곡 스테이 예약 문의를 도와드립니다"), "AI 생성 conciergeGreeting이 반영되어야 합니다.");
+        assertTrue(savedLayout.contains("minbak-room-ondol.jpg"), "DB 키워드가 일치하는 숙박 업종에는 숙박 큐레이션 이미지가 매칭되어야 합니다: " + savedLayout);
     }
 }

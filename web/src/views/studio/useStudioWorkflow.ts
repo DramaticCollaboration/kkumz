@@ -85,6 +85,7 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
           category: formStep1.value.category,
           tags: formStep1.value.tags,
           enabledFeatures: enabledFeatures.value,
+          aiIntentAnalysis: aiIntentAnalysis.value,
           visibility: 'PRIVATE',
         })) as StudioEntity;
         ideas.value = ((await kkumzApi.listIdeas({ mineOnly: true })) || []) as StudioEntity[];
@@ -691,6 +692,7 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
         category: formStep1.value.category,
         tags: formStep1.value.tags,
         enabledFeatures: enabledFeatures.value,
+        aiIntentAnalysis: aiIntentAnalysis.value,
         visibility: 'PRIVATE',
       })) as StudioEntity;
       ideas.value = ((await kkumzApi.listIdeas({ mineOnly: true })) || []) as StudioEntity[];
@@ -753,13 +755,16 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
     const nextTags = JSON.stringify(formStep1.value.tags || []);
     const prevFeatures = JSON.stringify(currentIdea.value?.enabledFeatures || []);
     const nextFeatures = JSON.stringify(enabledFeatures.value || []);
+    const prevCustomRequests = JSON.stringify(currentIdea.value?.aiIntentAnalysis?.customRequests || []);
+    const nextCustomRequests = JSON.stringify(aiIntentAnalysis.value?.customRequests || []);
     const step1Changed =
       promptChanged ||
       (currentIdea.value?.title || '').trim() !== formStep1.value.title.trim() ||
       (currentIdea.value?.siteType || '') !== formStep1.value.siteType ||
       (currentIdea.value?.category || 'AUTO') !== (formStep1.value.category || 'AUTO') ||
       prevTags !== nextTags ||
-      prevFeatures !== nextFeatures;
+      prevFeatures !== nextFeatures ||
+      prevCustomRequests !== nextCustomRequests;
 
     let willGenNames = promptChanged || nameSuggestions.value.length < 8;
     let willGenLogos = promptChanged || logoSuggestions.value.length < 6;
@@ -887,6 +892,7 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
           category: formStep1.value.category,
           tags: formStep1.value.tags,
           enabledFeatures: enabledFeatures.value,
+          aiIntentAnalysis: aiIntentAnalysis.value,
           visibility: 'PRIVATE',
         })) as StudioEntity;
         ideas.value = ((await kkumzApi.listIdeas({ mineOnly: true })) || []) as StudioEntity[];
@@ -1020,7 +1026,29 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       if (busySteps.value[0]) busySteps.value[0].status = 'done';
       if (busySteps.value[1]) busySteps.value[1].status = 'active';
       busyMessage.value = `'${finalBrandName}' 브랜드에 맞춰 화면 구성을 자동 설계하고 있습니다...`;
-      currentIdea.value = (await kkumzApi.generateSpec(targetIdeaId, false)) as StudioEntity;
+      try {
+        currentIdea.value = (await kkumzApi.generateSpec(targetIdeaId, false)) as StudioEntity;
+      } catch (specErr) {
+        let recoveredIdea: StudioEntity | null = null;
+        try {
+          const detail = (await kkumzApi.getIdeaDetail(targetIdeaId)) as StudioEntity;
+          const specMd = String(detail?.specMarkdown || '').trim();
+          const hasValidSpec =
+            Boolean(specMd) &&
+            specMd !== String(detail?.promptText || '').trim() &&
+            specMd.includes(finalBrandName) &&
+            (detail?.screenSpecs?.length || 0) > 0;
+          if (hasValidSpec) {
+            recoveredIdea = detail;
+          }
+        } catch {
+          // ignore secondary recovery lookup errors
+        }
+        if (!recoveredIdea) {
+          throw specErr;
+        }
+        currentIdea.value = recoveredIdea;
+      }
       if (busySteps.value[1]) busySteps.value[1].status = 'done';
       syncStep3FromIdea(currentIdea.value);
 
@@ -1158,7 +1186,7 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       }
       if (busySteps.value[0]) busySteps.value[0].status = 'done';
       if (busySteps.value[1]) busySteps.value[1].status = 'active';
-      busyMessage.value = '업종 맞춤 초기 콘텐츠와 SDUI 레이아웃 런타임을 생성하고 있습니다...';
+      busyMessage.value = '업종에 맞는 초기 콘텐츠와 첫 화면 구성을 만들고 있어요...';
 
       const rt = await executeScaffoldWithRecovery(targetIdeaId);
       if (selectedIdeaId.value !== targetIdeaId) return;
