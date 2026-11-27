@@ -25,6 +25,25 @@ RUN echo 'server { \
         proxy_set_header X-Real-IP $remote_addr; \
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for; \
     } \
+    location ^~ /assets/ { \
+        try_files $uri =404; \
+        add_header Cache-Control "public, max-age=31536000, immutable"; \
+    } \
+    location ^~ /js/ { \
+        try_files $uri =404; \
+        add_header Cache-Control "public, max-age=31536000, immutable"; \
+    } \
+    location = /_app.config.js { \
+        try_files $uri =404; \
+        add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0" always; \
+        add_header Pragma "no-cache" always; \
+        add_header Expires "0" always; \
+    } \
+    location = /index.html { \
+        add_header Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0" always; \
+        add_header Pragma "no-cache" always; \
+        add_header Expires "0" always; \
+    } \
     location / { \
         try_files $uri $uri/ /index.html; \
     } \

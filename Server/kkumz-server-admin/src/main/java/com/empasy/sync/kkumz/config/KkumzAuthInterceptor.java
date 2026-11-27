@@ -99,6 +99,10 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
         return KkumzSystemService.extractUsernameFromToken(primary, authHeader);
     }
 
+    private boolean isReadMethod(String method) {
+        return "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
+    }
+
     private boolean isPublicEndpoint(String uri, String method) {
         if (uri == null || uri.isBlank()) {
             return false;
@@ -106,23 +110,23 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
         if (uri.startsWith("/actuator/health") || uri.equals("/error")) {
             return true;
         }
-        if ("GET".equalsIgnoreCase(method) && uri.startsWith("/api/v1/kkumz/assets/files/")) {
+        if (isReadMethod(method) && uri.startsWith("/api/v1/kkumz/assets/files/")) {
             return true;
         }
-        if ("GET".equalsIgnoreCase(method) && uri.startsWith("/api/v1/kkumz/sys/dict/")) {
+        if (isReadMethod(method) && uri.startsWith("/api/v1/kkumz/sys/dict/")) {
             return true;
         }
-        if ("GET".equalsIgnoreCase(method) && uri.startsWith("/api/v1/kkumz/sys/help")) {
+        if (isReadMethod(method) && uri.startsWith("/api/v1/kkumz/sys/help")) {
             return true;
         }
-        if ("GET".equalsIgnoreCase(method) && PUBLIC_EXACT_PATHS.contains(uri)) {
+        if (isReadMethod(method) && PUBLIC_EXACT_PATHS.contains(uri)) {
             return true;
         }
         if ("POST".equalsIgnoreCase(method)
                 && ("/api/v1/kkumz/sys/login".equals(uri) || "/api/v1/kkumz/sys/register".equals(uri))) {
             return true;
         }
-        if ("GET".equalsIgnoreCase(method) && PUBLIC_SITE_READ_PATTERN.matcher(uri).matches()) {
+        if (isReadMethod(method) && PUBLIC_SITE_READ_PATTERN.matcher(uri).matches()) {
             return true;
         }
         if ("POST".equalsIgnoreCase(method) && PUBLIC_SITE_INTERACTION_PATTERN.matcher(uri).matches()) {

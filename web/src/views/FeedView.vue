@@ -77,6 +77,11 @@
           </div>
         </div>
 
+        <div v-if="promptError" class="prompt-error-alert" role="alert">
+          <span>{{ promptError }}</span>
+          <button type="button" class="prompt-error-close" @click="promptError = ''">닫기</button>
+        </div>
+
         <!-- 4. 정제된 추천 키워드 태그 -->
         <div v-if="presetKeywords.length > 0" class="sample-keywords">
           <span class="sample-label">추천 키워드:</span>
@@ -158,6 +163,7 @@
               type="text"
               class="search-input"
               placeholder="브랜드명, 슬로건 검색..."
+              autocomplete="off"
               @keyup.enter="loadFeed"
             />
             <button v-if="keyword" type="button" class="search-clear-btn" @click="clearKeyword">닫기</button>
@@ -289,12 +295,14 @@
             v-model="newCommentAuthor"
             type="text"
             placeholder="작성자 닉네임"
+            autocomplete="nickname"
             style="max-width: 140px"
           />
           <input
             v-model="newCommentText"
             type="text"
             placeholder="브랜드 피드백이나 응원 메시지를 남겨주세요..."
+            autocomplete="off"
             @keyup.enter="submitComment"
           />
           <button type="button" @click="submitComment">등록</button>
@@ -305,9 +313,10 @@
 </template>
 
 <script setup lang="ts">
-import type { KkumzEntity, KkumzRecord } from '@/types/kkumz';
+import { extractErrorMessage, type KkumzEntity, type KkumzRecord } from '@/types/kkumz';
 import { onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import { isChunkLoadError } from '@/router/chunkRecovery';
 import {
   kkumzApi,
   kkumzAuth,
@@ -337,6 +346,7 @@ const feedItems = ref<KkumzEntity[]>([]);
 const presetKeywords = ref<KkumzEntity[]>([]);
 const loading = ref(false);
 const creating = ref(false);
+const promptError = ref('');
 
 const quickSiteType = ref('COMMERCE');
 const quickPrompt = ref('');
@@ -396,6 +406,7 @@ function applySample(siteType: string, prompt: string) {
 }
 
 async function startStudioWithPrompt(fastTrack = false) {
+  promptError.value = '';
   if (!isAuthenticated.value) {
     openAuthModal(
       'login',
@@ -407,10 +418,19 @@ async function startStudioWithPrompt(fastTrack = false) {
     return;
   }
   if (!quickPrompt.value.trim()) {
-    router.push({
-      name: 'StudioView',
-      query: fastTrack ? { fastTrack: '1' } : undefined,
-    });
+    try {
+      await router.push({
+        name: 'StudioView',
+        query: fastTrack ? { fastTrack: '1' } : undefined,
+      });
+    } catch (err: unknown) {
+      if (!isChunkLoadError(err)) {
+        promptError.value = extractErrorMessage(
+          err,
+          '스튜디오 화면을 여는 중 오류가 발생했습니다. 새로고침 후 다시 시도해 주세요.',
+        );
+      }
+    }
     return;
   }
   creating.value = true;
@@ -422,11 +442,19 @@ async function startStudioWithPrompt(fastTrack = false) {
       siteType: quickSiteType.value,
       visibility: 'PUBLIC',
     });
-    router.push({
+    await router.push({
       name: 'StudioView',
       params: { ideaId: created.id },
       query: fastTrack ? { fastTrack: '1' } : undefined,
     });
+  } catch (err: unknown) {
+    if (isChunkLoadError(err) || kkumzAuth.authModalOpen) {
+      return;
+    }
+    promptError.value = extractErrorMessage(
+      err,
+      '스튜디오를 준비하는 중 오류가 발생했습니다. 잠시 후 다시 시도해 주세요.',
+    );
   } finally {
     creating.value = false;
   }
@@ -776,6 +804,33 @@ onMounted(() => {
 }
 @keyframes spin {
   to { transform: rotate(360deg); }
+}
+
+.prompt-error-alert {
+  margin-top: 12px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  text-align: left;
+}
+.prompt-error-close {
+  border: 1px solid #fca5a5;
+  background: #ffffff;
+  color: #991b1b;
+  border-radius: 8px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
 }
 
 /* 추천 키워드 태그 */

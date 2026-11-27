@@ -1,6 +1,17 @@
-import axios from 'axios';
+import axios, { type AxiosRequestConfig, type InternalAxiosRequestConfig } from 'axios';
 import type { KkumzEntity, KkumzRecord } from '@/types/kkumz';
 import { computed, reactive } from 'vue';
+import { isJwtTokenExpired } from './jwtUtils';
+
+export { isJwtTokenExpired };
+
+interface KkumzRequestConfig extends AxiosRequestConfig {
+  silentAuthCheck?: boolean;
+}
+
+interface KkumzInternalRequestConfig extends InternalAxiosRequestConfig {
+  silentAuthCheck?: boolean;
+}
 
 const AI_TIMEOUT = 150000;
 const TOKEN_STORAGE_KEY = 'kkumz_auth_token';
@@ -8,7 +19,13 @@ const USER_STORAGE_KEY = 'kkumz_auth_user';
 
 function readStoredToken(): string {
   try {
-    return localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+    const token = localStorage.getItem(TOKEN_STORAGE_KEY) || '';
+    if (token && isJwtTokenExpired(token)) {
+      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      localStorage.removeItem(USER_STORAGE_KEY);
+      return '';
+    }
+    return token;
   } catch {
     return '';
   }
@@ -16,6 +33,9 @@ function readStoredToken(): string {
 
 function readStoredUser(): KkumzEntity | null {
   try {
+    if (!readStoredToken()) {
+      return null;
+    }
     const raw = localStorage.getItem(USER_STORAGE_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch {
@@ -118,11 +138,12 @@ http.interceptors.request.use((config) => {
 http.interceptors.response.use(
   (response) => {
     const code = Number(response?.data?.code);
-    const reqUrl = String(response?.config?.url || '');
+    const config = response?.config as KkumzInternalRequestConfig | undefined;
+    const reqUrl = String(config?.url || '');
     if (code === 401 && !reqUrl.includes('/sys/login') && !reqUrl.includes('/sys/register')) {
       const hadToken = Boolean(kkumzAuth.token || readStoredToken());
       clearAuthSession();
-      if (hadToken && !kkumzAuth.authModalOpen) {
+      if (hadToken && !config?.silentAuthCheck && !kkumzAuth.authModalOpen) {
         openAuthModal('login', undefined, '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
       }
       return Promise.reject(new Error(response?.data?.message || '인증이 만료되었습니다.'));
@@ -131,11 +152,12 @@ http.interceptors.response.use(
   },
   (error) => {
     const status = error?.response?.status;
-    const reqUrl = String(error?.config?.url || '');
+    const config = error?.config as KkumzInternalRequestConfig | undefined;
+    const reqUrl = String(config?.url || '');
     if (status === 401 && !reqUrl.includes('/sys/login') && !reqUrl.includes('/sys/register')) {
       const hadToken = Boolean(kkumzAuth.token || readStoredToken());
       clearAuthSession();
-      if (hadToken && !kkumzAuth.authModalOpen) {
+      if (hadToken && !config?.silentAuthCheck && !kkumzAuth.authModalOpen) {
         openAuthModal('login', undefined, '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.');
       }
     }
@@ -222,8 +244,9 @@ export const kkumzApi = {
     }
     return data;
   },
-  async fetchCurrentUser() {
-    const res = await http.get('/sys/user/getUserInfo');
+  async fetchCurrentUser(options?: { silent?: boolean }) {
+    const reqConfig: KkumzRequestConfig = options?.silent ? { silentAuthCheck: true } : {};
+    const res = await http.get('/sys/user/getUserInfo', reqConfig);
     const data = unwrap<KkumzEntity>(res);
     const userInfo = data?.userInfo || data;
     if (userInfo?.username) {

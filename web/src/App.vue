@@ -329,6 +329,7 @@
                 v-model="registerForm.realname"
                 type="text"
                 placeholder="예: 이서윤 대표"
+                autocomplete="name"
                 required
               />
             </label>
@@ -351,6 +352,7 @@
                 v-model="registerForm.email"
                 type="email"
                 placeholder="예: maker@kkumz.kr"
+                autocomplete="email"
               />
             </label>
           </div>
@@ -393,9 +395,11 @@ import { extractErrorMessage, type KkumzEntity, type KkumzRecord } from '@/types
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import {
+  clearAuthSession,
   closeAuthModal,
   formatUserRoleLabel,
   isAuthenticated,
+  isJwtTokenExpired,
   kkumzApi,
   kkumzAuth,
   openAuthModal,
@@ -592,10 +596,14 @@ watch(
 
 onMounted(async () => {
   if (kkumzAuth.token) {
-    try {
-      await kkumzApi.fetchCurrentUser();
-    } catch {
-      await kkumzApi.logout();
+    if (isJwtTokenExpired(kkumzAuth.token)) {
+      clearAuthSession();
+    } else {
+      try {
+        await kkumzApi.fetchCurrentUser({ silent: true });
+      } catch {
+        clearAuthSession();
+      }
     }
   }
   await loadNotifications();

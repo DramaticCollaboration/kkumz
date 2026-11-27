@@ -17,6 +17,18 @@
 	}
 }
 
+(spa_no_cache_entry) {
+	@spa_entry {
+		path / /index.html /_app.config.js /manifest.webmanifest
+	}
+	header @spa_entry {
+		Cache-Control "no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0"
+		Pragma "no-cache"
+		Expires "0"
+		defer
+	}
+}
+
 (kkumz_api_routes) {
 	request_body {
 		max_size 100MB
@@ -44,6 +56,7 @@
 # 1. 꿈즈 Kkumz 사용자 포털 & AI 스튜디오 (kkumz.empasy.io)
 kkumz.empasy.io {$DOMAIN_KKUMZ:kkumz.empasy.io} {
 	import security_headers
+	import spa_no_cache_entry
 	encode gzip zstd
 	import kkumz_api_routes
 
@@ -60,6 +73,7 @@ kkumz.empasy.io {$DOMAIN_KKUMZ:kkumz.empasy.io} {
 # 2. 꿈즈 Kkumz 전용 관리자 백오피스 (kkumz-admin.empasy.io)
 kkumz-admin.empasy.io {$DOMAIN_KKUMZ_ADMIN:kkumz-admin.empasy.io} {
 	import security_headers
+	import spa_no_cache_entry
 	encode gzip zstd
 	import kkumz_api_routes
 

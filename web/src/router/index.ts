@@ -1,4 +1,12 @@
 import { createRouter, createWebHistory } from 'vue-router';
+import {
+  clearPendingRoutePath,
+  getPendingRoutePath,
+  isChunkLoadError,
+  recoverFromChunkError,
+  setPendingRoutePath,
+  showGlobalRecoveryNotice,
+} from './chunkRecovery';
 
 const router = createRouter({
   history: createWebHistory(),
@@ -44,6 +52,25 @@ const router = createRouter({
       meta: { layout: 'community', title: '페이지를 찾을 수 없습니다' },
     },
   ],
+});
+
+router.beforeEach((to) => {
+  setPendingRoutePath(to.fullPath);
+});
+
+router.afterEach(() => {
+  clearPendingRoutePath();
+});
+
+router.onError((error, to) => {
+  if (!isChunkLoadError(error)) {
+    return;
+  }
+  const targetPath = to?.fullPath || getPendingRoutePath();
+  const recovered = recoverFromChunkError({ targetPath });
+  if (!recovered) {
+    showGlobalRecoveryNotice('새 버전이 배포되어 화면을 다시 불러와야 합니다. 새로고침해 주세요.');
+  }
 });
 
 export default router;
