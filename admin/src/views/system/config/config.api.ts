@@ -51,7 +51,6 @@ export interface ConnectionTestRequest {
   testType: string;
   endpoint: string;
   credential?: string;
-  extraParams?: Record<string, string>;
 }
 
 export interface ConnectionTestResponse {

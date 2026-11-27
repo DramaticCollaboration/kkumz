@@ -76,7 +76,7 @@
         colProps: { span: 24 },
       },
       {
-        field: 'forbiddenKeywordsText',
+        field: 'forbiddenWordsText',
         label: t('appUi.k8ea3e128'),
         component: 'Input',
         helpMessage: t('appUi.k4c90f571'),
@@ -103,7 +103,7 @@
       currentId.value = data.record.id;
       setFieldsValue({
         ...data.record,
-        forbiddenKeywordsText: (data.record.forbiddenKeywords || []).join(', '),
+        forbiddenWordsText: (data.record.forbiddenWords || []).join(', '),
       });
     } else {
       currentId.value = '';
@@ -114,7 +114,7 @@
     const values = await validate();
     setModalProps({ confirmLoading: true });
     try {
-      const forbiddenKeywords = (values.forbiddenKeywordsText || '')
+      const forbiddenWords = (values.forbiddenWordsText || '')
         .split(',')
         .map((s: string) => s.trim())
         .filter(Boolean);
@@ -122,7 +122,7 @@
         {
           ...values,
           id: currentId.value || undefined,
-          forbiddenKeywords,
+          forbiddenWords,
         },
         unref(isUpdate),
       );

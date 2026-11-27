@@ -24,10 +24,6 @@ class KkumzSiteBuildAndDeploySupport {
 
     private final KkumzService root;
 
-    Map<String, Object> scaffoldSite(String ideaId) {
-        return scaffoldSite(ideaId, false);
-    }
-
     Map<String, Object> scaffoldSite(String ideaId, boolean forceRegenerate) {
         root.accessMeta().assertIdeaEditable(ideaId);
         long startNs = System.nanoTime();

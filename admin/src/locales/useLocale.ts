@@ -29,11 +29,7 @@ function setI18nLanguage(locale: LocaleType) {
   const localeStore = useLocaleStoreWithOut();
   const normalized = normalizeLocale(locale);
 
-  if (i18n.mode === 'legacy') {
-    i18n.global.locale = normalized;
-  } else {
-    (i18n.global.locale as any).value = normalized;
-  }
+  (i18n.global.locale as any).value = normalized;
   localeStore.setLocaleInfo({ locale: normalized });
   localeStore.clearPathTitles();
   setHtmlPageLang(normalized);

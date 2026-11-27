@@ -90,8 +90,7 @@
   import { BasicUpload } from '/@/components/Upload';
   import { useMessage } from '/@/hooks/web/useMessage';
   import { useMethods } from '/@/hooks/system/useMethods';
-  import { Api, deleteBatchDepart, queryDepartTreeSync } from '../depart.api';
-  import { searchByKeywords } from '/@/views/system/departUser/depart.user.api';
+  import { Api, deleteBatchDepart, queryDepartTreeSync, searchByKeywords } from '../depart.api';
   import DepartFormModal from '/@/views/system/depart/components/DepartFormModal.vue';
   import { Popconfirm } from 'ant-design-vue';
   import { useI18n } from '/@/hooks/web/useI18n';

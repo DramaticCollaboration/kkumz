@@ -338,76 +338,8 @@ public class KkumzService implements ApplicationContextAware {
         return local;
     }
 
-    private List<Map<String, Object>> parseAiJsonArray(String rawJson, String stageName) {
-        return KkumzJsonAndTextUtils.parseAiJsonArray(rawJson, stageName);
-    }
-
-    public List<Map<String, Object>> listFeatureCatalog() {
-        return accessMeta().listFeatureCatalog();
-    }
-
     public Map<String, Object> getStudioMetadata() {
         return accessMeta().getStudioMetadata();
-    }
-
-    public String resolveCurrentUsernameFromRequest() {
-        return accessMeta().resolveCurrentUsernameFromRequest();
-    }
-
-    public boolean isAdminUser(String username) {
-        return accessMeta().isAdminUser(username);
-    }
-
-    public boolean canEditIdea(Map<String, Object> ideaRow, String currentUsername) {
-        return accessMeta().canEditIdea(ideaRow, currentUsername);
-    }
-
-    public boolean canEditSite(Map<String, Object> siteRow, String currentUsername) {
-        return accessMeta().canEditSite(siteRow, currentUsername);
-    }
-
-    public void assertIdeaEditable(String ideaId) {
-        accessMeta().assertIdeaEditable(ideaId);
-    }
-
-    public void assertSiteEditable(String siteIdOrSlug) {
-        accessMeta().assertSiteEditable(siteIdOrSlug);
-    }
-
-    public boolean canViewIdea(Map<String, Object> ideaRow, String currentUsername) {
-        return accessMeta().canViewIdea(ideaRow, currentUsername);
-    }
-
-    public void assertIdeaReadable(Map<String, Object> ideaRow) {
-        accessMeta().assertIdeaReadable(ideaRow);
-    }
-
-    public void assertIdeaReadable(String ideaId) {
-        accessMeta().assertIdeaReadable(ideaId);
-    }
-
-    public Integer resolvePublishedVersion(Map<String, Object> siteRow) {
-        return accessMeta().resolvePublishedVersion(siteRow);
-    }
-
-    public boolean isSitePubliclyPublished(Map<String, Object> siteRow) {
-        return accessMeta().isSitePubliclyPublished(siteRow);
-    }
-
-    public boolean canViewSite(Map<String, Object> siteRow, String currentUsername) {
-        return accessMeta().canViewSite(siteRow, currentUsername);
-    }
-
-    public void assertSiteReadable(Map<String, Object> siteRow) {
-        accessMeta().assertSiteReadable(siteRow);
-    }
-
-    public void assertSiteReadable(String siteIdOrSlug) {
-        accessMeta().assertSiteReadable(siteIdOrSlug);
-    }
-
-    public List<Map<String, Object>> listIdeas(String authorUsername, String siteType) {
-        return ideaSpec().listIdeas(authorUsername, siteType);
     }
 
     public List<Map<String, Object>> listIdeas(String authorUsername, String siteType, Boolean mineOnly) {
@@ -505,10 +437,6 @@ public class KkumzService implements ApplicationContextAware {
         return brandKit().selectBrand(ideaId, req);
     }
 
-    public Map<String, Object> generateSpec(String ideaId) {
-        return ideaSpec().generateSpec(ideaId);
-    }
-
     public Map<String, Object> generateSpec(String ideaId, boolean forceRegenerate) {
         return ideaSpec().generateSpec(ideaId, forceRegenerate);
     }
@@ -516,10 +444,6 @@ public class KkumzService implements ApplicationContextAware {
     @Transactional
     public Map<String, Object> updateSpec(String ideaId, UpdateSpecRequest req) {
         return ideaSpec().updateSpec(ideaId, req);
-    }
-
-    public Map<String, Object> scaffoldSite(String ideaId) {
-        return buildDeploy().scaffoldSite(ideaId, false);
     }
 
     public Map<String, Object> scaffoldSite(String ideaId, boolean forceRegenerate) {

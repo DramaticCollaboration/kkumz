@@ -15,7 +15,7 @@
         </template>
         <template v-else-if="column.key === 'deployMode'">
           <Tag :color="record.deployMode === 'CUSTOM_BUNDLE' ? 'default' : 'default'">
-            {{ record.deployMode === 'CUSTOM_BUNDLE' ? t('appUi.k8bb944fb') : t('appUi.k2f258cb1') }} (v{{ record.activeVersionNo }})
+            {{ record.deployMode === 'CUSTOM_BUNDLE' ? t('appUi.k8bb944fb') : t('appUi.k2f258cb1') }} (v{{ record.activeVersion }})
           </Tag>
         </template>
         <template v-else-if="column.key === 'status'">
@@ -38,7 +38,7 @@
               {
                 label: t('appUi.k31fa871d'),
                 icon: 'ant-design:rollback-outlined',
-                ifShow: () => record.activeVersionNo > 1,
+                ifShow: () => record.activeVersion > 1,
                 popConfirm: {
                   title: t('appUi.k9c88f568'),
                   confirm: handleRollback.bind(null, record),
@@ -93,7 +93,7 @@
     },
     columns: [
       { title: t('appUi.kd2ba3ac7'), dataIndex: 'logoSvg', key: 'logoSvg', width: 120 },
-      { title: t('appUi.ke4171b02'), dataIndex: 'brandName', width: 170 },
+      { title: t('appUi.ke4171b02'), dataIndex: 'siteName', width: 170 },
       { title: t('appUi.k3b4a102e'), dataIndex: 'siteSlug', key: 'siteSlug', width: 150 },
       { title: t('appUi.k73456d62'), dataIndex: 'siteType', key: 'siteType', width: 150 },
       { title: t('appUi.ka39b046b'), dataIndex: 'deployMode', key: 'deployMode', width: 170 },
@@ -119,7 +119,7 @@
 
   async function handleRollback(record: Recordable) {
     await rollbackAdminSiteRelease(record.siteSlug, 1);
-    createMessage.success(t('appUi.kcf3d0419', { p0: record.brandName }));
+    createMessage.success(t('appUi.kcf3d0419', { p0: record.siteName }));
     reload();
   }
 </script>

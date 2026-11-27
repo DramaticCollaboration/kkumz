@@ -347,7 +347,7 @@ export function useStudioRefineAndAssets(state: StudioState) {
       await kkumzApi.updateIdeaAsset(selectedIdeaId.value, String(asset.id), {
         assetType: asset.assetType,
         caption: asset.caption || '',
-        sortOrder: asset.sortOrder,
+        sortNo: asset.sortNo,
       });
       const detail = (await kkumzApi.getIdeaDetail(selectedIdeaId.value)) as StudioEntity;
       currentIdea.value = detail;

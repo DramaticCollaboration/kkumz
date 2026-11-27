@@ -33,7 +33,7 @@
   const [registerTable] = useTable({
     title: t('appUi.k24455e49'),
     api: getAdminProjectList,
-    rowKey: 'siteId',
+    rowKey: 'id',
     useSearchForm: true,
     showTableSetting: true,
     bordered: true,
@@ -61,14 +61,14 @@
     },
     columns: [
       { title: t('appUi.kd2ba3ac7'), dataIndex: 'logoSvg', key: 'logoSvg', width: 120 },
-      { title: t('appUi.ke4171b02'), dataIndex: 'brandName', width: 160 },
-      { title: t('appUi.ke5fbbf15'), dataIndex: 'tagline', width: 260 },
+      { title: t('appUi.ke4171b02'), dataIndex: 'siteName', width: 160 },
+      { title: t('appUi.ke5fbbf15'), dataIndex: 'brandSlogan', width: 260 },
       { title: t('appUi.k73456d62'), dataIndex: 'siteType', key: 'siteType', width: 140 },
       { title: t('appUi.k2d08c7fe'), dataIndex: 'openRecruits', key: 'recruits', width: 220 },
       { title: t('appUi.k224a2886'), dataIndex: 'likeCount', width: 85 },
       { title: t('appUi.kbf9193c0'), dataIndex: 'commentCount', width: 85 },
       { title: t('appUi.k274b7b80'), dataIndex: 'viewCount', width: 90 },
-      { title: t('appUi.kd987beed'), dataIndex: 'authorDisplayName', width: 110 },
+      { title: t('appUi.kd987beed'), dataIndex: 'ownerDisplayName', width: 110 },
     ],
   });
 </script>

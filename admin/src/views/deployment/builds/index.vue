@@ -7,8 +7,8 @@
             {{ record.status }}
           </Tag>
         </template>
-        <template v-else-if="column.key === 'triggerType'">
-          <Tag color="blue">{{ record.triggerType }}</Tag>
+        <template v-else-if="column.key === 'jobType'">
+          <Tag color="blue">{{ record.jobType }}</Tag>
         </template>
         <template v-else-if="column.key === 'action'">
           <TableAction
@@ -70,14 +70,14 @@
     },
     columns: [
       { title: t('appUi.ka87af073'), dataIndex: 'id', width: 130 },
-      { title: t('appUi.ke4171b02'), dataIndex: 'brandName', width: 160 },
+      { title: t('appUi.ke4171b02'), dataIndex: 'siteName', width: 160 },
       { title: t('appUi.k6b6d08bf'), dataIndex: 'siteSlug', width: 140 },
       { title: t('appUi.k593f8a81'), dataIndex: 'versionNo', width: 70 },
-      { title: t('appUi.k05bb91f8'), dataIndex: 'triggerType', key: 'triggerType', width: 150 },
+      { title: t('appUi.k05bb91f8'), dataIndex: 'jobType', key: 'jobType', width: 150 },
       { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 100 },
       { title: t('appUi.k6eceb048'), dataIndex: 'durationMs', width: 110 },
       { title: t('appUi.k87bc82e6'), dataIndex: 'errorSummary', width: 240 },
-      { title: t('appUi.k87ff2218'), dataIndex: 'createdAt', width: 160 },
+      { title: t('appUi.k87ff2218'), dataIndex: 'startedAt', width: 160 },
     ],
     actionColumn: {
       width: 190,

@@ -25,10 +25,6 @@ class KkumzIdeaAndSpecSupport {
 
     private final KkumzService root;
 
-    List<Map<String, Object>> listIdeas(String authorUsername, String siteType) {
-        return listIdeas(authorUsername, siteType, false);
-    }
-
     List<Map<String, Object>> listIdeas(String authorUsername, String siteType, Boolean mineOnly) {
         String currentUser = root.accessMeta().resolveCurrentUsernameFromRequest();
         if (root.accessMeta().isHttpRequestActive() && (currentUser == null || currentUser.isBlank())) {
@@ -868,10 +864,6 @@ class KkumzIdeaAndSpecSupport {
                     .build();
             saveIdeaScreen(ideaId, sReq);
         }
-    }
-
-    Map<String, Object> generateSpec(String ideaId) {
-        return generateSpec(ideaId, false);
     }
 
     Map<String, Object> generateSpec(String ideaId, boolean forceRegenerate) {

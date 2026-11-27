@@ -535,9 +535,6 @@ class KkumzCommunityAndAdminSupport {
         summary.put("specCount", effectiveSpecCount);
         summary.put("screenBlueprintCount", screenSpecCnt);
         summary.put("specVersionCount", specVerCnt);
-        summary.put("totalNameSuggestions", namingCnt);
-        summary.put("totalLogoSuggestions", logoCnt);
-        summary.put("totalScreenSpecs", screenSpecCnt);
         summary.put("openRecruits", openRecruits != null ? openRecruits : 0);
         summary.put("activeTeamMembers", activeTeamMembers != null ? activeTeamMembers : 0);
         summary.put("totalReports", Math.max(reportTotal, reportPending));
@@ -637,8 +634,7 @@ class KkumzCommunityAndAdminSupport {
         if (req == null || req.getTemplateName() == null || req.getTemplateName().isBlank()) {
             throw new IllegalArgumentException("프롬프트 템플릿 이름(templateName)은 필수입니다.");
         }
-        List<String> words = req.getForbiddenWords() != null ? req.getForbiddenWords()
-                : (req.getForbiddenKeywords() != null ? req.getForbiddenKeywords() : Collections.emptyList());
+        List<String> words = req.getForbiddenWords() != null ? req.getForbiddenWords() : Collections.emptyList();
         String forbiddenJson = toJson(words);
         BigDecimal temp = req.getTemperature() != null ? req.getTemperature() : new BigDecimal("0.70");
         String modelName = (req.getModelName() != null && !req.getModelName().isBlank()) ? req.getModelName().trim() : "";
@@ -813,7 +809,6 @@ class KkumzCommunityAndAdminSupport {
                        b.site_id AS "siteId",
                        s.site_slug AS "siteSlug",
                        s.site_name AS "siteName",
-                       s.site_name AS "brandName",
                        b.release_id AS "releaseId",
                        COALESCE(r.version_no, s.active_version) AS "versionNo",
                        b.job_type AS "jobType",
@@ -825,8 +820,7 @@ class KkumzCommunityAndAdminSupport {
                        b.build_log AS "buildLog",
                        b.triggered_by AS "triggeredBy",
                        b.started_at AS "startedAt",
-                       b.finished_at AS "finishedAt",
-                       b.started_at AS "createdAt"
+                       b.finished_at AS "finishedAt"
                 FROM kkumz_build_job b
                 JOIN kkumz_site s ON s.id = b.site_id
                 LEFT JOIN kkumz_site_release r ON r.id = b.release_id
@@ -857,14 +851,12 @@ class KkumzCommunityAndAdminSupport {
                        r.site_id AS "siteId",
                        s.site_slug AS "siteSlug",
                        s.site_name AS "siteName",
-                       s.site_name AS "brandName",
                        r.reporter_username AS "reporterUsername",
                        r.reason_category AS "reasonCategory",
                        r.reason_detail AS "reasonDetail",
                        r.status,
                        r.action_taken AS "actionTaken",
                        r.moderator_username AS "moderatorUsername",
-                       r.moderator_username AS "resolvedBy",
                        r.resolved_at AS "resolvedAt",
                        r.created_at AS "createdAt"
                 FROM kkumz_moderation_report r
@@ -923,12 +915,10 @@ class KkumzCommunityAndAdminSupport {
                 : "RESOLVED";
         String actionTaken = (req.getActionTaken() != null && !req.getActionTaken().isBlank())
                 ? req.getActionTaken().trim()
-                : (req.getResolutionNote() != null && !req.getResolutionNote().isBlank()
-                ? req.getResolutionNote().trim()
-                : "모더레이터 심사 완료");
+                : "모더레이터 심사 완료";
         String moderator = (req.getModeratorUsername() != null && !req.getModeratorUsername().isBlank())
                 ? req.getModeratorUsername().trim()
-                : (req.getResolvedBy() != null && !req.getResolvedBy().isBlank() ? req.getResolvedBy().trim() : "admin");
+                : "admin";
 
         root.jdbcTemplate().update("""
                 UPDATE kkumz_moderation_report
@@ -961,7 +951,6 @@ class KkumzCommunityAndAdminSupport {
                        secret_key AS "secretKey",
                        scopes_json::text AS "scopesJson",
                        rate_limit_rpm AS "rateLimitPerMin",
-                       rate_limit_rpm AS "rateLimitRpm",
                        status,
                        last_used_at AS "lastUsedAt",
                        call_count AS "callCount",

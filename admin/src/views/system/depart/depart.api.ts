@@ -7,6 +7,7 @@ const { createConfirm } = useMessage();
 
 export enum Api {
   queryDepartTreeSync = '/api/v1/kkumz/sys/sysDepart/queryDepartTreeSync',
+  searchBy = '/api/v1/kkumz/sys/sysDepart/searchBy',
   save = '/api/v1/kkumz/sys/sysDepart/add',
   edit = '/api/v1/kkumz/sys/sysDepart/edit',
   delete = '/api/v1/kkumz/sys/sysDepart/delete',
@@ -31,6 +32,11 @@ export enum Api {
  * 부서 트리 목록 가져오기
  */
 export const queryDepartTreeSync = (params?) => defHttp.get({ url: Api.queryDepartTreeSync, params });
+
+/**
+ * 키워드로 부서 검색
+ */
+export const searchByKeywords = (params) => defHttp.get({ url: Api.searchBy, params });
 
 /**
  * 부서 역할 저장 또는 업데이트

@@ -62,7 +62,6 @@ public class SysConfigController {
         private String testType;
         private String endpoint;
         private String credential;
-        private Map<String, String> extraParams;
     }
 
     @Getter

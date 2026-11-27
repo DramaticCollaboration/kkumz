@@ -1,11 +1,5 @@
 export type KkumzRecord = Record<string, unknown>;
 
-export interface KkumzAuthSessionPayload {
-  token: string;
-  userInfo: KkumzEntity;
-  roles?: KkumzRecord[];
-}
-
 export type KkumzEntity = Record<string, unknown> & {
   id?: string | number;
   code?: string;
@@ -59,6 +53,7 @@ export type KkumzEntity = Record<string, unknown> & {
   originalName?: string;
   fileExt?: string;
   ext?: string;
+  sortNo?: number;
   sortOrder?: number;
   linkUrl?: string;
   targetUrl?: string;

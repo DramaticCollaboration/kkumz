@@ -129,8 +129,6 @@ export type ComponentType =
   | 'JCodeEditor'
   | 'JCategorySelect'
   | 'JSelectMultiple'
-  | 'JPopup'
-  | 'JPopupDict'
   | 'JSwitch'
   | 'JEasyCron'
   | 'JTreeDict'

@@ -62,7 +62,7 @@
           </div>
           <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1">
             <span>{{ t('appUi.k23b64411') }} {{ kpi.successBuilds }} / {{ kpi.totalBuilds }}{{ t('appUi.k2fc05c02') }}</span>
-            <span class="text-slate-400">{{ t('appUi.k1380f27e') }} {{ kpi.aiPatchedBuilds }}{{ t('appUi.kd202b4d7') }}</span>
+            <span class="text-slate-400">{{ t('appUi.k1380f27e') }} {{ kpi.aiHealedBuilds }}{{ t('appUi.kd202b4d7') }}</span>
           </div>
         </Card>
 
@@ -82,7 +82,7 @@
             {{ kpi.openRecruits }}{{ t('appUi.k11600c9a') }}
           </div>
           <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1">
-            <span>{{ t('appUi.kf1886487') }} {{ kpi.activeMembers }}{{ t('appUi.k5a62fd50') }}</span>
+            <span>{{ t('appUi.kf1886487') }} {{ kpi.activeTeamMembers }}{{ t('appUi.k5a62fd50') }}</span>
             <span class="text-slate-400">{{ t('appUi.k8155dc46') }} {{ kpi.pendingApplicants }}{{ t('appUi.k5a62fd50') }}</span>
           </div>
         </Card>
@@ -208,12 +208,12 @@
                   <Tag :color="job.status === 'SUCCESS' ? 'green' : job.status === 'FAILED' ? 'red' : 'blue'" class="!m-0">
                     {{ formatBuildStatus(job.status) }}
                   </Tag>
-                  <span class="text-xs font-bold text-slate-800 truncate">{{ job.brandName || job.siteName || job.siteSlug }}</span>
+                  <span class="text-xs font-bold text-slate-800 truncate">{{ job.siteName || job.siteSlug }}</span>
                   <span class="text-[11px] font-mono text-slate-700 font-semibold">v{{ job.versionNo || 1 }}</span>
                   <Tag v-if="job.aiPatchApplied" color="default" class="!m-0 !text-[10px]">{{ t('appUi.k1380f27e') }}</Tag>
                 </div>
                 <div class="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5 truncate">
-                  <span>{{ formatJobType(job.jobType || job.triggerType) }}</span>
+                  <span>{{ formatJobType(job.jobType) }}</span>
                   <span>·</span>
                   <span>{{ formatDeployMode(job.deployMode) }}</span>
                   <span>·</span>
@@ -221,7 +221,7 @@
                 </div>
               </div>
               <div class="text-right shrink-0">
-                <div class="text-[11px] font-mono text-slate-400">{{ formatShortTime(job.startedAt || job.createdAt) }}</div>
+                <div class="text-[11px] font-mono text-slate-400">{{ formatShortTime(job.startedAt) }}</div>
                 <div class="text-[10px] text-slate-400 mt-0.5">@{{ job.triggeredBy || 'admin' }}</div>
               </div>
             </div>
@@ -249,7 +249,7 @@
                   >
                     {{ formatReportStatus(rep.status) }}
                   </Tag>
-                  <span class="text-xs font-bold text-slate-800 truncate">{{ rep.brandName || rep.siteName || rep.targetId }}</span>
+                  <span class="text-xs font-bold text-slate-800 truncate">{{ rep.siteName || rep.targetId }}</span>
                   <Tag color="default" class="!m-0">{{ formatReasonCategory(rep.reasonCategory) }}</Tag>
                 </div>
                 <div class="text-[11px] text-slate-500 mt-1 truncate">
@@ -322,7 +322,7 @@
   });
 
   const buildItems = computed(() => {
-    const list = summary.value?.recentBuilds || summary.value?.recentBuildJobs;
+    const list = summary.value?.recentBuilds;
     return Array.isArray(list) ? list : [];
   });
 
@@ -340,9 +340,9 @@
     const activeSites = Number(s.activeSites ?? totalSites);
     const pendingReports = Number(s.pendingReports ?? 0);
     const totalReports = Number(s.totalReports ?? Math.max(pendingReports, reportItems.value.length));
-    const namingCount = Number(s.namingCount ?? s.totalNameSuggestions ?? 0);
-    const logoCount = Number(s.logoCount ?? s.totalLogoSuggestions ?? 0);
-    const specCount = Number(s.specCount ?? s.screenBlueprintCount ?? s.specVersionCount ?? s.totalScreenSpecs ?? 0);
+    const namingCount = Number(s.namingCount ?? 0);
+    const logoCount = Number(s.logoCount ?? 0);
+    const specCount = Number(s.specCount ?? s.screenBlueprintCount ?? s.specVersionCount ?? 0);
     return {
       totalIdeas: Number(s.totalIdeas ?? 0),
       publishedIdeas: Number(s.publishedIdeas ?? activeSites),
@@ -353,9 +353,9 @@
       buildSuccessRate: s.buildSuccessRate ?? 100,
       successBuilds: Number(s.successBuilds ?? 0),
       totalBuilds: Number(s.totalBuilds ?? 0),
-      aiPatchedBuilds: Number(s.aiPatchedBuilds ?? s.aiHealedBuilds ?? 0),
+      aiHealedBuilds: Number(s.aiHealedBuilds ?? 0),
       openRecruits: Number(s.openRecruits ?? 0),
-      activeMembers: Number(s.activeMembers ?? s.activeTeamMembers ?? 0),
+      activeTeamMembers: Number(s.activeTeamMembers ?? 0),
       pendingApplicants: Number(s.pendingApplicants ?? 0),
       totalAiPromptCalls: Number(s.totalAiPromptCalls ?? namingCount + logoCount + specCount),
       namingCount,

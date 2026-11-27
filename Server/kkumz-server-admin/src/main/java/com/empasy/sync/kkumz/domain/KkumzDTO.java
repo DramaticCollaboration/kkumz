@@ -44,7 +44,6 @@ public class KkumzDTO {
         private String category;
         private List<String> tags;
         private Boolean applyExpandedPrompt;
-        private Boolean applyAssetCaptions;
         private Boolean applyRecommendedFeatures;
     }
 
@@ -163,7 +162,6 @@ public class KkumzDTO {
     @AllArgsConstructor
     public static class ChatRefineRequest {
         private String instruction;
-        private String viewport;
         private String siteName;
         private String brandSlogan;
         private String logoSvg;
@@ -180,7 +178,6 @@ public class KkumzDTO {
     public static class UpdateWebIdeFilesRequest {
         private List<Map<String, Object>> files;
         private String commitMessage;
-        private Boolean simulateSyntaxError;
         private String username;
     }
 
@@ -231,7 +228,6 @@ public class KkumzDTO {
     public static class ConfirmCommercePaymentRequest {
         private String paymentKey;
         private String orderSn;
-        private String orderId;
     }
 
     @Getter
@@ -319,7 +315,6 @@ public class KkumzDTO {
         private String visibility;
         private String customDomain;
         private Boolean isFeatured;
-        private String reason;
     }
 
     @Getter
@@ -343,10 +338,8 @@ public class KkumzDTO {
     public static class ResolveReportRequest {
         private String status;
         private String actionTaken;
-        private String resolutionNote;
         private Boolean suspendSite;
         private String moderatorUsername;
-        private String resolvedBy;
     }
 
     @Getter
@@ -373,7 +366,6 @@ public class KkumzDTO {
         private String systemPrompt;
         private String userPromptTemplate;
         private List<String> forbiddenWords;
-        private List<String> forbiddenKeywords;
         private String status;
     }
 
@@ -442,7 +434,6 @@ public class KkumzDTO {
         private List<String> scopes;
         private Integer rateLimitPerMin;
         private String status;
-        private String expiresAt;
         private String description;
         private String createdBy;
     }

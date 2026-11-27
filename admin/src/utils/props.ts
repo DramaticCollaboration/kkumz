@@ -48,7 +48,6 @@ export type BuildPropType<T, V, C> = _BuildPropType<
 >;
 
 type _BuildPropDefault<T, D> = [T] extends [
-  // eslint-disable-next-line @typescript-eslint/ban-types
   Record<string, unknown> | Array<any> | Function,
 ]
   ? D

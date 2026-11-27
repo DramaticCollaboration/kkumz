@@ -65,52 +65,6 @@ export interface PageFaqItem {
   a: string;
 }
 
-export interface HelpFeatureItem {
-  name?: string;
-  description?: string;
-  badge?: string;
-  title?: string;
-  desc?: string;
-}
-
-export interface HelpLineageNode {
-  type: 'TABLE' | 'API' | 'EVENT' | 'AGENT' | 'CACHE' | string;
-  name: string;
-  desc: string;
-}
-
-export interface HelpLineageInfo {
-  sources?: HelpLineageNode[];
-  transforms?: string[];
-  destinations?: HelpLineageNode[];
-  sourceTables?: string[];
-  apiEndpoint?: string;
-}
-
-export interface HelpFormulaItem {
-  metric: string;
-  expression: string;
-  explanation: string;
-}
-
-export interface HelpStepItem {
-  step: number;
-  title: string;
-  detail: string;
-  path?: string;
-}
-
-export interface HelpRelatedScreen {
-  title: string;
-  path: string;
-  relation: string;
-}
-
-export interface HelpFaqItem {
-  q: string;
-  a: string;
-}
-
 export interface SysPageHelpModel {
   id?: string;
   appCode?: string;

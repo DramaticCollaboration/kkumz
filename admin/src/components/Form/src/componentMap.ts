@@ -52,8 +52,6 @@ import JSelectInput from './sync/components/JSelectInput.vue';
 // import JCodeEditor from './sync/components/JCodeEditor.vue';
 import JCategorySelect from './sync/components/JCategorySelect.vue';
 import JSelectMultiple from './sync/components/JSelectMultiple.vue';
-import JPopup from './sync/components/JPopup.vue';
-import JPopupDict from './sync/components/JPopupDict.vue';
 import JSwitch from './sync/components/JSwitch.vue';
 import JTreeDict from './sync/components/JTreeDict.vue';
 import JInputPop from './sync/components/JInputPop.vue';
@@ -143,8 +141,6 @@ componentMap.set(
 );
 componentMap.set('JCategorySelect', JCategorySelect);
 componentMap.set('JSelectMultiple', JSelectMultiple);
-componentMap.set('JPopup', JPopup);
-componentMap.set('JPopupDict', JPopupDict);
 componentMap.set('JSwitch', JSwitch);
 componentMap.set('JTreeDict', JTreeDict);
 componentMap.set('JInputPop', JInputPop);

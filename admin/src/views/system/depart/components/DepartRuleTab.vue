@@ -70,7 +70,6 @@
   const expandedKeys = ref<Array<string | number>>([]);
   const selectedKeys = ref<Array<string | number>>([]);
   const checkedKeys = ref<Array<string | number>>([]);
-  const lastCheckedKeys = ref<Array<string | number>>([]);
   const checkStrictly = ref(true);
 
   // 등록 데이터 규칙 인증 Drawer
@@ -98,7 +97,6 @@
         loading.value = true;
         let keys = await queryDepartPermission({ departId: departId.value });
         checkedKeys.value = keys;
-        lastCheckedKeys.value = [...keys];
       } finally {
         loading.value = false;
       }
@@ -111,7 +109,6 @@
       await saveDepartPermission({
         departId: departId.value,
         permissionIds: checkedKeys.value.join(','),
-        lastpermissionIds: lastCheckedKeys.value.join(','),
       });
       await loadData();
       await loadDepartPermission();

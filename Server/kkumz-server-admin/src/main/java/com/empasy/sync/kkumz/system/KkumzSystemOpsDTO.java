@@ -41,7 +41,6 @@ public class KkumzSystemOpsDTO {
     public static class SaveDepartPermissionRequest {
         private String departId;
         private String permissionIds;
-        private String lastpermissionIds;
     }
 
     @Getter

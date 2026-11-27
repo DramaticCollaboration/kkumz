@@ -1,6 +1,4 @@
 import type { App } from 'vue';
-import { registerJVxeTable } from '/@/components/sync/JVxeTable';
-import { registerJVxeCustom } from '/@/components/JVxeCustom';
 
 // 글로벌 데이 JS 등록
 import dayjs from 'dayjs';
@@ -10,10 +8,6 @@ import { createAsyncComponent } from '/@/utils/factory/createAsyncComponent';
 
 export async function registerThirdComp(app: App) {
   //---------------------------------------------------------------------
-  // JVxeTable 컴포넌트 등록
-  registerJVxeTable(app);
-  // JVxeTable 사용자 정의 컴포넌트 등록
-  await registerJVxeCustom();
   //---------------------------------------------------------------------
   // 글로벌 채팅 이모티콘 패키지 등록
   app.component(

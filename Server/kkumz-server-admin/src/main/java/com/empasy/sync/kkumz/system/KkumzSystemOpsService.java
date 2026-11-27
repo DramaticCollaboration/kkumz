@@ -3,7 +3,6 @@ package com.empasy.sync.kkumz.system;
 import com.empasy.sync.core.i18n.I18nJsonResolver;
 import com.empasy.sync.core.i18n.SyncLocaleContext;
 import com.empasy.sync.kkumz.system.KkumzSystemOpsDTO.*;
-import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -65,73 +64,6 @@ public class KkumzSystemOpsService {
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
-
-    @PostConstruct
-    public void ensureSystemTables() {
-        try {
-            jdbcTemplate.execute(
-                    "CREATE TABLE IF NOT EXISTS sys_role_index (" +
-                    "id VARCHAR(64) PRIMARY KEY, " +
-                    "role_code VARCHAR(64) NOT NULL UNIQUE, " +
-                    "url VARCHAR(255) NOT NULL, " +
-                    "component VARCHAR(255) NOT NULL, " +
-                    "is_route BOOLEAN NOT NULL DEFAULT TRUE, " +
-                    "priority INTEGER NOT NULL DEFAULT 1, " +
-                    "status VARCHAR(16) NOT NULL DEFAULT '1', " +
-                    "create_by VARCHAR(64) DEFAULT 'admin', " +
-                    "create_time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP, " +
-                    "update_by VARCHAR(64) DEFAULT 'admin', " +
-                    "update_time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP)"
-            );
-            jdbcTemplate.execute(
-                    "CREATE TABLE IF NOT EXISTS sys_depart (" +
-                    "id VARCHAR(64) PRIMARY KEY, " +
-                    "parent_id VARCHAR(64), " +
-                    "depart_name VARCHAR(100) NOT NULL, " +
-                    "depart_name_en VARCHAR(100), " +
-                    "depart_order INTEGER NOT NULL DEFAULT 0, " +
-                    "description VARCHAR(500), " +
-                    "org_category VARCHAR(16) NOT NULL DEFAULT '1', " +
-                    "org_type VARCHAR(16) NOT NULL DEFAULT '1', " +
-                    "org_code VARCHAR(64) NOT NULL UNIQUE, " +
-                    "mobile VARCHAR(32), " +
-                    "fax VARCHAR(32), " +
-                    "address VARCHAR(255), " +
-                    "memo VARCHAR(500), " +
-                    "status VARCHAR(16) NOT NULL DEFAULT '1', " +
-                    "del_flag INTEGER NOT NULL DEFAULT 0, " +
-                    "create_by VARCHAR(64) DEFAULT 'admin', " +
-                    "create_time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP, " +
-                    "update_by VARCHAR(64) DEFAULT 'admin', " +
-                    "update_time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP)"
-            );
-            jdbcTemplate.execute(
-                    "CREATE TABLE IF NOT EXISTS sys_depart_permission (" +
-                    "id VARCHAR(64) PRIMARY KEY, " +
-                    "depart_id VARCHAR(64) NOT NULL REFERENCES sys_depart(id) ON DELETE CASCADE, " +
-                    "permission_id VARCHAR(64) NOT NULL REFERENCES sys_permission(id) ON DELETE CASCADE, " +
-                    "CONSTRAINT uk_kkumz_sys_depart_perm UNIQUE (depart_id, permission_id))"
-            );
-            jdbcTemplate.execute(
-                    "CREATE TABLE IF NOT EXISTS sys_message_template (" +
-                    "id VARCHAR(64) PRIMARY KEY, " +
-                    "template_name VARCHAR(120) NOT NULL, " +
-                    "template_code VARCHAR(64) NOT NULL UNIQUE, " +
-                    "template_type VARCHAR(16) NOT NULL DEFAULT '4', " +
-                    "template_content TEXT NOT NULL, " +
-                    "template_test_json TEXT, " +
-                    "use_status VARCHAR(16) NOT NULL DEFAULT '1', " +
-                    "create_by VARCHAR(64) DEFAULT 'admin', " +
-                    "create_time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP, " +
-                    "update_by VARCHAR(64) DEFAULT 'admin', " +
-                    "update_time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP)"
-            );
-            jdbcTemplate.execute("ALTER TABLE sys_log ADD COLUMN IF NOT EXISTS request_param TEXT");
-            jdbcTemplate.execute("ALTER TABLE sys_log ADD COLUMN IF NOT EXISTS client_type VARCHAR(32) DEFAULT 'WEB'");
-        } catch (Exception e) {
-            log.warn("Kkumz 시스템 확장 테이블 점검 중 경고: {}", e.getMessage());
-        }
-    }
 
     public Map<String, Object> queryDefIndex() {
         List<Map<String, Object>> rows = jdbcTemplate.queryForList(

@@ -237,4 +237,21 @@ class KkumzResilienceAndErrorHandlingTest {
         Map<String, Object> foodCodeMedia = service.accessMeta().resolveCuratedMediaForCategory("FOOD_BEVERAGE");
         assertThat(String.valueOf(foodCodeMedia.get("hero"))).isEqualTo("/images/studio/banner-matcha-jeju.jpg");
     }
+
+    @Test
+    @DisplayName("8. [KkumzJsonAndTextUtils] 한국어 인사말 및 대괄호 서두 포함 AI 응답 JSON 배열 파싱 검증")
+    void parseAiJsonArrayWithConversationalPrefix() {
+        String noisyAiOutput = """
+                물론입니다! 요청하신 [제주 말차 브랜드 네이밍 2종] 후보입니다:
+                [
+                  {"brandName": "말차 아뜰리에 제주", "siteSlug": "matcha-atelier", "score": 98},
+                  {"brandName": "비취다원", "siteSlug": "jade-tea-garden", "score": 95}
+                ]
+                도움이 되셨기를 바랍니다!
+                """;
+        List<Map<String, Object>> parsed = KkumzJsonAndTextUtils.parseAiJsonArray(noisyAiOutput, "NAMING");
+        assertThat(parsed).hasSize(2);
+        assertThat(parsed.get(0).get("brandName")).isEqualTo("말차 아뜰리에 제주");
+        assertThat(parsed.get(0).get("siteSlug")).isEqualTo("matcha-atelier");
+    }
 }

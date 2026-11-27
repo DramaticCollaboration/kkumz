@@ -137,7 +137,6 @@ export interface DrawerProps extends DrawerFooterProps {
    * @type string
    */
   class?: string;
-  // 이전 버전의 작성 방법과 호환 가능（추후 삭제될 수 있으며, 글쓰기 수업을 우선으로 합니다.）
   wrapClassName?: string;
 
   /**

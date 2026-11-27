@@ -28,7 +28,7 @@
     showActionButtonGroup: false,
     schemas: [
       {
-        field: 'brandName',
+        field: 'siteName',
         label: t('appUi.k32e52cff'),
         component: 'Input',
         dynamicDisabled: true,
@@ -69,7 +69,7 @@
         colProps: { span: 12 },
       },
       {
-        field: 'resolutionNote',
+        field: 'actionTaken',
         label: t('appUi.k0bc9e520'),
         component: 'InputTextArea',
         required: true,
@@ -84,11 +84,11 @@
     if (data?.record) {
       reportId.value = data.record.id;
       setFieldsValue({
-        brandName: data.record.brandName || data.record.siteSlug,
+        siteName: data.record.siteName || data.record.siteSlug,
         reasonCategory: data.record.reasonCategory,
         reasonDetail: data.record.reasonDetail,
         status: data.record.status === 'PENDING' ? 'RESOLVED' : data.record.status,
-        resolutionNote: data.record.resolutionNote || '',
+        actionTaken: data.record.actionTaken || '',
         suspendSite: false,
       });
     }
@@ -100,9 +100,9 @@
     try {
       await resolveModerationReport(reportId.value, {
         status: values.status,
-        resolutionNote: values.resolutionNote,
+        actionTaken: values.actionTaken,
         suspendSite: !!values.suspendSite,
-        resolvedBy: userStore.getUserInfo?.username || '',
+        moderatorUsername: userStore.getUserInfo?.username || '',
       });
       closeModal();
       emit('success');

@@ -8,9 +8,9 @@
         <template v-if="column.key === 'stageType'">
           <Tag color="blue">{{ record.stageType }}</Tag>
         </template>
-        <template v-else-if="column.key === 'forbiddenKeywords'">
+        <template v-else-if="column.key === 'forbiddenWords'">
           <div class="flex flex-wrap gap-1">
-            <Tag v-for="kw in record.forbiddenKeywords || []" :key="kw" color="red">{{ kw }}</Tag>
+            <Tag v-for="kw in record.forbiddenWords || []" :key="kw" color="red">{{ kw }}</Tag>
           </div>
         </template>
         <template v-else-if="column.key === 'status'">
@@ -84,7 +84,7 @@
       { title: t('appUi.k0e685c7c'), dataIndex: 'stageType', key: 'stageType', width: 130 },
       { title: t('appUi.k513fec17'), dataIndex: 'templateName', width: 220 },
       { title: t('appUi.k6866b6f6'), dataIndex: 'modelName', width: 160 },
-      { title: t('appUi.k8ea3e128'), dataIndex: 'forbiddenKeywords', key: 'forbiddenKeywords', width: 240 },
+      { title: t('appUi.k8ea3e128'), dataIndex: 'forbiddenWords', key: 'forbiddenWords', width: 240 },
       { title: t('appUi.k8687560a'), dataIndex: 'totalCalls', width: 110 },
       { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 100 },
     ],

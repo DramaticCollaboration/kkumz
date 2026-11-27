@@ -440,9 +440,7 @@ class KkumzStorefrontRuntimeSupport {
         if (req == null || req.getPaymentKey() == null || req.getPaymentKey().isBlank()) {
             throw new IllegalArgumentException("결제 키(paymentKey)는 필수입니다.");
         }
-        String orderSn = (req.getOrderSn() != null && !req.getOrderSn().isBlank())
-                ? req.getOrderSn().trim()
-                : (req.getOrderId() != null ? req.getOrderId().trim() : "");
+        String orderSn = req.getOrderSn() != null ? req.getOrderSn().trim() : "";
         if (orderSn.isBlank()) {
             throw new IllegalArgumentException("주문번호(orderSn)는 필수입니다.");
         }
@@ -1102,10 +1100,6 @@ class KkumzStorefrontRuntimeSupport {
         }
 
         return shopSiteId;
-    }
-
-    Long provisionSyncCmsSite(String siteSlug, String brandName, String slogan) {
-        return provisionSyncCmsSite(siteSlug, brandName, slogan, null);
     }
 
     Long provisionSyncCmsSite(String siteSlug, String brandName, String slogan, String category) {

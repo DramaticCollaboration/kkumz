@@ -332,24 +332,7 @@ public class SyncServiceApiClient {
     }
 
     /**
-     * 4. SyncShop 업로드 이미지·가격표 기반 상품 일괄 동기화
-     */
-    public Map<String, Object> syncShopProducts(
-            Long shopSiteId,
-            String siteSlug,
-            String siteName,
-            List<Map<String, Object>> products) {
-        String identifier = StringUtils.hasText(siteSlug)
-                ? encodeSegment(siteSlug)
-                : (shopSiteId != null ? String.valueOf(shopSiteId) : "default");
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("siteName", siteName);
-        payload.put("products", products);
-        return callPost("SYNC_SHOP", "/api/v1/shop/portal/site/" + identifier + "/products/sync", shopSiteId, siteSlug, payload);
-    }
-
-    /**
-     * 5. SyncShop 멀티사이트 즉시 주문 생성
+     * 4. SyncShop 멀티사이트 즉시 주문 생성
      */
     public Map<String, Object> createShopOrder(
             Long shopSiteId,
@@ -386,28 +369,7 @@ public class SyncServiceApiClient {
     }
 
     /**
-     * 8. SyncCMS 업로드 미디어·문서 자산 기반 배너/아티클 동기화
-     */
-    public Map<String, Object> syncCmsContents(
-            Long cmsSiteId,
-            String siteSlug,
-            String siteName,
-            String heroImageUrl,
-            List<Map<String, Object>> articles) {
-        String identifier = cmsSiteId != null
-                ? String.valueOf(cmsSiteId)
-                : (StringUtils.hasText(siteSlug) ? encodeSegment(siteSlug) : "default");
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("siteName", siteName);
-        if (StringUtils.hasText(heroImageUrl)) {
-            payload.put("heroImageUrl", heroImageUrl);
-        }
-        payload.put("articles", articles != null ? articles : List.of());
-        return callPost("SYNC_CMS", "/api/v1/cms/multisite/" + identifier + "/contents/sync", cmsSiteId, siteSlug, payload);
-    }
-
-    /**
-     * 9. SyncCMS 멀티사이트 온라인 폼 신청 제출
+     * 7. SyncCMS 멀티사이트 온라인 폼 신청 제출
      */
     public Map<String, Object> submitCmsForm(
             Long cmsSiteId,

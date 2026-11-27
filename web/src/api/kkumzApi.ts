@@ -352,7 +352,6 @@ export const kkumzApi = {
       category?: string;
       tags?: string[];
       applyExpandedPrompt?: boolean;
-      applyAssetCaptions?: boolean;
       applyRecommendedFeatures?: boolean;
     },
   ) {
@@ -415,44 +414,27 @@ export const kkumzApi = {
   },
   async uploadIdeaAssets(
     ideaId: string,
-    filesOrPayload:
-      | File[]
-      | {
-          files: File[];
-          assetType?: string;
-          caption?: string;
-          applyToPrompt?: boolean;
-          uploadedBy?: string;
-        },
+    files: File[],
     assetType?: string,
     caption?: string,
     applyToPrompt?: boolean,
     uploadedBy?: string,
   ) {
-    const payload = Array.isArray(filesOrPayload)
-      ? {
-          files: filesOrPayload,
-          assetType,
-          caption,
-          applyToPrompt,
-          uploadedBy,
-        }
-      : filesOrPayload;
     const formData = new FormData();
-    for (const f of payload.files) {
+    for (const f of files) {
       formData.append('files', f);
     }
-    if (payload.assetType) {
-      formData.append('assetType', payload.assetType);
+    if (assetType) {
+      formData.append('assetType', assetType);
     }
-    if (payload.caption) {
-      formData.append('caption', payload.caption);
+    if (caption) {
+      formData.append('caption', caption);
     }
-    if (payload.applyToPrompt !== undefined) {
-      formData.append('applyToPrompt', String(payload.applyToPrompt));
+    if (applyToPrompt !== undefined) {
+      formData.append('applyToPrompt', String(applyToPrompt));
     }
-    if (payload.uploadedBy) {
-      formData.append('uploadedBy', payload.uploadedBy);
+    if (uploadedBy) {
+      formData.append('uploadedBy', uploadedBy);
     }
     const res = await http.post(`/ideas/${encodeURIComponent(ideaId)}/assets`, formData, {
       headers: { 'Content-Type': 'multipart/form-data' },
@@ -462,14 +444,11 @@ export const kkumzApi = {
   async updateIdeaAsset(
     ideaId: string,
     assetId: string,
-    payload: { assetType?: string; caption?: string; sortNo?: number; sortOrder?: number },
+    payload: { assetType?: string; caption?: string; sortNo?: number },
   ) {
     const res = await http.put(
       `/ideas/${encodeURIComponent(ideaId)}/assets/${encodeURIComponent(assetId)}`,
-      {
-        ...payload,
-        sortNo: payload.sortNo ?? payload.sortOrder,
-      },
+      payload,
     );
     return unwrap<KkumzEntity>(res);
   },
@@ -527,28 +506,14 @@ export const kkumzApi = {
       nameSuggestionId?: string;
       logoSuggestionId?: string;
       brandName?: string;
-      customBrandName?: string;
       siteSlug?: string;
-      customSiteSlug?: string;
       pronunciation?: string;
       brandStory?: string;
       logoSvg?: string;
-      customLogoSvg?: string;
       designTokens?: KkumzRecord;
-      colorPalette?: KkumzRecord;
     },
   ) {
-    const normalized = {
-      nameSuggestionId: payload.nameSuggestionId,
-      logoSuggestionId: payload.logoSuggestionId,
-      brandName: payload.brandName || payload.customBrandName,
-      siteSlug: payload.siteSlug || payload.customSiteSlug,
-      pronunciation: payload.pronunciation,
-      brandStory: payload.brandStory,
-      logoSvg: payload.logoSvg || payload.customLogoSvg,
-      designTokens: payload.designTokens || payload.colorPalette,
-    };
-    const res = await http.put(`/ideas/${encodeURIComponent(ideaId)}/select-brand`, normalized);
+    const res = await http.put(`/ideas/${encodeURIComponent(ideaId)}/select-brand`, payload);
     return unwrap<KkumzEntity>(res);
   },
 
@@ -623,7 +588,6 @@ export const kkumzApi = {
     siteSlug: string,
     payload: {
       instruction?: string;
-      viewport?: string;
       siteName?: string;
       brandSlogan?: string;
       logoSvg?: string;
@@ -646,7 +610,6 @@ export const kkumzApi = {
     payload: {
       files: Array<{ path: string; language: string; content: string }>;
       commitMessage?: string;
-      simulateSyntaxError?: boolean;
       username?: string;
     },
   ) {

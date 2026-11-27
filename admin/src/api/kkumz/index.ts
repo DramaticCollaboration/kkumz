@@ -85,7 +85,7 @@ export const getAdminModerationList = (params?: Recordable) =>
 
 export const resolveModerationReport = (
   reportId: string,
-  params: { status: string; resolutionNote: string; suspendSite?: boolean; resolvedBy?: string },
+  params: { status: string; actionTaken: string; suspendSite?: boolean; moderatorUsername?: string },
 ) =>
   defHttp.put(
     {

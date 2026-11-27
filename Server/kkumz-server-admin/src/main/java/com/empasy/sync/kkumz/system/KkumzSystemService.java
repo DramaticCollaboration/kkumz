@@ -247,7 +247,6 @@ public class KkumzSystemService {
         res.put("userId", userId);
         res.put("username", username);
         res.put("preferredLocale", normalized);
-        res.put("locale", normalized);
         return res;
     }
 

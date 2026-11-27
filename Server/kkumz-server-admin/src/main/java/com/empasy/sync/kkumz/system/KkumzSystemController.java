@@ -55,29 +55,21 @@ public class KkumzSystemController {
 
     @GetMapping("/user/getUserInfo")
     public Result<Map<String, Object>> getUserInfo(
-            @RequestParam(required = false) String username,
             @RequestHeader(value = "X-Access-Token", required = false) String xAccessToken,
             @RequestHeader(value = "Authorization", required = false) String authorization
     ) {
-        return Result.OK(systemService.getUserInfo(resolveUsername(username, xAccessToken, authorization)));
+        return Result.OK(systemService.getUserInfo(resolveUsername(xAccessToken, authorization)));
     }
 
     @PutMapping("/user/locale")
     public Result<Map<String, Object>> updateUserLocale(
             @RequestBody(required = false) Map<String, Object> body,
-            @RequestParam(required = false) String locale,
-            @RequestParam(required = false) String username,
             @RequestHeader(value = "X-Access-Token", required = false) String xAccessToken,
             @RequestHeader(value = "Authorization", required = false) String authorization
     ) {
-        String resolvedUsername = resolveUsername(username, xAccessToken, authorization);
-        String rawLocale = locale;
-        if ((rawLocale == null || rawLocale.isBlank()) && body != null) {
-            Object locObj = body.get("locale") != null ? body.get("locale") : body.get("preferredLocale");
-            if (locObj != null) {
-                rawLocale = String.valueOf(locObj);
-            }
-        }
+        String resolvedUsername = resolveUsername(xAccessToken, authorization);
+        Object locObj = body != null ? body.get("locale") : null;
+        String rawLocale = locObj != null ? String.valueOf(locObj) : null;
         Map<String, Object> updated = systemService.updateUserLocale(resolvedUsername, rawLocale);
         String normalized = String.valueOf(updated.get("preferredLocale"));
         Locale targetLocale = SyncLocaleConstants.toLocale(normalized);
@@ -86,14 +78,13 @@ public class KkumzSystemController {
 
     @GetMapping("/permission/getUserPermissionByToken")
     public Result<Map<String, Object>> getUserPermissionByToken(
-            @RequestParam(required = false) String username,
             @RequestHeader(value = "X-Access-Token", required = false) String xAccessToken,
             @RequestHeader(value = "Authorization", required = false) String authorization
     ) {
-        return Result.OK(systemService.getUserPermissionByToken(resolveUsername(username, xAccessToken, authorization)));
+        return Result.OK(systemService.getUserPermissionByToken(resolveUsername(xAccessToken, authorization)));
     }
 
-    private String resolveUsername(String usernameParam, String xAccessToken, String authorization) {
+    private String resolveUsername(String xAccessToken, String authorization) {
         String extracted = KkumzSystemService.extractUsernameFromToken(xAccessToken, authorization);
         if (extracted != null && !extracted.isBlank()) {
             return extracted;

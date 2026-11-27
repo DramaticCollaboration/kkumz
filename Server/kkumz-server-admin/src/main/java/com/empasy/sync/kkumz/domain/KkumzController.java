@@ -430,7 +430,7 @@ public class KkumzController {
             @RequestBody ConfirmCommercePaymentRequest request
     ) {
         log.info("꿈즈 멀티사이트 토스페이먼츠 결제 승인 검증 요청: siteSlug={}, orderSn={}",
-                siteSlug, request != null ? (request.getOrderSn() != null ? request.getOrderSn() : request.getOrderId()) : null);
+                siteSlug, request != null ? request.getOrderSn() : null);
         return Result.OK(kkumzService.confirmCommerceOrderPayment(siteSlug, request));
     }
 

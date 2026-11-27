@@ -12,7 +12,6 @@ import io.agentscope.core.message.TextBlock;
 import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.Model;
-import jakarta.annotation.PostConstruct;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -98,22 +97,6 @@ public class KkumzAiGatewayService {
         Duration defaultTimeout = resolveDefaultTimeout();
         Duration minDuration = Duration.ofSeconds(Math.max(1L, minimumSeconds));
         return defaultTimeout.compareTo(minDuration) >= 0 ? defaultTimeout : minDuration;
-    }
-
-    @PostConstruct
-    public void synchronizeOptimalStageTemplates() {
-        try {
-            String targetModel = resolveDefaultModelName();
-            jdbcTemplate.update(
-                    "UPDATE kkumz_ai_prompt_template SET model_name = ?, updated_at = CURRENT_TIMESTAMP WHERE model_name IN ('qwen-plus', 'qwen-flash') AND status = 'ACTIVE'",
-                    targetModel
-            );
-            jdbcTemplate.update(
-                    "UPDATE sys_config SET config_value = '120', default_value = '120', update_time = CURRENT_TIMESTAMP WHERE config_key = 'kkumz.ai.timeout-seconds' AND config_value = '60' AND default_value = '60'"
-            );
-        } catch (Exception e) {
-            log.debug("AI 프롬프트 템플릿 최적화 동기화 생략: {}", e.getMessage());
-        }
     }
 
     public Map<String, Object> loadActiveTemplateByStage(String stageType) {

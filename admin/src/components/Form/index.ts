@@ -17,7 +17,6 @@ export { default as JSelectDept } from './src/sync/components/JSelectDept.vue';
 export { default as JCodeEditor } from './src/sync/components/JCodeEditor.vue';
 export { default as JCategorySelect } from './src/sync/components/JCategorySelect.vue';
 export { default as JSelectMultiple } from './src/sync/components/JSelectMultiple.vue';
-export { default as JPopup } from './src/sync/components/JPopup.vue';
 export { default as JAreaSelect } from './src/sync/components/JAreaSelect.vue';
 export { JEasyCron, JEasyCronInner, JEasyCronModal } from '/@/components/Form/src/sync/components/JEasyCron';
 export { default as JCheckbox } from './src/sync/components/JCheckbox.vue';

@@ -2,26 +2,6 @@ import tsPlugin from '@typescript-eslint/eslint-plugin';
 import tsParser from '@typescript-eslint/parser';
 import vueParser from 'vue-eslint-parser';
 
-const typescriptCompatibilityPlugin = {
-  ...tsPlugin,
-  rules: {
-    ...tsPlugin.rules,
-    'ban-types': tsPlugin.rules['ban-types'] ?? {
-      meta: {
-        type: 'problem',
-        docs: {
-          description:
-            'compatibility shim for legacy eslint-disable comments after @typescript-eslint removed ban-types',
-        },
-        schema: [],
-      },
-      create() {
-        return {};
-      },
-    },
-  },
-};
-
 const piniaCompatibilityPlugin = {
   rules: {
     'deprecated-define-store-id': {
@@ -174,7 +154,7 @@ export default [
       },
     },
     plugins: {
-      '@typescript-eslint': typescriptCompatibilityPlugin,
+      '@typescript-eslint': tsPlugin,
       pinia: piniaCompatibilityPlugin,
     },
     rules: {
@@ -199,7 +179,7 @@ export default [
       },
     },
     plugins: {
-      '@typescript-eslint': typescriptCompatibilityPlugin,
+      '@typescript-eslint': tsPlugin,
       pinia: piniaCompatibilityPlugin,
     },
     rules: {

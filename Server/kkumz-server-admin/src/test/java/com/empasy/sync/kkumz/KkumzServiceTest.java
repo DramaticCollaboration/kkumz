@@ -275,9 +275,9 @@ class KkumzServiceTest {
         when(jdbcTemplate.queryForList(contains("GROUP BY deploy_mode")))
                 .thenReturn(List.of(Map.of("deployMode", "CUSTOM_BUNDLE", "count", 2)));
         when(jdbcTemplate.queryForList(contains("FROM kkumz_build_job b"), any(Object[].class)))
-                .thenReturn(List.of(Map.of("id", "job-kkumz-002", "brandName", "말차 아뜰리에 제주", "status", "SUCCESS", "versionNo", 2)));
+                .thenReturn(List.of(Map.of("id", "job-kkumz-002", "siteName", "말차 아뜰리에 제주", "status", "SUCCESS", "versionNo", 2)));
         when(jdbcTemplate.queryForList(contains("FROM kkumz_moderation_report r"), any(Object[].class)))
-                .thenReturn(List.of(Map.of("id", "rep-kkumz-001", "brandName", "데스크 오빗", "status", "PENDING", "reasonCategory", "SPAM_PROMOTION")));
+                .thenReturn(List.of(Map.of("id", "rep-kkumz-001", "siteName", "데스크 오빗", "status", "PENDING", "reasonCategory", "SPAM_PROMOTION")));
         when(jdbcTemplate.queryForList(contains("FROM kkumz_idea i"), any(Object[].class)))
                 .thenReturn(List.of(Map.of("id", "idea-kkumz-001", "selectedBrandName", "말차 아뜰리에 제주", "status", "PUBLISHED")));
         when(jdbcTemplate.queryForList(contains("FROM kkumz_site s"), any(Object[].class)))
@@ -290,8 +290,8 @@ class KkumzServiceTest {
                 .andExpect(jsonPath("$.result.buildSuccessRate").value(100))
                 .andExpect(jsonPath("$.result.totalAiPromptCalls").value(16))
                 .andExpect(jsonPath("$.result.siteTypeDistribution[0].siteType").value("COMMERCE"))
-                .andExpect(jsonPath("$.result.recentBuilds[0].brandName").value("말차 아뜰리에 제주"))
-                .andExpect(jsonPath("$.result.recentReports[0].brandName").value("데스크 오빗"));
+                .andExpect(jsonPath("$.result.recentBuilds[0].siteName").value("말차 아뜰리에 제주"))
+                .andExpect(jsonPath("$.result.recentReports[0].siteName").value("데스크 오빗"));
     }
 
     @Test
@@ -392,27 +392,6 @@ class KkumzServiceTest {
         Map<String, Object> submitRes = kkumzService.submitCmsForm("seoul-run-club", submitReq);
         assertEquals(5001L, submitRes.get("submissionId"));
         assertEquals(2, submitRes.get("totalSubmissions"));
-    }
-
-    @Test
-    @DisplayName("9. [AI 응답 JSON 파서] 한국어 인사말 및 대괄호 서두 포함 응답 파싱 검증")
-    void testParseAiJsonArrayWithConversationalPrefix() {
-        String noisyAiOutput = """
-                물론입니다! 요청하신 [제주 말차 브랜드 네이밍 2종] 후보입니다:
-                [
-                  {"brandName": "말차 아뜰리에 제주", "siteSlug": "matcha-atelier", "score": 98},
-                  {"brandName": "비취다원", "siteSlug": "jade-tea-garden", "score": 95}
-                ]
-                도움이 되셨기를 바랍니다!
-                """;
-        @SuppressWarnings("unchecked")
-        List<Map<String, Object>> parsed = (List<Map<String, Object>>) ReflectionTestUtils.invokeMethod(
-                kkumzService, "parseAiJsonArray", noisyAiOutput, "NAMING"
-        );
-        assertNotNull(parsed);
-        assertEquals(2, parsed.size());
-        assertEquals("말차 아뜰리에 제주", parsed.get(0).get("brandName"));
-        assertEquals("matcha-atelier", parsed.get(0).get("siteSlug"));
     }
 
     @Test
@@ -541,7 +520,7 @@ class KkumzServiceTest {
         when(jdbcTemplate.queryForList(contains("FROM kkumz_site_release"), eq("site-self-healed"), eq(1)))
                 .thenReturn(List.of(releaseRow));
 
-        Map<String, Object> runtime = assertDoesNotThrow(() -> kkumzService.scaffoldSite("idea-cb4a9d2d"));
+        Map<String, Object> runtime = assertDoesNotThrow(() -> kkumzService.scaffoldSite("idea-cb4a9d2d", false));
         assertNotNull(runtime);
         verify(jdbcTemplate, atLeastOnce()).update(
                 contains("selected_logo_svg = ?"),
@@ -1399,7 +1378,7 @@ class KkumzServiceTest {
                     return List.of(rel);
                 });
 
-        Map<String, Object> runtime = kkumzService.scaffoldSite("idea-hanwoo-01");
+        Map<String, Object> runtime = kkumzService.scaffoldSite("idea-hanwoo-01", false);
         String savedLayout = savedLayoutCaptor.getValue();
 
         assertFalse(savedLayout.contains("minbak-room-ondol.jpg"), "정육 쇼핑몰에 민박 온돌방 이미지가 주입되어서는 안 됩니다.");
@@ -1500,7 +1479,7 @@ class KkumzServiceTest {
                     return List.of(rel);
                 });
 
-        aiEnabledService.scaffoldSite("idea-stay-02");
+        aiEnabledService.scaffoldSite("idea-stay-02", false);
         String savedLayout = savedLayoutCaptor.getValue();
 
         assertTrue(savedLayout.contains("\"aiProvisionStatus\":\"SUCCESS\""), "AI 생성 성공 시 SUCCESS 상태가 기록되어야 합니다.");
