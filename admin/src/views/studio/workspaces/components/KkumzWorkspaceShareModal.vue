@@ -86,7 +86,12 @@ const [registerTable, { reload }] = useTable({
   showIndexColumn: false,
   pagination: false,
   immediate: false,
-  actionColumn: { width: 90, title: t('harness.kkumzWorkspace.actions'), dataIndex: 'action' },
+  actionColumn: {
+    width: 90,
+    title: t('harness.kkumzWorkspace.actions'),
+    dataIndex: 'action',
+    slots: { customRender: 'action' },
+  },
 });
 
 const [registerModal] = useModalInner(async (data?: { record?: KkumzWorkspaceItem }) => {

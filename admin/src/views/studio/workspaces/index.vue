@@ -81,7 +81,13 @@ const [registerTable, { reload }] = useTable({
       { field: 'siteType', label: t('harness.kkumzWorkspace.siteType'), component: 'Input', colProps: { span: 6 } },
     ],
   },
-  actionColumn: { width: 210, title: t('harness.kkumzWorkspace.actions'), dataIndex: 'action', fixed: 'right' },
+  actionColumn: {
+    width: 210,
+    title: t('harness.kkumzWorkspace.actions'),
+    dataIndex: 'action',
+    slots: { customRender: 'action' },
+    fixed: 'right',
+  },
 });
 
 function buildActions(record: KkumzWorkspaceItem): ActionItem[] {

@@ -310,8 +310,10 @@ onMounted(() => {
   border-radius: 20px;
   padding: 28px;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 16px;
 }
 .ws-kicker {
   font-size: 11px;
@@ -336,6 +338,8 @@ onMounted(() => {
   color: #fff;
   font-weight: 800;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .kpi-row {
   display: grid;
