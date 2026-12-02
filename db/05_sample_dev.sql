@@ -1583,3 +1583,21 @@ SELECT
 FROM sys_prompt_template
 WHERE app_code = 'KKUMZ';
 
+
+-- ==============================================================================
+-- AgentScope Builder Kkumz 크리에이터 템플릿 워크스페이스 개발 샘플 데이터
+-- ==============================================================================
+INSERT INTO kz_workspace_asset (
+    id, workspace_key, title, brand_name, site_type, owner_user, persona_markdown,
+    design_tokens_json, sections_spec_json, visibility, fork_count, version_no, create_time, update_time, del_flag
+) VALUES
+('kzw_dev_001', 'specialty-roastery-starter', '스페셜티 로스터리 브랜드 멀티사이트 스타터', '모닝브루 로스터스', 'COMMERCE', 'admin',
+ '# Brand Persona\n따뜻한 에디토리얼 톤의 스페셜티 원두 정기구독 브랜드 가이드라인.',
+ '{"primary":"#0f766e","secondary":"#134e4a","accent":"#f59e0b","surface":"#fafaf9"}'::jsonb,
+ '[{"screenKey":"SCR_HOME","layoutType":"HERO_BANNER_GRID"},{"screenKey":"SCR_SHOP","layoutType":"PRODUCT_CATALOG_GRID"}]'::jsonb,
+ 'PUBLIC', 3, 1, CURRENT_TIMESTAMP - INTERVAL '2 days', CURRENT_TIMESTAMP - INTERVAL '1 hour', 0);
+
+INSERT INTO kz_workspace_share_acl (
+    id, workspace_id, grantee_type, grantee_id, permission, granted_by, create_time
+) VALUES
+('kzacl_dev_001', 'kzw_dev_001', 'ROLE', 'role_creator', 'FORK', 'admin', CURRENT_TIMESTAMP - INTERVAL '1 day');

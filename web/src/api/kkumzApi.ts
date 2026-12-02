@@ -857,4 +857,22 @@ export const kkumzApi = {
     const res = await http.put('/notifications/read-all', null, { params: { username } });
     return unwrap<KkumzEntity>(res);
   },
+  async listCreatorWorkspaces(params?: { ownerUser?: string; siteType?: string; query?: string }) {
+    const res = await http.get('/workspaces', { params });
+    return unwrap<KkumzEntity[]>(res);
+  },
+  async shareCreatorWorkspace(
+    workspaceId: string,
+    payload: { granteeType: string; granteeId: string; permission: 'RUN' | 'EDIT' | 'FORK'; grantedBy?: string },
+  ) {
+    const res = await http.post(`/workspaces/${encodeURIComponent(workspaceId)}/shares`, payload);
+    return unwrap<KkumzEntity>(res);
+  },
+  async forkCreatorWorkspace(
+    workspaceId: string,
+    payload: { newTitle?: string; newBrandName?: string; forkedBy?: string },
+  ) {
+    const res = await http.post(`/workspaces/${encodeURIComponent(workspaceId)}/fork`, payload);
+    return unwrap<KkumzEntity>(res);
+  },
 };

@@ -1,0 +1,94 @@
+<template>
+  <PageWrapper dense contentFullHeight>
+    <BasicTable @register="registerTable">
+      <template #toolbar>
+        <a-button type="primary" @click="openWorkspaceModal(true, { isUpdate: false })">
+          {{ t('harness.kkumzWorkspace.createBtn') }}
+        </a-button>
+      </template>
+
+      <template #bodyCell="{ column, record }">
+        <template v-if="column.key === 'visibility'">
+          <Tag :color="record.visibility === 'PUBLIC' ? 'green' : 'blue'">{{ record.visibility }}</Tag>
+        </template>
+        <template v-if="column.key === 'fork_count'">
+          <Tag color="geekblue">{{ record.fork_count ?? 0 }}</Tag>
+        </template>
+      </template>
+
+      <template #action="{ record }">
+        <TableAction :actions="buildActions(record)" />
+      </template>
+    </BasicTable>
+
+    <KkumzWorkspaceModal @register="registerWorkspaceModal" @success="reload" />
+    <KkumzWorkspaceShareModal @register="registerShareModal" @success="reload" />
+    <KkumzWorkspaceForkModal @register="registerForkModal" @success="reload" />
+  </PageWrapper>
+</template>
+
+<script setup lang="ts">
+import { Tag } from 'ant-design-vue';
+import { PageWrapper } from '/@/components/Page';
+import { BasicTable, useTable, TableAction, type ActionItem, type BasicColumn } from '/@/components/Table';
+import { useModal } from '/@/components/Modal';
+import { useI18n } from '/@/hooks/web/useI18n';
+import { getKkumzWorkspaces, type KkumzWorkspaceItem } from '/@/api/workspaces.api';
+import KkumzWorkspaceModal from './components/KkumzWorkspaceModal.vue';
+import KkumzWorkspaceShareModal from './components/KkumzWorkspaceShareModal.vue';
+import KkumzWorkspaceForkModal from './components/KkumzWorkspaceForkModal.vue';
+
+const { t } = useI18n();
+
+const columns: BasicColumn[] = [
+  { title: t('harness.kkumzWorkspace.key'), dataIndex: 'workspace_key', key: 'workspace_key', width: 170 },
+  { title: t('harness.kkumzWorkspace.title'), dataIndex: 'title', key: 'title', width: 220 },
+  { title: t('harness.kkumzWorkspace.brandName'), dataIndex: 'brand_name', key: 'brand_name', width: 150 },
+  { title: t('harness.kkumzWorkspace.siteType'), dataIndex: 'site_type', key: 'site_type', width: 120 },
+  { title: t('harness.kkumzWorkspace.ownerUser'), dataIndex: 'owner_user', key: 'owner_user', width: 110 },
+  { title: t('harness.kkumzWorkspace.visibility'), dataIndex: 'visibility', key: 'visibility', width: 100 },
+  { title: t('harness.kkumzWorkspace.forkCount'), dataIndex: 'fork_count', key: 'fork_count', width: 90 },
+  { title: t('harness.kkumzWorkspace.versionNo'), dataIndex: 'version_no', key: 'version_no', width: 80 },
+];
+
+const [registerWorkspaceModal, { openModal: openWorkspaceModal }] = useModal();
+const [registerShareModal, { openModal: openShareModal }] = useModal();
+const [registerForkModal, { openModal: openForkModal }] = useModal();
+
+const [registerTable, { reload }] = useTable({
+  api: async (params) => {
+    const list = await getKkumzWorkspaces({
+      siteType: params?.siteType || undefined,
+      query: params?.query || undefined,
+    });
+    return Array.isArray(list) ? list : [];
+  },
+  columns,
+  rowKey: 'id',
+  bordered: true,
+  showIndexColumn: false,
+  useSearchForm: true,
+  formConfig: {
+    labelWidth: 95,
+    schemas: [
+      {
+        field: 'query',
+        label: t('harness.kkumzWorkspace.title'),
+        component: 'Input',
+        colProps: { span: 8 },
+        componentProps: { placeholder: t('harness.kkumzWorkspace.searchPlaceholder') },
+      },
+      { field: 'siteType', label: t('harness.kkumzWorkspace.siteType'), component: 'Input', colProps: { span: 6 } },
+    ],
+  },
+  actionColumn: { width: 210, title: t('harness.kkumzWorkspace.actions'), dataIndex: 'action', fixed: 'right' },
+});
+
+function buildActions(record: KkumzWorkspaceItem): ActionItem[] {
+  return [
+    { label: t('harness.kkumzWorkspace.editBtn'), onClick: () => openWorkspaceModal(true, { isUpdate: true, record }) },
+    { label: t('harness.kkumzWorkspace.shareBtn'), onClick: () => openShareModal(true, { record }) },
+    { label: t('harness.kkumzWorkspace.forkBtn'), onClick: () => openForkModal(true, { record }) },
+  ];
+}
+</script>

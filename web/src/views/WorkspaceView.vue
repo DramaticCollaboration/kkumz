@@ -151,6 +151,8 @@
           </div>
         </div>
       </section>
+
+      <CreatorTemplatesSection />
     </template>
   </div>
 </template>
@@ -159,6 +161,7 @@
 import type { KkumzEntity, KkumzRecord } from '@/types/kkumz';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
+import CreatorTemplatesSection from '@/components/CreatorTemplatesSection.vue';
 import {
   kkumzApi,
   kkumzAuth,

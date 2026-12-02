@@ -1,7 +1,14 @@
 package com.empasy.sync.kkumz.domain;
 
+import com.empasy.sync.ai.harness.compaction.HarnessCompactionAdapter;
 import com.empasy.sync.core.common.config.SystemConfigHolder;
 import com.empasy.sync.core.i18n.SyncI18nPromptHelper;
+import io.agentscope.harness.agent.HarnessAgent;
+import org.springframework.beans.BeansException;
+import org.springframework.context.ApplicationContext;
+import org.springframework.context.ApplicationContextAware;
+import org.springframework.lang.Nullable;
+import reactor.core.publisher.Mono;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -25,6 +32,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -32,17 +40,65 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Kkumz AI 스튜디오 및 멀티사이트 에이전트 실행 게이트웨이 (AgentScope Java 기반)
+ * Kkumz AI 스튜디오 및 멀티사이트 에이전트 실행 게이트웨이 (AgentScope Java Harness 기반)
  * - DB(kkumz_ai_prompt_template)에 등록된 단계별 프롬프트 템플릿 및 금지어 정책을 단일 원천으로 조회하여 실행
+ * - SyncHarnessAgentFactory + CompactionConfig + SyncAgentGuardrailMiddleware 연동
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class KkumzAiGatewayService {
+public class KkumzAiGatewayService implements ApplicationContextAware {
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final ObjectProvider<Model> agentScopeModelProvider;
+
+    @Nullable
+    private volatile KkumzHarnessRuntimeService harnessRuntimeService;
+
+    @Override
+    public void setApplicationContext(ApplicationContext ctx) throws BeansException {
+        this.harnessRuntimeService = ctx.getBeanProvider(KkumzHarnessRuntimeService.class).getIfAvailable();
+    }
+
+    public void setHarnessRuntimeService(@Nullable KkumzHarnessRuntimeService harnessRuntimeService) {
+        this.harnessRuntimeService = harnessRuntimeService;
+    }
+
+    /**
+     * Kkumz AI 스튜디오 단계용 {@link HarnessAgent}를 전사 공통 팩토리({@code SyncHarnessAgentFactory})로 생성합니다.
+     */
+    public HarnessAgent createStudioHarnessAgent(String siteId, String stageType, String systemPrompt, Path workspaceDir) {
+        KkumzHarnessRuntimeService svc = this.harnessRuntimeService;
+        if (svc == null) {
+            throw new IllegalStateException("KkumzHarnessRuntimeService가 구성되지 않았습니다.");
+        }
+        return svc.createStudioHarnessAgent(siteId, stageType, systemPrompt, workspaceDir);
+    }
+
+    /**
+     * {@code SyncAgentGuardrailMiddleware} 인젝션 검증 및 {@code CompactionConfig} 적용 하에 스튜디오 턴을 실행합니다.
+     */
+    public Mono<String> runGuardedStudioHarnessTurn(
+            HarnessAgent agent, String userId, String sessionId, String userPrompt) {
+        KkumzHarnessRuntimeService svc = this.harnessRuntimeService;
+        if (svc == null) {
+            return Mono.error(new IllegalStateException("KkumzHarnessRuntimeService가 구성되지 않았습니다."));
+        }
+        return svc.runGuardedStudioTurn(agent, userId, sessionId, userPrompt);
+    }
+
+    public Mono<HarnessCompactionAdapter.CompactionOutcome> compactStudioConversation(
+            com.empasy.sync.ai.core.memory.SlidingWindowMemory memory,
+            Model model,
+            String sessionId,
+            @Nullable Path workspaceDir) {
+        KkumzHarnessRuntimeService svc = this.harnessRuntimeService;
+        if (svc == null) {
+            return Mono.error(new IllegalStateException("KkumzHarnessRuntimeService가 구성되지 않았습니다."));
+        }
+        return svc.compactStudioHistory(memory, model, sessionId, workspaceDir, null);
+    }
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(15))
             .build();

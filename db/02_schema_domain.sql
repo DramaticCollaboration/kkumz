@@ -368,3 +368,46 @@ CREATE TABLE kkumz_feature_catalog (
 
 CREATE INDEX idx_kkumz_fcat_category ON kkumz_feature_catalog (category_code, sort_no ASC);
 CREATE INDEX idx_kkumz_fcat_engine ON kkumz_feature_catalog (engine_code, sort_no ASC);
+
+-- =============================================================================
+-- AgentScope Builder 크리에이터 AI 브랜드·멀티사이트 템플릿 워크스페이스 (kz_workspace_asset)
+-- =============================================================================
+DROP TABLE IF EXISTS kz_workspace_share_acl CASCADE;
+DROP TABLE IF EXISTS kz_workspace_asset CASCADE;
+
+CREATE TABLE kz_workspace_asset (
+    id VARCHAR(64) PRIMARY KEY,
+    workspace_key VARCHAR(128) NOT NULL UNIQUE,
+    title VARCHAR(200) NOT NULL,
+    brand_name VARCHAR(150) NOT NULL,
+    site_type VARCHAR(64) NOT NULL DEFAULT 'BRAND_SITE',
+    owner_user VARCHAR(100) NOT NULL,
+    persona_markdown TEXT NOT NULL DEFAULT '',
+    design_tokens_json JSONB NOT NULL DEFAULT '{}'::jsonb,
+    sections_spec_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    visibility VARCHAR(32) NOT NULL DEFAULT 'TEAM',
+    parent_workspace_id VARCHAR(64),
+    source_idea_id VARCHAR(64),
+    fork_count INTEGER NOT NULL DEFAULT 0,
+    version_no INTEGER NOT NULL DEFAULT 1,
+    create_time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    del_flag SMALLINT NOT NULL DEFAULT 0
+);
+
+CREATE INDEX IF NOT EXISTS idx_kz_ws_asset_owner ON kz_workspace_asset (owner_user, update_time DESC) WHERE del_flag = 0;
+CREATE INDEX IF NOT EXISTS idx_kz_ws_asset_type ON kz_workspace_asset (site_type, visibility) WHERE del_flag = 0;
+COMMENT ON TABLE kz_workspace_asset IS 'Kkumz 크리에이터 AI 브랜드·멀티사이트 템플릿 워크스페이스 자산';
+
+CREATE TABLE kz_workspace_share_acl (
+    id VARCHAR(64) PRIMARY KEY,
+    workspace_id VARCHAR(64) NOT NULL REFERENCES kz_workspace_asset(id) ON DELETE CASCADE,
+    grantee_type VARCHAR(32) NOT NULL DEFAULT 'USER',
+    grantee_id VARCHAR(128) NOT NULL,
+    permission VARCHAR(16) NOT NULL DEFAULT 'RUN',
+    granted_by VARCHAR(100) NOT NULL DEFAULT 'admin',
+    create_time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_kz_ws_acl_workspace ON kz_workspace_share_acl (workspace_id, grantee_id);
+COMMENT ON TABLE kz_workspace_share_acl IS 'Kkumz 크리에이터 템플릿 워크스페이스 RUN/EDIT/FORK 공유 권한 원장';
