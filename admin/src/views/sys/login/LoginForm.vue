@@ -31,8 +31,8 @@
         </InputPassword>
       </FormItem>
 
-      <!-- 점진적 보안 캡차 (로그인 실패 시 노출) -->
-      <div v-if="showCaptcha" class="mb-3 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 transition-all">
+      <!-- 보안 캡차 (서버 AuthCaptchaPolicy 정책 연동) -->
+      <div v-if="captchaEnabled" class="mb-3 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 transition-all">
         <div class="text-[11px] text-slate-600 dark:text-slate-300 font-medium mb-1.5 flex items-center justify-between">
           <span>{{ t('appUi.keb275383') }}</span>
           <span class="text-slate-400 dark:text-slate-400 cursor-pointer hover:underline" @click="handleChangeCheckCode">{{ t('appUi.kdeb94acf') }}</span>
@@ -102,7 +102,7 @@
   import { useUserStore } from '/@/store/modules/user';
   import { LoginStateEnum, useLoginState, useFormRules, useFormValid } from './useLogin';
   import { useDesign } from '/@/hooks/web/useDesign';
-  import { getCodeInfo } from '/@/api/sys/user';
+  import { getCodeInfo, getLoginConfig } from '/@/api/sys/user';
   import { useRouter } from 'vue-router';
   import { PageEnum } from '/@/enums/pageEnum';
 
@@ -115,16 +115,15 @@
   const { prefixCls } = useDesign('login');
   const userStore = useUserStore();
 
+  const captchaEnabled = ref(true);
   const { getLoginState } = useLoginState();
-  const { getFormRules } = useFormRules();
+  const { getFormRules } = useFormRules(undefined, captchaEnabled);
 
   const formRef = ref();
   const loading = ref(false);
   const rememberMe = ref(true);
-  const showCaptcha = ref(false);
   const showDemoAccounts = ref(false);
   const isDemoMode = computed(() => import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true');
-  const failedCount = ref(0);
 
   const formData = reactive({
     account: '',
@@ -151,13 +150,12 @@
         toRaw({
           password: data.password,
           username: data.account,
-          captcha: data.inputCode || '',
-          checkKey: randCodeData.checkKey,
+          captcha: captchaEnabled.value ? data.inputCode || '' : '',
+          checkKey: captchaEnabled.value ? randCodeData.checkKey : null,
           mode: 'none',
         })
       );
       if (userInfo) {
-        failedCount.value = 0;
         notification.success({
           message: t('sys.login.loginSuccessTitle'),
           description: `${t('sys.login.loginSuccessDesc')}: ${userInfo.realname || userInfo.username}`,
@@ -176,10 +174,7 @@
         duration: 3,
       });
       loading.value = false;
-      failedCount.value++;
-      // 2회 이상 연속 실패 시 캡차 입력 영역 노출 및 새로고침
-      if (failedCount.value >= 2) {
-        showCaptcha.value = true;
+      if (captchaEnabled.value) {
         handleChangeCheckCode();
       }
     }
@@ -211,9 +206,21 @@
     });
   }
 
-  onMounted(() => {
-    if (showCaptcha.value) {
+  async function loadLoginConfig() {
+    try {
+      const config = await getLoginConfig();
+      if (config && typeof config.captchaEnabled === 'boolean') {
+        captchaEnabled.value = config.captchaEnabled;
+      }
+    } catch {
+      captchaEnabled.value = true;
+    }
+    if (captchaEnabled.value) {
       handleChangeCheckCode();
     }
+  }
+
+  onMounted(() => {
+    loadLoginConfig();
   });
 </script>

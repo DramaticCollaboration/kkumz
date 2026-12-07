@@ -61,3 +61,7 @@ springdoc:
     enabled: false
   swagger-ui:
     enabled: false
+
+sync:
+  auth:
+    captcha-enabled: true

@@ -47,13 +47,14 @@ export function useFormValid<T extends Object = any>(formRef: Ref<any>) {
   return { validForm };
 }
 
-export function useFormRules(formData?: Recordable) {
+export function useFormRules(formData?: Recordable, captchaEnabled?: Ref<boolean> | boolean) {
   const { t } = useI18n();
 
   const getAccountFormRule = computed(() => createRule(t('sys.login.accountPlaceholder')));
   const getPasswordFormRule = computed(() => createRule(t('sys.login.passwordPlaceholder')));
   const getSmsFormRule = computed(() => createRule(t('sys.login.smsPlaceholder')));
   const getMobileFormRule = computed(() => createRule(t('sys.login.mobilePlaceholder')));
+  const getInputCodeFormRule = computed(() => createRule(t('sys.login.inputCode')));
 
   const getRegisterAccountRule = computed(() => createRegisterAccountRule('account'));
   const getRegisterMobileRule = computed(() => createRegisterAccountRule('mobile'));
@@ -112,11 +113,14 @@ export function useFormRules(formData?: Recordable) {
         return mobileRule;
 
       // login form rules
-      default:
+      default: {
+        const isCaptchaRequired = captchaEnabled === undefined ? false : unref(captchaEnabled);
         return {
           account: accountFormRule,
           password: passwordFormRule,
+          ...(isCaptchaRequired ? { inputCode: unref(getInputCodeFormRule) } : {}),
         };
+      }
     }
   });
   return { getFormRules };

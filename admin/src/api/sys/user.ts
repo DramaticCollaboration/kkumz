@@ -14,6 +14,7 @@ import { ExceptionEnum } from "@/enums/exceptionEnum";
 const { createErrorModal } = useMessage();
 enum Api {
   Login = '/api/v1/kkumz/sys/login',
+  LoginConfig = '/api/v1/kkumz/sys/login/config',
   phoneLogin = '/api/v1/kkumz/sys/phoneLogin',
   Logout = '/api/v1/kkumz/sys/logout',
   GetUserInfo = '/api/v1/kkumz/sys/user/getUserInfo',
@@ -105,6 +106,14 @@ export function getPermCode() {
 
 export function doLogout() {
   return defHttp.get({ url: Api.Logout });
+}
+
+export interface LoginConfigResult {
+  captchaEnabled: boolean;
+}
+
+export function getLoginConfig() {
+  return defHttp.get<LoginConfigResult>({ url: Api.LoginConfig }, { errorMessageMode: 'none' });
 }
 
 export function getCodeInfo(currdatetime) {

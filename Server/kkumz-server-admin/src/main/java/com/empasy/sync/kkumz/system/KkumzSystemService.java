@@ -5,6 +5,7 @@ import com.empasy.sync.core.common.util.JwtUtil;
 import com.empasy.sync.core.i18n.I18nJsonResolver;
 import com.empasy.sync.core.i18n.SyncLocaleConstants;
 import com.empasy.sync.core.i18n.SyncMessageResolver;
+import com.empasy.sync.kkumz.config.AuthCaptchaPolicy;
 import com.empasy.sync.kkumz.system.KkumzSystemDTO.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,6 +29,8 @@ import java.util.UUID;
 public class KkumzSystemService {
 
     private final JdbcTemplate jdbcTemplate;
+    private final AuthCaptchaPolicy authCaptchaPolicy;
+    private final KkumzCaptchaService captchaService;
 
     private String normalizeUsername(String raw) {
         if (raw == null || raw.isBlank()) {
@@ -151,19 +154,33 @@ public class KkumzSystemService {
             throw new IllegalArgumentException(SyncMessageResolver.resolve("common.param.missing"));
         }
         String username = normalizeUsername(req.getUsername());
+        if (captchaService.isLoginLocked(username)) {
+            throw new IllegalArgumentException("이 사용자는 로그인에 여러 번 실패했습니다. 10분 후에 다시 로그인해 주세요.");
+        }
+        if (authCaptchaPolicy.isCaptchaEnabled()) {
+            if (req.getCaptcha() == null || req.getCaptcha().isBlank()) {
+                throw new IllegalArgumentException("보안문자를 입력해 주세요.");
+            }
+            if (!captchaService.verifyAndConsumeCaptcha(req.getCheckKey(), req.getCaptcha())) {
+                throw new IllegalArgumentException("보안문자가 일치하지 않거나 만료되었습니다.");
+            }
+        }
         List<Map<String, Object>> users = jdbcTemplate.queryForList(
                 "SELECT id, username, realname, password, avatar, email, phone, org_code AS \"orgCode\", status, preferred_locale AS \"preferredLocale\" " +
                 "FROM sys_user WHERE username = ? AND del_flag = 0 LIMIT 1",
                 username
         );
         if (users.isEmpty()) {
+            captchaService.recordLoginFailure(username);
             throw new IllegalArgumentException(SyncMessageResolver.resolve("auth.invalid.credentials"));
         }
         Map<String, Object> user = new LinkedHashMap<>(users.get(0));
         String storedHash = user.remove("password") != null ? String.valueOf(users.get(0).get("password")) : "";
         if (!storedHash.startsWith("$2") || !BCrypt.checkpw(req.getPassword(), storedHash)) {
+            captchaService.recordLoginFailure(username);
             throw new IllegalArgumentException(SyncMessageResolver.resolve("auth.invalid.credentials"));
         }
+        captchaService.clearLoginFailures(username);
 
         return buildAuthSessionPayload(String.valueOf(user.get("id")), String.valueOf(user.get("username")));
     }

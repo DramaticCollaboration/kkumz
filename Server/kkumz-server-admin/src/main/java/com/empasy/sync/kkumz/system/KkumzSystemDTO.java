@@ -22,6 +22,16 @@ public class KkumzSystemDTO {
         private String username;
         private String password;
         private String captcha;
+        private String checkKey;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class LoginConfigVO {
+        private boolean captchaEnabled;
     }
 
     @Getter

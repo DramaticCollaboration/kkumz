@@ -3,6 +3,7 @@ package com.empasy.sync.kkumz.system;
 import com.empasy.sync.core.i18n.SyncLocaleConstants;
 import com.empasy.sync.core.i18n.SyncMessageResolver;
 import com.empasy.sync.kkumz.common.Result;
+import com.empasy.sync.kkumz.config.AuthCaptchaPolicy;
 import com.empasy.sync.kkumz.system.KkumzSystemDTO.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +33,20 @@ import java.util.Map;
 public class KkumzSystemController {
 
     private final KkumzSystemService systemService;
+    private final AuthCaptchaPolicy authCaptchaPolicy;
+    private final KkumzCaptchaService captchaService;
+
+    @GetMapping("/login/config")
+    public Result<LoginConfigVO> getLoginConfig() {
+        return Result.OK(LoginConfigVO.builder()
+                .captchaEnabled(authCaptchaPolicy.isCaptchaEnabled())
+                .build());
+    }
+
+    @GetMapping("/randomImage/{key}")
+    public Result<String> randomImage(@PathVariable("key") String key) {
+        return Result.OK(captchaService.generateCaptchaImage(key));
+    }
 
     @PostMapping("/login")
     public Result<Map<String, Object>> login(@RequestBody(required = false) LoginRequest request) {

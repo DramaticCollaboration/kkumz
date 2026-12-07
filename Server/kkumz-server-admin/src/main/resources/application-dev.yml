@@ -49,3 +49,7 @@ agentscope:
     model-name: ${SYNC_LLM_MODEL:morph-glm53flash}
     timeout-seconds: 120
     max-retries: 3
+
+sync:
+  auth:
+    captcha-enabled: ${SYNC_AUTH_CAPTCHA_ENABLED:false}

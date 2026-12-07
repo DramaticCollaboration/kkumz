@@ -24,3 +24,7 @@ management:
   endpoint:
     health:
       show-details: always
+
+sync:
+  auth:
+    captcha-enabled: ${SYNC_AUTH_CAPTCHA_ENABLED:true}

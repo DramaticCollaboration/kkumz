@@ -50,6 +50,8 @@ agentscope:
     timeout-seconds: 120
     max-retries: 3
 sync:
+  auth:
+    captcha-enabled: ${SYNC_AUTH_CAPTCHA_ENABLED:false}
   security:
     encryption:
       master-key: ${ENCRYPTION_MASTER_KEY:${SYNC_ENCRYPT_SALT:SyncSeriesSecretSalt@2026}}

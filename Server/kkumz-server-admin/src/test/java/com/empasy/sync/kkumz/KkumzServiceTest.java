@@ -1,12 +1,16 @@
 package com.empasy.sync.kkumz;
 
 import com.empasy.sync.kkumz.common.GlobalExceptionHandler;
+import com.empasy.sync.kkumz.config.AuthCaptchaPolicy;
 import com.empasy.sync.kkumz.domain.KkumzController;
 import com.empasy.sync.kkumz.domain.KkumzDTO.*;
 import com.empasy.sync.kkumz.domain.KkumzService;
+import com.empasy.sync.kkumz.system.KkumzCaptchaService;
 import com.empasy.sync.kkumz.system.KkumzSystemController;
 import com.empasy.sync.kkumz.system.KkumzSystemService;
 import com.empasy.sync.kkumz.system.SysDictController;
+import org.springframework.mock.env.MockEnvironment;
+import java.util.Optional;
 import tools.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -50,10 +54,14 @@ class KkumzServiceTest {
         ReflectionTestUtils.setField(kkumzService, "shopJdbcTemplate", shopJdbcTemplate);
         ReflectionTestUtils.setField(kkumzService, "cmsJdbcTemplate", cmsJdbcTemplate);
 
-        systemService = new KkumzSystemService(jdbcTemplate);
+        MockEnvironment testEnv = new MockEnvironment().withProperty(AuthCaptchaPolicy.PROPERTY_KEY, "false");
+        testEnv.setActiveProfiles("local");
+        AuthCaptchaPolicy authCaptchaPolicy = new AuthCaptchaPolicy(testEnv);
+        KkumzCaptchaService captchaService = new KkumzCaptchaService(Optional.empty());
+        systemService = new KkumzSystemService(jdbcTemplate, authCaptchaPolicy, captchaService);
 
         KkumzController domainController = new KkumzController(kkumzService);
-        KkumzSystemController sysController = new KkumzSystemController(systemService);
+        KkumzSystemController sysController = new KkumzSystemController(systemService, authCaptchaPolicy, captchaService);
         SysDictController dictController = new SysDictController(systemService);
         mockMvc = MockMvcBuilders.standaloneSetup(domainController, sysController, dictController)
                 .setControllerAdvice(new GlobalExceptionHandler())

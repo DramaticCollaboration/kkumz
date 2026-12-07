@@ -29,6 +29,7 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
 
     private static final Set<String> PUBLIC_EXACT_PATHS = Set.of(
             "/api/v1/kkumz/sys/login",
+            "/api/v1/kkumz/sys/login/config",
             "/api/v1/kkumz/sys/register",
             "/api/v1/kkumz/sys/logout",
             "/api/v1/kkumz/sys/health",
@@ -111,6 +112,9 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
             return true;
         }
         if (isReadMethod(method) && uri.startsWith("/api/v1/kkumz/assets/files/")) {
+            return true;
+        }
+        if (isReadMethod(method) && uri.startsWith("/api/v1/kkumz/sys/randomImage/")) {
             return true;
         }
         if (isReadMethod(method) && uri.startsWith("/api/v1/kkumz/sys/dict/")) {
