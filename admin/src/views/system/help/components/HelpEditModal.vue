@@ -6,42 +6,35 @@
     width="1040px"
     @ok="handleSubmit"
   >
-    <div class="p-2">
-      <div class="flex flex-wrap justify-between items-center gap-2 mb-3 p-2.5 bg-gray-50 rounded border border-gray-200">
-        <div class="flex items-center gap-3 flex-wrap">
-          <span class="text-xs font-semibold text-gray-700">{{ t('appUi.ke94d1e75') }}</span>
-          <a-radio-group v-model:value="formState.helpType" button-style="solid" size="small" @change="handleHelpTypeChange">
-            <a-radio-button value="SCREEN">{{ t('appUi.ka3a0501d') }}</a-radio-button>
-            <a-radio-button value="SYSTEM">{{ t('appUi.k368c6bad') }}</a-radio-button>
-          </a-radio-group>
-          <span class="text-xs text-gray-500">
-            {{
-              formState.helpType === 'SYSTEM'
-                ? t('appUi.kac2792dc')
-                : t('appUi.k764d4070')
-            }}
-          </span>
-        </div>
-        <a-radio-group v-model:value="editMode" button-style="solid" size="small">
-          <a-radio-button value="builder">{{ t('appUi.kdb7864d1') }}</a-radio-button>
-          <a-radio-button value="json">{{ t('appUi.kc22288e3') }}</a-radio-button>
-        </a-radio-group>
-      </div>
-
-      <BasicForm @register="registerBaseForm" />
-
-      <HelpBuilderTabs
-        v-if="editMode === 'builder'"
-        :form-state="formState"
-        :help-type="formState.helpType"
-      />
-      <BasicForm v-else @register="registerJsonForm" />
+    <div class="p-4">
+      <a-tabs v-model:activeKey="activeSectionTab" size="small" class="help-builder-tabs">
+        <a-tab-pane key="basic" :tab="t('appUi.kd9b2c885')" :force-render="true">
+          <BasicForm @register="registerBaseForm" />
+        </a-tab-pane>
+        <a-tab-pane key="core" :tab="builderTabLabels.core">
+          <HelpBuilderTabs
+            section="core"
+            :form-state="formState"
+            :help-type="formState.helpType"
+          />
+        </a-tab-pane>
+        <a-tab-pane key="guide" :tab="builderTabLabels.guide">
+          <HelpBuilderTabs
+            section="guide"
+            :form-state="formState"
+            :help-type="formState.helpType"
+          />
+        </a-tab-pane>
+        <a-tab-pane key="json" :tab="t('appUi.kc22288e3')">
+          <BasicForm @register="registerJsonForm" />
+        </a-tab-pane>
+      </a-tabs>
     </div>
   </BasicModal>
 </template>
 
 <script lang="ts" setup>
-  import { ref, reactive, watch, nextTick } from 'vue';
+  import { ref, reactive, watch, nextTick, computed } from 'vue';
   import { BasicModal, useModalInner } from '/@/components/Modal';
   import { BasicForm, FormSchema, useForm } from '/@/components/Form';
   import { useMessage } from '/@/hooks/web/useMessage';
@@ -68,7 +61,12 @@
   const { createMessage } = useMessage();
 
   const isUpdate = ref(false);
-  const editMode = ref<'builder' | 'json'>('builder');
+  const activeSectionTab = ref<'basic' | 'core' | 'guide' | 'json'>('basic');
+  const isSystemHelp = computed(() => String(formState.helpType || '').toUpperCase() === 'SYSTEM');
+  const builderTabLabels = computed(() => ({
+    core: `${isSystemHelp.value ? t('appUi.kf64aaffd') : t('appUi.k5c1f3414')} · ${isSystemHelp.value ? t('appUi.k3d39ef19') : t('appUi.k0fc371eb')}`,
+    guide: `${isSystemHelp.value ? t('appUi.kf54b19a6') : t('appUi.kcf9c5a47')} · ${isSystemHelp.value ? t('appUi.kd5027593') : t('appUi.k07570959')}`,
+  }));
   const menuRouteOptions = ref<Array<{ label: string; value: string; title: string; category?: string }>>([]);
 
   const formState = reactive({
@@ -107,25 +105,14 @@
     faqJson: '[]',
   });
 
-  function filterMenuOption(input: string, option: { label?: string; value?: string }) {
-    return (option?.label || '').toLowerCase().includes(input.toLowerCase());
-  }
-
   const baseFormSchemas: FormSchema[] = [
     {
-      field: 'selectedMenuRoute',
-      label: t('appUi.k59b1513e'),
-      component: 'Select',
+      field: 'title',
+      label: t('appUi.k8cfe4107'),
+      component: 'Input',
+      required: true,
       colProps: { span: 10 },
-      ifShow: () => formState.helpType !== 'SYSTEM',
-      componentProps: {
-        showSearch: true,
-        allowClear: true,
-        placeholder: t('appUi.k7ffdebbb'),
-        options: [],
-        filterOption: filterMenuOption,
-        onChange: (val: string) => handleMenuRouteSelect(val),
-      },
+      componentProps: { placeholder: t('appUi.kd4a743f5') },
     },
     {
       field: 'pageKey',
@@ -142,39 +129,6 @@
       required: true,
       colProps: { span: 6 },
       componentProps: { placeholder: t('appUi.k52f5d7a7') },
-    },
-    {
-      field: 'title',
-      label: t('appUi.k8cfe4107'),
-      component: 'Input',
-      required: true,
-      colProps: { span: 10 },
-      componentProps: { placeholder: t('appUi.kd4a743f5') },
-    },
-    {
-      field: 'appCode',
-      label: t('appUi.k33084c64'),
-      component: 'Input',
-      colProps: { span: 6 },
-    },
-    {
-      field: 'sortOrder',
-      label: t('appUi.k11c67410'),
-      component: 'InputNumber',
-      colProps: { span: 4 },
-      componentProps: { min: 0, style: { width: '100%' } },
-    },
-    {
-      field: 'status',
-      label: t('appUi.k2926977b'),
-      component: 'Select',
-      colProps: { span: 4 },
-      componentProps: {
-        options: [
-          { label: t('appUi.k6a2123a3'), value: 'ACTIVE' },
-          { label: t('appUi.kfae2014b'), value: 'INACTIVE' },
-        ],
-      },
     },
     {
       field: 'summary',
@@ -198,6 +152,53 @@
       component: 'Input',
       colProps: { span: 24 },
       componentProps: { placeholder: t('appUi.k1d5583a0') },
+    },
+    {
+      field: 'helpType',
+      label: t('appUi.ke94d1e75'),
+      component: 'Select',
+      colProps: { span: 6 },
+      componentProps: {
+        options: [
+          { label: t('appUi.ka3a0501d'), value: 'SCREEN' },
+          { label: t('appUi.k368c6bad'), value: 'SYSTEM' },
+        ],
+        onChange: (val: string) => {
+          formState.helpType = (val === 'SYSTEM' ? 'SYSTEM' : 'SCREEN') as HelpGuideType;
+          handleHelpTypeChange();
+        },
+      },
+    },
+    {
+      field: 'status',
+      label: t('appUi.k2926977b'),
+      component: 'Select',
+      colProps: { span: 6 },
+      componentProps: {
+        options: [
+          { label: t('appUi.k6a2123a3'), value: 'ACTIVE' },
+          { label: t('appUi.kfae2014b'), value: 'INACTIVE' },
+        ],
+      },
+    },
+    {
+      field: 'sortOrder',
+      label: t('appUi.k11c67410'),
+      component: 'InputNumber',
+      colProps: { span: 4 },
+      componentProps: { min: 0, style: { width: '100%' } },
+    },
+    {
+      field: 'selectedMenuRoute',
+      label: t('appUi.k59b1513e'),
+      component: 'Select',
+      colProps: { span: 8 },
+      componentProps: {
+        allowClear: true,
+        placeholder: t('appUi.k7ffdebbb'),
+        options: [],
+        onChange: (val: string) => handleMenuRouteSelect(val),
+      },
     },
   ];
 
@@ -287,7 +288,7 @@
   function handleHelpTypeChange() {
     const current = getBaseFieldsValue();
     if (formState.helpType === 'SYSTEM') {
-      const updates: Record<string, any> = {};
+      const updates: Record<string, unknown> = {};
       if (!current.category || current.category === t('appUi.kaef1a1e7')) {
         updates.category = t('appUi.k368c6bad');
       }
@@ -340,21 +341,24 @@
     formState.faq = parsed.faq;
   }
 
-  watch(editMode, async (newMode) => {
-    if (newMode === 'json') {
+  watch(activeSectionTab, async (newTab, oldTab) => {
+    if (newTab === 'json') {
       syncBuilderToRawJson();
       await nextTick();
       await setJsonFieldsValue({ ...rawJson });
-    } else {
+    } else if (oldTab === 'json') {
       Object.assign(rawJson, getJsonFieldsValue());
       syncRawJsonToBuilder();
     }
   });
 
+  let afterSaveCallback: (() => Promise<any> | any) | null = null;
+
   const [registerModal, { setModalProps, closeModal }] = useModalInner(async (data) => {
+    afterSaveCallback = typeof data?.onAfterSave === 'function' ? data.onAfterSave : null;
     setModalProps({ confirmLoading: false });
     isUpdate.value = !!data?.isUpdate;
-    editMode.value = 'builder';
+    activeSectionTab.value = 'basic';
 
     if (menuRouteOptions.value.length === 0) {
       menuRouteOptions.value = await getRegisteredMenuRoutes();
@@ -362,11 +366,9 @@
     await updateBaseSchema({
       field: 'selectedMenuRoute',
       componentProps: {
-        showSearch: true,
         allowClear: true,
         placeholder: t('appUi.k7ffdebbb'),
         options: menuRouteOptions.value,
-        filterOption: filterMenuOption,
         onChange: (val: string) => handleMenuRouteSelect(val),
       },
     });
@@ -399,11 +401,11 @@
     formState.faq = parsed.faq.length ? [...parsed.faq] : [];
 
     await setBaseFieldsValue({
+      helpType: formState.helpType,
       selectedMenuRoute: undefined,
       pageKey: formState.pageKey,
       category: formState.category,
       title: formState.title,
-      appCode: formState.appCode,
       sortOrder: formState.sortOrder,
       status: formState.status,
       summary: formState.summary,
@@ -418,10 +420,11 @@
     if (!val) return;
     const current = getBaseFieldsValue();
     const found = menuRouteOptions.value.find((item) => item.value === val);
+    const nextPageKey = String(current.pageKey || '').trim() || val;
     const nextTitle = current.title || found?.title || '';
     const nextCategory = !current.category || current.category === t('appUi.kaef1a1e7') ? found?.category || t('appUi.kaef1a1e7') : current.category;
     setBaseFieldsValue({
-      pageKey: val,
+      pageKey: nextPageKey,
       title: nextTitle,
       category: nextCategory,
     });
@@ -434,7 +437,7 @@
       return;
     }
 
-    if (editMode.value === 'builder') {
+    if (activeSectionTab.value !== 'json') {
       syncBuilderToRawJson();
     } else {
       Object.assign(rawJson, getJsonFieldsValue());
@@ -480,8 +483,13 @@
 
       await saveOrUpdateHelp(payload);
       createMessage.success(t('appUi.kc725c7d2'));
-      closeModal();
-      emit('success');
+      if (afterSaveCallback) {
+        await Promise.resolve(afterSaveCallback());
+        closeModal();
+      } else {
+        closeModal();
+        emit('success');
+      }
     } finally {
       setModalProps({ confirmLoading: false });
     }

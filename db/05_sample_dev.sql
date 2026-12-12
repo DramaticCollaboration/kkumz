@@ -1259,6 +1259,21 @@ INSERT INTO kkumz_build_job (
     'hajun.roast',
     CURRENT_TIMESTAMP - INTERVAL '2 days',
     CURRENT_TIMESTAMP - INTERVAL '2 days' + INTERVAL '2 seconds'
+),
+(
+    'job-kkumz-005',
+    'site-kkumz-002',
+    'rel-kkumz-002-v2',
+    'WEBIDE_BUNDLE_BUILD',
+    'CUSTOM_BUNDLE',
+    'FAILED',
+    1340,
+    'Vite CSS 토큰 검증 실패: 미정의 변수(--orbit-accent-glow) 참조',
+    FALSE,
+    '[17:04:10] [Bundle-Builder] Compiling DeskOrbit custom bundle...\n[17:04:11] [ERROR] Unknown CSS custom property --orbit-accent-glow in HeroSection.vue:42\n[17:04:11] [Publish] Aborted release promotion. Ready for AI Build Patch.',
+    'minjun.maker',
+    CURRENT_TIMESTAMP - INTERVAL '40 minutes',
+    CURRENT_TIMESTAMP - INTERVAL '40 minutes' + INTERVAL '1 second'
 );
 
 -- Team Recruitment Posts (kkumz_team_recruit)
@@ -1583,6 +1598,31 @@ SELECT
 FROM sys_prompt_template
 WHERE app_code = 'KKUMZ';
 
+INSERT INTO sys_prompt_history (
+    id, prompt_id, app_code, prompt_code, version,
+    system_prompt, user_prompt_template, variables_schema, output_schema,
+    model_override, temperature, change_reason, created_by, created_at
+)
+SELECT
+    'prmh-kkumz-001-v2',
+    id,
+    app_code,
+    prompt_code,
+    2,
+    system_prompt,
+    user_prompt_template,
+    variables_schema,
+    output_schema,
+    model_override,
+    temperature,
+    '브랜드 네이밍 출력 스키마 정합성 고도화 (v2)',
+    create_by,
+    CURRENT_TIMESTAMP
+FROM sys_prompt_template
+WHERE id = 'prm-kkumz-001';
+
+UPDATE sys_prompt_template SET version = 2 WHERE id = 'prm-kkumz-001';
+
 
 -- ==============================================================================
 -- AgentScope Builder Kkumz 크리에이터 템플릿 워크스페이스 개발 샘플 데이터
@@ -1601,3 +1641,12 @@ INSERT INTO kz_workspace_share_acl (
     id, workspace_id, grantee_type, grantee_id, permission, granted_by, create_time
 ) VALUES
 ('kzacl_dev_001', 'kzw_dev_001', 'ROLE', 'role_creator', 'FORK', 'admin', CURRENT_TIMESTAMP - INTERVAL '1 day');
+
+-- ==============================================================================
+-- 휴지통(보관함) 복원/영구삭제 검증용 개발 샘플 보관 레코드 (del_flag = 1)
+-- ==============================================================================
+INSERT INTO sys_user (id, username, realname, password, salt, avatar, email, phone, org_code, status, del_flag, create_by) VALUES
+('usr-kkumz-archived-001', 'archived.creator', '이아린(보관계정)', '$2a$10$m/W2rmwhIRDePfGUXsMs6.hj8bgi5RuH78rR/f3qLHZTk/eDY.FY6', 'kkumz2026', '/icons/favicon-128x128.png', 'archived.creator@kkumz.com', '010-9910-0404', 'CREATOR', 2, 1, 'admin');
+
+INSERT INTO sys_dict (id, dict_name, dict_code, description, del_flag, create_by, dict_name_i18n) VALUES
+('dict-kkumz-archived-001', '레거시 캠페인 채널', 'kkumz_legacy_channel', '종료된 초기 프로모션 캠페인 채널 코드(휴지통 보관 샘플)', 1, 'admin', '{"ko-KR":"레거시 캠페인 채널","en-US":"Legacy Campaign Channel"}'::jsonb);

@@ -537,7 +537,9 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 36px;
+  width: 100%;
   max-width: 1280px;
+  min-width: 0;
   margin: 0 auto;
   padding: 0 16px 64px;
 }
@@ -547,6 +549,9 @@ onMounted(() => {
    ============================================================ */
 .hero-section {
   position: relative;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   padding: 56px 20px 48px;
   text-align: center;
   overflow: hidden;
@@ -872,6 +877,9 @@ onMounted(() => {
    2. FILTER & TOOLBAR SECTION (정돈된 2단 반응형)
    ============================================================ */
 .filter-section {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
   background: #ffffff;
   border-radius: 18px;
   border: 1px solid #e2e8f0;
@@ -885,11 +893,15 @@ onMounted(() => {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
 }
 
 .filter-tabs {
   display: flex;
   gap: 6px;
+  min-width: 0;
+  max-width: 100%;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -1439,8 +1451,13 @@ onMounted(() => {
    5. RESPONSIVE BREAKPOINTS
    ============================================================ */
 @media (max-width: 768px) {
+  .feed-page {
+    padding: 0 4px 48px;
+    gap: 20px;
+  }
   .hero-section {
-    padding: 28px 16px 28px;
+    padding: 24px 14px 24px;
+    border-radius: 20px;
   }
   .hero-badge {
     max-width: 100%;

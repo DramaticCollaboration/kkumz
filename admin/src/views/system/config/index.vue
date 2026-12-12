@@ -1,39 +1,39 @@
 <template>
   <PageWrapper>
     <a-card :bordered="false" class="shadow-sm">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <a-input-search
+          v-model:value="searchKeyword"
+          :placeholder="t('appUi.kbace4ff5')"
+          allow-clear
+          style="width: 260px"
+        />
+        <div class="flex items-center gap-2 flex-wrap">
+          <a-button
+            v-if="activeTab === 'INTEGRATION'"
+            type="default"
+            @click="handleTestIntegrationConnection"
+            :loading="testing"
+          >
+            <template #icon><Icon icon="ant-design:cluster-outlined" /></template>
+            {{ t('appUi.k7d5a032f') }}
+          </a-button>
+          <a-button type="default" @click="handleOpenAddModal">
+            <template #icon><Icon icon="ant-design:plus-outlined" /></template>
+            {{ t('appUi.k0b325bd0') }}
+          </a-button>
+          <a-button type="default" @click="handleRefreshCache" :loading="refreshing">
+            <template #icon><Icon icon="ant-design:sync-outlined" /></template>
+            {{ t('appUi.kb543d328') }}
+          </a-button>
+          <a-button type="primary" @click="handleSaveCurrentCategory" :loading="saving">
+            <template #icon><Icon icon="ant-design:save-outlined" /></template>
+            {{ t('appUi.k7e2095dc') }}
+          </a-button>
+        </div>
+      </div>
+
       <a-tabs v-model:activeKey="activeTab" @change="handleTabChange" type="card">
-        <template #rightExtra>
-          <div class="flex items-center gap-2 flex-wrap">
-            <a-input-search
-              v-model:value="searchKeyword"
-              :placeholder="t('appUi.kbace4ff5')"
-              allow-clear
-              style="width: 220px"
-            />
-            <a-button
-              v-if="activeTab === 'INTEGRATION'"
-              type="primary"
-              ghost
-              @click="handleTestIntegrationConnection"
-              :loading="testing"
-            >
-              <template #icon><Icon icon="ant-design:cluster-outlined" /></template>
-              {{ t('appUi.k7d5a032f') }}
-            </a-button>
-            <a-button type="default" @click="handleOpenAddModal">
-              <template #icon><Icon icon="ant-design:plus-outlined" /></template>
-              {{ t('appUi.k0b325bd0') }}
-            </a-button>
-            <a-button type="default" @click="handleRefreshCache" :loading="refreshing">
-              <template #icon><Icon icon="ant-design:sync-outlined" /></template>
-              {{ t('appUi.kb543d328') }}
-            </a-button>
-            <a-button type="primary" @click="handleSaveCurrentCategory" :loading="saving">
-              <template #icon><Icon icon="ant-design:save-outlined" /></template>
-              {{ t('appUi.k7e2095dc') }}
-            </a-button>
-          </div>
-        </template>
 
         <a-tab-pane
           v-for="cat in categoryTabs"
@@ -58,7 +58,7 @@
                             <a-tag v-if="item.isSecret || item.valueType === 'SECRET'" color="red">
                               AES-GCM
                             </a-tag>
-                            <a-tag v-else color="blue">{{ item.valueType }}</a-tag>
+                            <a-tag v-else>{{ item.valueType }}</a-tag>
                           </div>
                         </template>
                         <template #extra>

@@ -144,7 +144,8 @@ class KkumzSiteBuildAndDeploySupport {
         int nextVer;
         if (!existingSite.isEmpty()) {
             siteId = String.valueOf(existingSite.get(0).get("id"));
-            nextVer = ((Number) existingSite.get(0).get("activeVersion")).intValue() + 1;
+            int currentActiveVer = ((Number) existingSite.get(0).get("activeVersion")).intValue();
+            nextVer = nextReleaseVersion(siteId, currentActiveVer);
             root.jdbcTemplate().update("""
                     UPDATE kkumz_site
                     SET idea_id = ?, site_slug = ?, site_name = ?, site_type = ?, category = ?, brand_slogan = ?, logo_svg = ?,
@@ -359,7 +360,7 @@ class KkumzSiteBuildAndDeploySupport {
             newBrandSlogan = String.valueOf(layout.get("heroSubtitle")).trim();
         }
 
-        int nextVer = currentVer + 1;
+        int nextVer = nextReleaseVersion(siteId, currentVer);
         String releaseId = "rel-" + siteId + "-v" + nextVer;
         long durationMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
         String logMsg = "[" + LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
@@ -476,7 +477,7 @@ class KkumzSiteBuildAndDeploySupport {
         List<String> validationErrors = validateWebIdeSourceFiles(req.getFiles());
         boolean hasError = !validationErrors.isEmpty();
 
-        int nextVer = currentVer + 1;
+        int nextVer = nextReleaseVersion(siteId, currentVer);
         String releaseId = "rel-" + siteId + "-v" + nextVer;
         String status = hasError ? "FAILED" : "SUCCESS";
         String nowTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
@@ -566,7 +567,7 @@ class KkumzSiteBuildAndDeploySupport {
             throw new IllegalStateException("AI 패치 후에도 문법 오류가 남아 있습니다: " + String.join("; ", postCheckErrors));
         }
 
-        int nextVer = ((Number) latestRel.get("versionNo")).intValue() + 1;
+        int nextVer = nextReleaseVersion(siteId, ((Number) latestRel.get("versionNo")).intValue());
         String releaseId = "rel-" + siteId + "-v" + nextVer;
         String nowTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
         long durationMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
@@ -603,6 +604,15 @@ class KkumzSiteBuildAndDeploySupport {
         );
 
         return getWebIdeFiles(siteSlug);
+    }
+
+    private int nextReleaseVersion(String siteId, int currentActiveVer) {
+        Integer maxRelVer = root.jdbcTemplate().queryForObject(
+                "SELECT COALESCE(MAX(version_no), 0) FROM kkumz_site_release WHERE site_id = ?",
+                Integer.class, siteId
+        );
+        int highest = Math.max(currentActiveVer, maxRelVer != null ? maxRelVer : 0);
+        return highest + 1;
     }
 
     Map<String, Object> rollbackSiteRelease(String siteIdOrSlug, Integer versionNo) {
@@ -651,7 +661,7 @@ class KkumzSiteBuildAndDeploySupport {
         int finalVer = currentVer;
         if (releaseNote != null) {
             Map<String, Object> latestRel = root.accessMeta().getLatestRelease(siteId, currentVer);
-            finalVer = currentVer + 1;
+            finalVer = nextReleaseVersion(siteId, currentVer);
             String releaseId = "rel-" + siteId + "-v" + finalVer;
             long durationMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
             String nowTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));

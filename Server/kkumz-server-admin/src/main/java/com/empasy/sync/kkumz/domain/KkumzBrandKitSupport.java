@@ -109,6 +109,17 @@ class KkumzBrandKitSupport {
                 String resolvedCat = (aiInferredCategory != null && !aiInferredCategory.isBlank())
                         ? aiInferredCategory
                         : rawCategory;
+                String effectiveIdeaSlug = slug;
+                List<Map<String, Object>> deployedForIdea = root.jdbcTemplate().queryForList(
+                        "SELECT site_slug AS \"siteSlug\" FROM kkumz_site WHERE idea_id = ? ORDER BY updated_at DESC LIMIT 1",
+                        ideaId
+                );
+                if (!deployedForIdea.isEmpty() && deployedForIdea.get(0).get("siteSlug") != null) {
+                    String existingDeployedSlug = String.valueOf(deployedForIdea.get(0).get("siteSlug")).trim();
+                    if (!existingDeployedSlug.isBlank()) {
+                        effectiveIdeaSlug = existingDeployedSlug;
+                    }
+                }
                 root.jdbcTemplate().update("""
                         UPDATE kkumz_idea
                         SET selected_brand_name = ?,
@@ -118,7 +129,7 @@ class KkumzBrandKitSupport {
                             updated_at = CURRENT_TIMESTAMP
                         WHERE id = ?
                         """,
-                        brandName, slug, resolvedCat, ideaId
+                        brandName, effectiveIdeaSlug, resolvedCat, ideaId
                 );
             }
             idx++;

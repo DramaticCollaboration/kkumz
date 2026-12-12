@@ -82,7 +82,8 @@ export function phoneLoginApi(params: LoginParams, mode: ErrorMessageMode = 'mod
  */
 export function getUserInfo() {
   return defHttp.get<GetUserInfoModel>({ url: Api.GetUserInfo }, {}).catch((e) => {
-    if (e && (e.message.includes('timeout') || e.message.includes('401'))) {
+    const httpStatus = e?.response?.status;
+    if (e && (httpStatus === 401 || e?.code === 'ECONNABORTED')) {
       //인터페이스를 사용할 수 없을 때 로그인 인터페이스로 점프
       const userStore = useUserStoreWithOut();
       userStore.setToken('');

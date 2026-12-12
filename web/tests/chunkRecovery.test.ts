@@ -31,11 +31,11 @@ function buildUnsignedJwt(payload: Record<string, unknown>): string {
 
 test('isChunkLoadError detects Vite dynamic import and CSS preload failures', () => {
   assert.equal(
-    isChunkLoadError(new TypeError('Failed to fetch dynamically imported module: https://kkumz.empasy.io/assets/StudioView-BoKavZVL.js')),
+    isChunkLoadError(new TypeError('Failed to fetch dynamically imported module: https://kkumz.example.com/assets/StudioView-BoKavZVL.js')),
     true,
   );
   assert.equal(
-    isChunkLoadError(new Error('Unable to preload CSS for https://kkumz.empasy.io/assets/StudioView-DncaMnLZ.css')),
+    isChunkLoadError(new Error('Unable to preload CSS for https://kkumz.example.com/assets/StudioView-DncaMnLZ.css')),
     true,
   );
   assert.equal(

@@ -6,11 +6,11 @@
       </template>
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'stageType'">
-          <Tag color="blue">{{ record.stageType }}</Tag>
+          <Tag>{{ record.stageType }}</Tag>
         </template>
         <template v-else-if="column.key === 'forbiddenWords'">
           <div class="flex flex-wrap gap-1">
-            <Tag v-for="kw in record.forbiddenWords || []" :key="kw" color="red">{{ kw }}</Tag>
+            <Tag v-for="kw in record.forbiddenWords || []" :key="kw">{{ kw }}</Tag>
           </div>
         </template>
         <template v-else-if="column.key === 'status'">
@@ -18,26 +18,26 @@
             {{ record.status }}
           </Tag>
         </template>
-        <template v-else-if="column.key === 'action'">
-          <TableAction
-            :actions="[
-              {
-                label: t('appUi.kd482e14b'),
-                icon: 'ant-design:edit-outlined',
-                onClick: handleEdit.bind(null, record),
+      </template>
+      <template #action="{ record }">
+        <TableAction
+          :actions="[
+            {
+              label: t('appUi.kd482e14b'),
+              icon: 'ant-design:edit-outlined',
+              onClick: handleEdit.bind(null, record),
+            },
+            {
+              label: t('appUi.kfc81e222'),
+              icon: 'ant-design:delete-outlined',
+              color: 'error',
+              popConfirm: {
+                title: t('appUi.kab691740'),
+                confirm: handleDelete.bind(null, record),
               },
-              {
-                label: t('appUi.kfc81e222'),
-                icon: 'ant-design:delete-outlined',
-                color: 'error',
-                popConfirm: {
-                  title: t('appUi.kab691740'),
-                  confirm: handleDelete.bind(null, record),
-                },
-              },
-            ]"
-          />
-        </template>
+            },
+          ]"
+        />
       </template>
     </BasicTable>
     <PromptModal @register="registerModal" @success="reload" />
@@ -93,6 +93,7 @@
       title: t('appUi.kc29fba5a'),
       dataIndex: 'action',
       slots: { customRender: 'action' },
+      fixed: 'right',
     },
   });
 

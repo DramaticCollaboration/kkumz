@@ -5,8 +5,12 @@ import com.empasy.sync.kkumz.common.Result;
 import com.empasy.sync.kkumz.system.KkumzSystemOpsDTO.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -41,6 +45,52 @@ public class KkumzSystemOpsController {
             @RequestParam(required = false, defaultValue = "true") Boolean isRoute
     ) {
         return Result.OK(SyncMessageResolver.resolve("common.save.success"), opsService.updateDefIndex(url, component, isRoute));
+    }
+
+    @GetMapping("/sysRoleIndex/queryByCode")
+    public Result<Map<String, Object>> queryRoleIndexByCode(@RequestParam String roleCode) {
+        return Result.OK(opsService.queryRoleIndexByCode(roleCode));
+    }
+
+    @PostMapping("/sysRoleIndex/add")
+    public Result<Map<String, Object>> addRoleIndex(@RequestBody SaveRoleIndexRequest request) {
+        return Result.OK(SyncMessageResolver.resolve("common.save.success"), opsService.saveRoleIndex(request, false));
+    }
+
+    @PostMapping("/sysRoleIndex/edit")
+    public Result<Map<String, Object>> editRoleIndex(@RequestBody SaveRoleIndexRequest request) {
+        return Result.OK(SyncMessageResolver.resolve("common.update.success"), opsService.saveRoleIndex(request, true));
+    }
+
+    @GetMapping("/sysDepart/queryTreeList")
+    public Result<List<Map<String, Object>>> queryDepartTreeList() {
+        return Result.OK(opsService.queryDepartTreeList());
+    }
+
+    @GetMapping("/sysDepart/exportXls")
+    public ResponseEntity<byte[]> exportDeparts() {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"departs.csv\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(opsService.exportDepartsCsv());
+    }
+
+    @GetMapping("/sysDepartPermission/datarule/{functionId}/{departId}")
+    public Result<Map<String, Object>> queryDepartDataRule(
+            @PathVariable String functionId,
+            @PathVariable String departId
+    ) {
+        return Result.OK(opsService.queryDepartDataRule(functionId, departId));
+    }
+
+    @PostMapping("/sysDepartPermission/datarule")
+    public Result<String> saveDepartDataRule(@RequestBody SaveDepartDataRuleRequest request) {
+        opsService.saveDepartDataRule(
+                request != null ? request.getDepartId() : null,
+                request != null ? request.getPermissionId() : null,
+                request != null ? request.getDataRuleIds() : null
+        );
+        return Result.OK(SyncMessageResolver.resolve("common.save.success"), null);
     }
 
     @GetMapping("/sysDepart/queryDepartTreeSync")
@@ -132,6 +182,18 @@ public class KkumzSystemOpsController {
     @PostMapping("/message/sysMessageTemplate/sendMsg")
     public Result<Map<String, Object>> sendMessageTest(@RequestBody SendMessageTestRequest request) {
         return Result.OK(SyncMessageResolver.resolve("common.success"), opsService.sendTestMessage(request));
+    }
+
+    @GetMapping("/message/sysMessageTemplate/exportXls")
+    public ResponseEntity<byte[]> exportMessageTemplates(
+            @RequestParam(required = false) String templateName,
+            @RequestParam(required = false) String templateCode,
+            @RequestParam(required = false) String templateType
+    ) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"message_templates.csv\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(opsService.exportMessageTemplatesCsv(templateName, templateCode, templateType));
     }
 
     @GetMapping("/log/list")

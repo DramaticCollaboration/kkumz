@@ -1,20 +1,25 @@
 <template>
-  <BasicModal @register="registerModal" :title="title" :width="800" v-bind="$attrs" @ok="onSubmit">
-    <BasicForm @register="registerForm" />
+  <BasicModal @register="registerModal" :title="isUpdate ? t('appUi.kd482e14b') : t('appUi.kc1fd19d2')" :width="800" v-bind="$attrs" @ok="onSubmit">
+    <div class="p-2">
+      <BasicForm @register="registerForm" />
+    </div>
   </BasicModal>
 </template>
 
 <script lang="ts" setup>
-  import { ref, unref } from 'vue';
+  import { computed, ref, unref } from 'vue';
   import { BasicForm, useForm } from '/@/components/Form/index';
   import { BasicModal, useModalInner } from '/@/components/Modal';
   import { formSchemas } from './template.data';
   import { saveOrUpdate } from './template.api';
+  import { useI18n } from '/@/hooks/web/useI18n';
+  const { t } = useI18n();
 
   // 선언하다
   const emit = defineEmits(['success', 'register']);
   const title = ref<string>('');
   const isUpdate = ref<boolean>(false);
+  const modalTitle = computed(() => title.value || (isUpdate.value ? t('appUi.kd482e14b') : t('appUi.kc1fd19d2')));
   // 등록 Form
   const [registerForm, { resetFields, setFieldsValue, validate, updateSchema, setProps }] = useForm({
     schemas: formSchemas,

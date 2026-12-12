@@ -235,6 +235,11 @@ final class KkumzJsonAndTextUtils {
         return new ArrayList<>();
     }
 
+    static final String ENGINE_COMMERCE = "SYNC_SHOP";
+    static final String ENGINE_CONTENT = "SYNC_CMS";
+
+    record SiteEngineCapabilities(boolean commerceEnabled, boolean contentEnabled, String derivedSiteType) {}
+
     static boolean hasEngineFeature(List<String> enabledFeatures, List<Map<String, Object>> catalog, String engineCode) {
         if (enabledFeatures == null || enabledFeatures.isEmpty() || catalog == null) {
             return false;
@@ -250,46 +255,57 @@ final class KkumzJsonAndTextUtils {
     }
 
     static boolean hasBothShopAndCmsFeatures(List<String> enabledFeatures, List<Map<String, Object>> catalog) {
-        return hasEngineFeature(enabledFeatures, catalog, "SYNC_SHOP")
-                && hasEngineFeature(enabledFeatures, catalog, "SYNC_CMS");
+        return hasEngineFeature(enabledFeatures, catalog, ENGINE_COMMERCE)
+                && hasEngineFeature(enabledFeatures, catalog, ENGINE_CONTENT);
+    }
+
+    static SiteEngineCapabilities resolveSiteEngineCapabilities(
+            List<String> enabledFeatures,
+            List<Map<String, Object>> catalog,
+            String siteType,
+            Long shopSiteId,
+            Long cmsSiteId
+    ) {
+        boolean hasShopEngine = hasEngineFeature(enabledFeatures, catalog, ENGINE_COMMERCE);
+        boolean hasCmsEngine = hasEngineFeature(enabledFeatures, catalog, ENGINE_CONTENT);
+        String normalizedType = siteType != null ? siteType.trim().toUpperCase(Locale.ROOT) : "HYBRID";
+
+        String derivedType = normalizedType;
+        if (hasShopEngine && hasCmsEngine) {
+            derivedType = "HYBRID";
+        } else if (hasShopEngine) {
+            derivedType = "COMMERCE";
+        } else if (hasCmsEngine) {
+            derivedType = "CMS_SITE";
+        }
+
+        boolean commerceEnabled = shopSiteId != null
+                || "COMMERCE".equals(normalizedType)
+                || "HYBRID".equals(normalizedType)
+                || hasShopEngine;
+        boolean contentEnabled = cmsSiteId != null
+                || "CMS_SITE".equals(normalizedType)
+                || "HYBRID".equals(normalizedType)
+                || hasCmsEngine;
+        return new SiteEngineCapabilities(commerceEnabled, contentEnabled, derivedType);
     }
 
     static boolean isConversationalRawPrompt(String text) {
-        if (text == null || text.isBlank()) {
-            return true;
-        }
-        String t = text.trim();
-        if (t.matches(".*(만들고\\s*싶어요?|구축하고\\s*싶어요?).*")) {
-            return true;
-        }
-        if (t.matches(".*(만들어\\s*줘|만들어\\s*주세요).*")) {
-            return true;
-        }
-        return t.matches(".*(사이트|홈페이지)를?\\s*만들고.*") || t.endsWith("원해");
+        return text == null || text.isBlank();
     }
 
     static String stripConversationalTail(String text) {
-        if (text == null) {
-            return "";
-        }
-        return text.trim()
-                .replaceAll("\\s*(더\\s*화려하게|멋지게)\\s*", " ")
-                .replaceAll("\\s*(예쁘게|깔끔하게)\\s*", " ")
-                .replaceAll("\\s*새로\\s*", " ")
-                .replaceAll("\\s*(홈페이지|웹사이트)를?\\s*", " ")
-                .replaceAll("\\s*(사이트|플랫폼)을?를?\\s*", " ")
-                .replaceAll("\\s*(공식몰|스토어)를?\\s*", " ")
-                .replaceAll("\\s*(만들고\\s*싶어요?|구축하고\\s*싶어요?)\\.?$", "")
-                .replaceAll("\\s*(만들어\\s*주세요|만들어\\s*줘)\\.?$", "")
-                .replaceAll("\\s*(원해요?|부탁해요?)\\.?$", "")
-                .trim();
+        return text == null ? "" : text.trim();
     }
 
     static String cleanConversationalPromptToHeadline(String rawPrompt, String brandName, String category) {
         if (rawPrompt == null || rawPrompt.isBlank()) {
-            return brandName + " 공식 브랜드 & 예약 플랫폼";
+            return brandName + " 공식 브랜드 플랫폼";
         }
-        String cleaned = stripConversationalTail(rawPrompt);
+        String cleaned = rawPrompt.trim();
+        if (cleaned.length() > 72) {
+            cleaned = cleaned.substring(0, 72).trim();
+        }
         if (cleaned.isBlank() || cleaned.equals(brandName)) {
             return brandName + " — " + (category != null && !category.isBlank() && !"AUTO".equalsIgnoreCase(category) ? category : "공식 브랜드 공간");
         }
@@ -627,26 +643,19 @@ final class KkumzJsonAndTextUtils {
         };
     }
 
-    static String classifyAssetType(String requestedType, String origName, String ext, String mimeType) {
+    static boolean isRasterImageAsset(String ext, String mimeType) {
+        return (mimeType != null && mimeType.toLowerCase(Locale.ROOT).startsWith("image/"))
+                || (ext != null && ext.matches("^(jpg|jpeg|png|webp|gif|avif)$"));
+    }
+
+    static String classifyAssetTypeByMediaFormat(String requestedType, String ext, String mimeType) {
         if (requestedType != null && !requestedType.isBlank() && !"AUTO".equalsIgnoreCase(requestedType.trim())) {
             return requestedType.trim().toUpperCase(Locale.ROOT);
         }
-        String lowerName = origName != null ? origName.toLowerCase(Locale.ROOT) : "";
-        if ("svg".equals(ext) || lowerName.contains("logo") || lowerName.matches(".*(로고|심볼).*")) {
+        if ("svg".equals(ext)) {
             return "LOGO";
         }
-        boolean isImg = (mimeType != null && mimeType.toLowerCase(Locale.ROOT).startsWith("image/"))
-                || (ext != null && ext.matches("^(jpg|jpeg|png|webp|gif|avif)$"));
-        if (isImg) {
-            if (lowerName.matches(".*(hero|banner).*") || lowerName.matches(".*(배너|전경).*") || lowerName.matches(".*(외관|대표).*")) {
-                return "HERO";
-            }
-            if (lowerName.matches(".*(prod|item|room).*") || lowerName.matches(".*(상품|객실).*") || lowerName.contains("메뉴")) {
-                return "PRODUCT";
-            }
-            if (lowerName.matches(".*(article|magazine).*") || lowerName.matches(".*(매거진|스토리).*")) {
-                return "ARTICLE";
-            }
+        if (isRasterImageAsset(ext, mimeType)) {
             return "GALLERY";
         }
         return "DOC";

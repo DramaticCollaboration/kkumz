@@ -154,6 +154,20 @@ INSERT INTO kkumz_ai_prompt_template (
     'ACTIVE',
     'admin',
     'admin'
+),
+(
+    'tpl-kkumz-009',
+    'ASSET_AUTO_CLASSIFY',
+    '업로드 브랜드 이미지 자산 용도 AI 자동 분류기',
+    'ASSET_CLASSIFY',
+    'morph-glm53flash',
+    0.10,
+    '당신은 브랜드 웹사이트 자산 분류 전문 AI 에이전트입니다. 업로드된 이미지 파일명, 설명, 프로젝트 맥락을 분석해 가장 적합한 자산 용도 코드 1개(LOGO, HERO, PRODUCT, ARTICLE, GALLERY 중 하나)만 순수 JSON 객체로 반환하십시오. 인사말이나 설명 없이 {"assetType":"HERO|PRODUCT|ARTICLE|GALLERY|LOGO"}만 출력하십시오.',
+    '파일명: {{originalName}}\nMIME: {{mimeType}}\n설명: {{caption}}\n프로젝트명: {{ideaTitle}}\n카테고리: {{category}}\n\n[출력 규칙] {"assetType":"LOGO|HERO|PRODUCT|ARTICLE|GALLERY"} 형태의 순수 JSON 객체만 출력하십시오.',
+    '[]'::jsonb,
+    'ACTIVE',
+    'admin',
+    'admin'
 );
 
 -- 서비스 간 API 연동 액세스키 및 인바운드 인증키 마스터 시드
@@ -208,7 +222,7 @@ INSERT INTO kkumz_api_access_key (
     'INBOUND',
     'EXTERNAL_PARTNER',
     '외부 파트너 & WebIDE SDK 연동 액세스키',
-    'https://kkumz.empasy.com',
+    'http://localhost:9530',
     'ak_kkumz_partner_live_02',
     'sk_kkumz_partner_secret_2026_prod_66',
     '["kkumz:site:runtime", "kkumz:showcase:read"]'::jsonb,
@@ -555,6 +569,25 @@ INSERT INTO sys_prompt_template (
     1,
     'ACTIVE',
     '멀티사이트 프로비저닝 시 업종과 사용자 요청에 맞춘 디자인·섹션·초기 콘텐츠를 생성하는 프롬프트',
+    0,
+    'admin'
+),
+(
+    'prm-kkumz-009',
+    'KKUMZ',
+    'ASSET_AUTO_CLASSIFY',
+    '업로드 브랜드 이미지 자산 용도 AI 자동 분류기',
+    'ASSET_CLASSIFY',
+    'com.empasy.sync.kkumz.domain.KkumzAssetSupport',
+    '당신은 브랜드 웹사이트 자산 분류 전문 AI 에이전트입니다. 업로드된 이미지 파일명, 설명, 프로젝트 맥락을 분석해 가장 적합한 자산 용도 코드 1개(LOGO, HERO, PRODUCT, ARTICLE, GALLERY 중 하나)만 순수 JSON 객체로 반환하십시오. 인사말이나 설명 없이 {"assetType":"HERO|PRODUCT|ARTICLE|GALLERY|LOGO"}만 출력하십시오.',
+    '파일명: {{originalName}}\nMIME: {{mimeType}}\n설명: {{caption}}\n프로젝트명: {{ideaTitle}}\n카테고리: {{category}}\n\n[출력 규칙] {"assetType":"LOGO|HERO|PRODUCT|ARTICLE|GALLERY"} 형태의 순수 JSON 객체만 출력하십시오.',
+    '[{"name":"originalName","type":"STRING","required":true,"defaultValue":"main-banner.jpg","description":"업로드 원본 파일명"},{"name":"mimeType","type":"STRING","required":false,"defaultValue":"image/jpeg","description":"파일 MIME 타입"},{"name":"caption","type":"STRING","required":false,"defaultValue":"브랜드 대표 전경","description":"자산 캡션"},{"name":"ideaTitle","type":"STRING","required":false,"defaultValue":"맑은물 스테이","description":"프로젝트 제목"},{"name":"category","type":"STRING","required":false,"defaultValue":"숙박 · 스테이","description":"업종 카테고리"}]'::jsonb,
+    '{"assetType":"HERO"}',
+    'morph-glm53flash',
+    0.10,
+    1,
+    'ACTIVE',
+    '업로드된 브랜드 이미지 파일의 용도(LOGO/HERO/PRODUCT/ARTICLE/GALLERY)를 AI 추론으로 자동 분류하는 프롬프트',
     0,
     'admin'
 );

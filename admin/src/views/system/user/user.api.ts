@@ -165,7 +165,7 @@ export const getAllRolesList = async (params) => {
 /**
  * 지정된 사용자 담당부서 확보
  */
-export const getUserDepartList = async (_params) => [];
+export const getUserDepartList = (params) => defHttp.get({ url: Api.userDepartList, params });
 /**
  * 모든 직업을 얻으세요
  */

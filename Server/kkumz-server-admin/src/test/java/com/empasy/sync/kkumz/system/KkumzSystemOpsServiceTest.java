@@ -180,4 +180,74 @@ class KkumzSystemOpsServiceTest {
         verify(jdbcTemplate).update(anyString(), eq("/kkumz/sites"), eq("kkumz/sites/index"), eq(true));
         assertThat(result).containsEntry("url", "/kkumz/sites");
     }
+
+    @Test
+    void saveMessageTemplatePreservesExistingFieldsOnPartialStatusToggle() {
+        Map<String, Object> existing = new LinkedHashMap<>();
+        existing.put("id", "msgtpl-kkumz-001");
+        existing.put("template_name", "사이트 배포 완료 알림");
+        existing.put("template_code", "KKUMZ_SITE_DEPLOYED");
+        existing.put("template_type", "4");
+        existing.put("template_content", "배포 완료");
+        existing.put("template_test_json", "{}");
+        existing.put("use_status", "1");
+
+        when(jdbcTemplate.queryForList(anyString(), eq("msgtpl-kkumz-001"))).thenReturn(List.of(existing));
+
+        SaveMessageTemplateRequest partialToggle = SaveMessageTemplateRequest.builder()
+                .id("msgtpl-kkumz-001")
+                .useStatus("0")
+                .build();
+
+        Map<String, Object> result = service.saveMessageTemplate(partialToggle, true);
+
+        assertThat(result)
+                .containsEntry("id", "msgtpl-kkumz-001")
+                .containsEntry("templateCode", "KKUMZ_SITE_DEPLOYED")
+                .containsEntry("useStatus", "0");
+        verify(jdbcTemplate).update(
+                anyString(),
+                eq("사이트 배포 완료 알림"),
+                eq("KKUMZ_SITE_DEPLOYED"),
+                eq("4"),
+                eq("배포 완료"),
+                eq("{}"),
+                eq("0"),
+                eq("msgtpl-kkumz-001")
+        );
+    }
+
+    @Test
+    void queryDepartTreeListBuildsParentChildHierarchy() {
+        Map<String, Object> root = new LinkedHashMap<>();
+        root.put("id", "dept-1");
+        root.put("parent_id", null);
+        root.put("depart_name", "본부");
+        root.put("org_code", "HQ");
+        root.put("org_category", "1");
+        root.put("depart_order", 1);
+        root.put("status", "1");
+        root.put("child_count", 1L);
+
+        Map<String, Object> child = new LinkedHashMap<>();
+        child.put("id", "dept-2");
+        child.put("parent_id", "dept-1");
+        child.put("depart_name", "모더레이션팀");
+        child.put("org_code", "MOD");
+        child.put("org_category", "2");
+        child.put("depart_order", 2);
+        child.put("status", "1");
+        child.put("child_count", 0L);
+
+        when(jdbcTemplate.queryForList(anyString())).thenReturn(List.of(root, child));
+
+        List<Map<String, Object>> tree = service.queryDepartTreeList();
+
+        assertThat(tree).hasSize(1);
+        assertThat(tree.get(0)).containsEntry("id", "dept-1").containsEntry("isLeaf", false);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> children = (List<Map<String, Object>>) tree.get(0).get("children");
+        assertThat(children).hasSize(1);
+        assertThat(children.get(0)).containsEntry("id", "dept-2").containsEntry("isLeaf", true);
+    }
 }

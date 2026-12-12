@@ -732,10 +732,13 @@ watch(
     }
     loadLoungeData();
   },
-  { immediate: true },
 );
 
 onMounted(async () => {
+  if (kkumzAuth.user) {
+    newComment.value.username = kkumzAuth.user.username || '';
+    newComment.value.displayName = kkumzAuth.user.realname || kkumzAuth.user.username || '';
+  }
   await loadProjectDirectory();
   await loadLoungeData();
 });

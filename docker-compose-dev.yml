@@ -15,9 +15,9 @@ services:
       - "443:443"
       - "443:443/udp"
     environment:
-      DOMAIN_KKUMZ: ${DOMAIN_KKUMZ:-kkumz.empasy.io}
-      DOMAIN_KKUMZ_ADMIN: ${DOMAIN_KKUMZ_ADMIN:-kkumz-admin.empasy.io}
-      ACME_EMAIL: ${ACME_EMAIL:-admin@empasy.io}
+      DOMAIN_KKUMZ: ${DOMAIN_KKUMZ:-kkumz.local}
+      DOMAIN_KKUMZ_ADMIN: ${DOMAIN_KKUMZ_ADMIN:-kkumz-admin.local}
+      ACME_EMAIL: ${ACME_EMAIL:-admin@kkumz.local}
     volumes:
       - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

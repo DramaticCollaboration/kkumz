@@ -9,12 +9,12 @@
           <span class="font-mono text-xs font-bold text-slate-700">/s/{{ record.siteSlug }}</span>
         </template>
         <template v-else-if="column.key === 'siteType'">
-          <Tag :color="record.siteType === 'COMMERCE' ? 'blue' : record.siteType === 'HYBRID' ? 'default' : 'green'">
+          <Tag>
             {{ record.siteType === 'COMMERCE' ? t('appUi.kfe990b2f') : record.siteType === 'HYBRID' ? t('appUi.k55479f2f') : t('appUi.k59d1dd90') }}
           </Tag>
         </template>
         <template v-else-if="column.key === 'deployMode'">
-          <Tag :color="record.deployMode === 'CUSTOM_BUNDLE' ? 'default' : 'default'">
+          <Tag>
             {{ record.deployMode === 'CUSTOM_BUNDLE' ? t('appUi.k8bb944fb') : t('appUi.k2f258cb1') }} (v{{ record.activeVersion }})
           </Tag>
         </template>
@@ -23,30 +23,30 @@
             {{ record.status === 'ACTIVE' ? t('appUi.kf567a95a') : t('appUi.k340d4e47') }}
           </Tag>
         </template>
-        <template v-else-if="column.key === 'action'">
-          <TableAction
-            :actions="[
-              {
-                label: record.status === 'ACTIVE' ? t('appUi.k825c8915') : t('appUi.k105ee254'),
-                icon: record.status === 'ACTIVE' ? 'ant-design:stop-outlined' : 'ant-design:check-circle-outlined',
-                color: record.status === 'ACTIVE' ? 'warning' : 'success',
-                popConfirm: {
-                  title: record.status === 'ACTIVE' ? t('appUi.k89d3814a') : t('appUi.k2e5ef435'),
-                  confirm: handleToggleStatus.bind(null, record),
-                },
+      </template>
+      <template #action="{ record }">
+        <TableAction
+          :actions="[
+            {
+              label: record.status === 'ACTIVE' ? t('appUi.k825c8915') : t('appUi.k105ee254'),
+              icon: record.status === 'ACTIVE' ? 'ant-design:stop-outlined' : 'ant-design:check-circle-outlined',
+              color: record.status === 'ACTIVE' ? 'warning' : 'success',
+              popConfirm: {
+                title: record.status === 'ACTIVE' ? t('appUi.k89d3814a') : t('appUi.k2e5ef435'),
+                confirm: handleToggleStatus.bind(null, record),
               },
-              {
-                label: t('appUi.k31fa871d'),
-                icon: 'ant-design:rollback-outlined',
-                ifShow: () => record.activeVersion > 1,
-                popConfirm: {
-                  title: t('appUi.k9c88f568'),
-                  confirm: handleRollback.bind(null, record),
-                },
+            },
+            {
+              label: t('appUi.k31fa871d'),
+              icon: 'ant-design:rollback-outlined',
+              ifShow: () => record.activeVersion > 1,
+              popConfirm: {
+                title: t('appUi.k9c88f568'),
+                confirm: handleRollback.bind(null, record),
               },
-            ]"
-          />
-        </template>
+            },
+          ]"
+        />
       </template>
     </BasicTable>
   </div>
@@ -68,6 +68,7 @@
     rowKey: 'id',
     useSearchForm: true,
     showTableSetting: true,
+    showIndexColumn: false,
     bordered: true,
     formConfig: {
       labelWidth: 90,
@@ -92,21 +93,22 @@
       ],
     },
     columns: [
-      { title: t('appUi.kd2ba3ac7'), dataIndex: 'logoSvg', key: 'logoSvg', width: 120 },
-      { title: t('appUi.ke4171b02'), dataIndex: 'siteName', width: 170 },
-      { title: t('appUi.k3b4a102e'), dataIndex: 'siteSlug', key: 'siteSlug', width: 150 },
-      { title: t('appUi.k73456d62'), dataIndex: 'siteType', key: 'siteType', width: 150 },
-      { title: t('appUi.ka39b046b'), dataIndex: 'deployMode', key: 'deployMode', width: 170 },
-      { title: t('appUi.k27b3430a'), dataIndex: 'ownerUsername', width: 120 },
-      { title: t('appUi.k274b7b80'), dataIndex: 'viewCount', width: 90 },
-      { title: t('appUi.k224a2886'), dataIndex: 'likeCount', width: 90 },
-      { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 150 },
+      { title: t('appUi.kd2ba3ac7'), dataIndex: 'logoSvg', key: 'logoSvg', width: 115 },
+      { title: t('appUi.ke4171b02'), dataIndex: 'siteName', width: 155 },
+      { title: t('appUi.k3b4a102e'), dataIndex: 'siteSlug', key: 'siteSlug', width: 145 },
+      { title: t('appUi.k73456d62'), dataIndex: 'siteType', key: 'siteType', width: 140 },
+      { title: t('appUi.ka39b046b'), dataIndex: 'deployMode', key: 'deployMode', width: 165 },
+      { title: t('appUi.k27b3430a'), dataIndex: 'ownerUsername', width: 115 },
+      { title: t('appUi.k274b7b80'), dataIndex: 'viewCount', width: 90, defaultHidden: true },
+      { title: t('appUi.k224a2886'), dataIndex: 'likeCount', width: 90, defaultHidden: true },
+      { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 105 },
     ],
     actionColumn: {
       width: 190,
       title: t('appUi.kc29fba5a'),
       dataIndex: 'action',
       slots: { customRender: 'action' },
+      fixed: 'right',
     },
   });
 

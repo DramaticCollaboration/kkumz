@@ -133,4 +133,70 @@ public class KkumzSystemDTO {
         private Integer sortOrder;
         private Integer status;
     }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class RecycleBinRequest {
+        private String userIds;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class FrozenBatchRequest {
+        private String ids;
+        private Integer status;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class ChangePasswordRequest {
+        private String username;
+        private String password;
+        private String confirmpassword;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class AddUserRoleRequest {
+        private String roleId;
+        private List<String> userIdList;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class SaveDataRuleRequest {
+        private String id;
+        private String permissionId;
+        private String ruleName;
+        private String ruleColumn;
+        private String ruleConditions;
+        private String ruleValue;
+        private String status;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class SaveRoleDataRuleRequest {
+        private String roleId;
+        private String permissionId;
+        private String dataRuleIds;
+    }
 }

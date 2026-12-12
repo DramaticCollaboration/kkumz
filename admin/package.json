@@ -2,8 +2,8 @@
   "name": "@empasy/kkumz-admin",
   "version": "2.6.0",
   "author": {
-    "name": "Empasy",
-    "email": "poh@empasy.com"
+    "name": "Kkumz Platform Team",
+    "email": "support@kkumz.local"
   },
   "scripts": {
     "pinstall": "pnpm install",
@@ -197,7 +197,7 @@
   "bugs": {
     "url": "https://github.com/syncboot/syncboot-vue3/issues"
   },
-  "homepage": "https://doc.empasy.com",
+  "homepage": "https://kkumz.local/docs",
   "engines": {
     "node": ">=24.0.0"
   },

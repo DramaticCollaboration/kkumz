@@ -231,6 +231,8 @@ const draftSitesCount = computed(
 );
 const totalLikesCount = computed(() => mySites.value.reduce((acc, s) => acc + (s.likeCount || 0), 0));
 
+let workspaceLoading = false;
+
 async function loadWorkspace() {
   if (!isAuthenticated.value) {
     ideas.value = [];
@@ -238,6 +240,9 @@ async function loadWorkspace() {
     pendingApplicants.value = [];
     return;
   }
+  if (workspaceLoading) return;
+  workspaceLoading = true;
+  try {
   const fetchedIdeas = (await kkumzApi.listIdeas({ mineOnly: true })) || [];
   ideas.value = fetchedIdeas;
 
@@ -284,6 +289,9 @@ async function loadWorkspace() {
     }
   }
   pendingApplicants.value = applicants;
+  } finally {
+    workspaceLoading = false;
+  }
 }
 
 watch(
@@ -376,7 +384,7 @@ onMounted(() => {
 }
 .idea-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(380px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
   gap: 18px;
 }
 .idea-card {
@@ -589,5 +597,35 @@ onMounted(() => {
   margin: 0;
   font-size: 13px;
   color: #475569;
+}
+@media (max-width: 900px) {
+  .kpi-row {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px;
+  }
+}
+@media (max-width: 768px) {
+  .ws-header {
+    padding: 20px 16px;
+  }
+  .ws-header h1 {
+    font-size: 20px;
+  }
+  .ws-section {
+    padding: 18px 14px;
+  }
+  .idea-grid {
+    grid-template-columns: 1fr;
+  }
+  .idea-top,
+  .idea-meta,
+  .applicant-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .idea-badges {
+    flex-wrap: wrap;
+  }
 }
 </style>

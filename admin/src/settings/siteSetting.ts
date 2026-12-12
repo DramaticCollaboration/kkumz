@@ -1,8 +1,8 @@
 // github repo url
-export const GITHUB_URL = 'https://github.com/DramaticCollaboration/Kkumz.git';
+export const GITHUB_URL = ((import.meta as any).env?.VITE_REPO_URL as string | undefined)?.trim() || '';
 
-// vue-sync-admin-next-doc
-export const DOC_URL = 'https://doc.empasy.com';
+// docs url
+export const DOC_URL = ((import.meta as any).env?.VITE_DOC_URL as string | undefined)?.trim() || '';
 
 // site url
-export const SITE_URL = 'http://www.empasy.com';
+export const SITE_URL = ((import.meta as any).env?.VITE_SITE_URL as string | undefined)?.trim() || '';

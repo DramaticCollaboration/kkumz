@@ -7,15 +7,15 @@
       </template>
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'direction'">
-          <Tag :color="record.direction === 'OUTBOUND' ? 'indigo' : 'default'">
+          <Tag>
             {{ record.direction === 'OUTBOUND' ? t('appUi.k10bffc65') : t('appUi.k903fdd13') }}
           </Tag>
         </template>
         <template v-else-if="column.key === 'serviceCode'">
-          <Tag :color="serviceColor(record.serviceCode)">
+          <Tag>
             {{ record.serviceCode }}
           </Tag>
-          <div v-if="record.baseUrl" class="text-xs font-mono text-gray-500 mt-1">
+          <div v-if="record.baseUrl" class="text-xs font-mono text-gray-500 mt-1 truncate" :title="record.baseUrl">
             {{ record.baseUrl }}
           </div>
         </template>
@@ -40,8 +40,11 @@
         </template>
         <template v-else-if="column.key === 'scopes'">
           <div class="flex flex-wrap gap-1">
-            <Tag v-for="scope in record.scopes || []" :key="scope" color="blue">
+            <Tag v-for="scope in (record.scopes || []).slice(0, 2)" :key="scope">
               {{ scope }}
+            </Tag>
+            <Tag v-if="(record.scopes || []).length > 2">
+              +{{ (record.scopes || []).length - 2 }}
             </Tag>
           </div>
         </template>
@@ -50,47 +53,29 @@
             {{ record.status === 'ACTIVE' ? t('appUi.k7964be1a') : t('appUi.kd73ce22f') }}
           </Tag>
         </template>
-        <template v-else-if="column.key === 'action'">
-          <TableAction
-            :actions="[
-              {
-                label: t('appUi.kb7a09430'),
-                icon: 'ant-design:api-outlined',
-                onClick: handleVerify.bind(null, record),
+      </template>
+      <template #action="{ record }">
+        <TableAction
+          :actions="[
+            {
+              label: t('appUi.kb7a09430'),
+              onClick: handleVerify.bind(null, record),
+            },
+            {
+              label: t('appUi.kd482e14b'),
+              onClick: handleEdit.bind(null, record),
+            },
+            {
+              label: record.status === 'ACTIVE' ? t('appUi.k9cb606b2') : t('appUi.kbbf831ad'),
+              color: record.status === 'ACTIVE' ? 'warning' : 'success',
+              popConfirm: {
+                title: record.status === 'ACTIVE' ? t('appUi.ke1afc124') : t('appUi.k4ad5c539'),
+                confirm: handleToggleStatus.bind(null, record),
               },
-              {
-                label: t('appUi.kb0678b3d'),
-                icon: 'ant-design:sync-outlined',
-                popConfirm: {
-                  title: t('appUi.k97591ea5'),
-                  confirm: handleRotate.bind(null, record),
-                },
-              },
-              {
-                label: t('appUi.kd482e14b'),
-                icon: 'ant-design:edit-outlined',
-                onClick: handleEdit.bind(null, record),
-              },
-              {
-                label: record.status === 'ACTIVE' ? t('appUi.k9cb606b2') : t('appUi.kbbf831ad'),
-                color: record.status === 'ACTIVE' ? 'warning' : 'success',
-                popConfirm: {
-                  title: record.status === 'ACTIVE' ? t('appUi.ke1afc124') : t('appUi.k4ad5c539'),
-                  confirm: handleToggleStatus.bind(null, record),
-                },
-              },
-              {
-                label: t('appUi.kfc81e222'),
-                icon: 'ant-design:delete-outlined',
-                color: 'error',
-                popConfirm: {
-                  title: t('appUi.k5cd8a8b2'),
-                  confirm: handleDelete.bind(null, record),
-                },
-              },
-            ]"
-          />
-        </template>
+            },
+          ]"
+          :dropDownActions="getDropDownAction(record)"
+        />
       </template>
     </BasicTable>
     <ApiKeyModal @register="registerModal" @success="reload" />
@@ -100,7 +85,7 @@
 <script lang="ts" setup>
   import { reactive } from 'vue';
   import { Tag } from 'ant-design-vue';
-  import { BasicTable, useTable, TableAction } from '/@/components/Table';
+  import { BasicTable, useTable, TableAction, type ActionItem } from '/@/components/Table';
   import { useModal } from '/@/components/Modal';
   import { useMessage } from '/@/hooks/web/useMessage';
   import {
@@ -124,6 +109,7 @@
     rowKey: 'id',
     useSearchForm: true,
     showTableSetting: true,
+    showIndexColumn: false,
     bordered: true,
     formConfig: {
       labelWidth: 95,
@@ -168,29 +154,23 @@
       ],
     },
     columns: [
-      { title: t('appUi.kb553f730'), dataIndex: 'direction', key: 'direction', width: 170 },
-      { title: t('appUi.k0a69e043'), dataIndex: 'serviceCode', key: 'serviceCode', width: 210 },
-      { title: t('appUi.k6fb40084'), dataIndex: 'keyName', width: 220 },
-      { title: 'Access Key / Secret Key', dataIndex: 'accessKey', key: 'credentials', width: 320 },
-      { title: t('appUi.ke3a01397'), dataIndex: 'scopes', key: 'scopes', width: 240 },
-      { title: t('appUi.kf2caa8d8'), dataIndex: 'callCount', width: 110, customRender: ({ record }) => t('appUi.kf93445e7', { p0: record.callCount || 0, p1: record.rateLimitPerMin }) },
-      { title: t('appUi.k7147a142'), dataIndex: 'lastUsedAt', width: 155 },
-      { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 105 },
+      { title: t('appUi.kb553f730'), dataIndex: 'direction', key: 'direction', width: 150 },
+      { title: t('appUi.k0a69e043'), dataIndex: 'serviceCode', key: 'serviceCode', width: 185 },
+      { title: t('appUi.k6fb40084'), dataIndex: 'keyName', width: 180, ellipsis: true },
+      { title: 'Access Key / Secret Key', dataIndex: 'accessKey', key: 'credentials', width: 275 },
+      { title: t('appUi.ke3a01397'), dataIndex: 'scopes', key: 'scopes', width: 220, defaultHidden: true },
+      { title: t('appUi.kf2caa8d8'), dataIndex: 'callCount', width: 110, defaultHidden: true, customRender: ({ record }) => t('appUi.kf93445e7', { p0: record.callCount || 0, p1: record.rateLimitPerMin }) },
+      { title: t('appUi.k7147a142'), dataIndex: 'lastUsedAt', width: 155, defaultHidden: true },
+      { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 85 },
     ],
     actionColumn: {
-      width: 310,
+      width: 235,
       title: t('appUi.k7ed11b5a'),
       dataIndex: 'action',
       slots: { customRender: 'action' },
+      fixed: 'right',
     },
   });
-
-  function serviceColor(code: string) {
-    if (code === 'SYNC_CMS') return 'default';
-    if (code === 'SYNC_SHOP') return 'blue';
-    if (code === 'SYNC_VERSE') return 'default';
-    return 'orange';
-  }
 
   function maskSecret(secret?: string) {
     if (!secret) return '********';
@@ -250,5 +230,25 @@
     await deleteAdminApiKey(record.id);
     createMessage.success(t('appUi.kfff77ba4'));
     reload();
+  }
+
+  function getDropDownAction(record: Recordable): ActionItem[] {
+    return [
+      {
+        label: t('appUi.kb0678b3d'),
+        popConfirm: {
+          title: t('appUi.k97591ea5'),
+          confirm: handleRotate.bind(null, record),
+        },
+      },
+      {
+        label: t('appUi.kfc81e222'),
+        color: 'error',
+        popConfirm: {
+          title: t('appUi.k5cd8a8b2'),
+          confirm: handleDelete.bind(null, record),
+        },
+      },
+    ];
   }
 </script>

@@ -747,7 +747,7 @@ class KkumzCommunityAndAdminSupport {
             params.add(kw);
             params.add(kw);
         }
-        sql.append(" ORDER BY s.created_at DESC");
+        sql.append(" ORDER BY s.active_version DESC, s.like_count DESC, s.created_at DESC");
         List<Map<String, Object>> rows = root.jdbcTemplate().queryForList(sql.toString(), params.toArray());
         List<Map<String, Object>> list = new ArrayList<>(rows.size());
         for (Map<String, Object> raw : rows) {

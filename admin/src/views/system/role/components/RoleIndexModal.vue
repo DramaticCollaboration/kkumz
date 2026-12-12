@@ -1,6 +1,8 @@
 <template>
   <BasicModal v-bind="$attrs" @register="registerModal" :title="t('appUi.kddd89b73')" @ok="handleSubmit" width="40%">
-    <BasicForm @register="registerForm" />
+    <div class="p-2">
+      <BasicForm @register="registerForm" />
+    </div>
   </BasicModal>
 </template>
 

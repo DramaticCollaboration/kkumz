@@ -180,9 +180,10 @@ class KkumzStorefrontRuntimeSupport {
         Long shopSiteId = site.get("shopSiteId") != null ? ((Number) site.get("shopSiteId")).longValue() : null;
         Long cmsSiteId = site.get("cmsSiteId") != null ? ((Number) site.get("cmsSiteId")).longValue() : null;
 
+        SiteEngineCapabilities capabilities = resolveSiteEngineCapabilities(
+                enabledFeatures, catalog, siteType, shopSiteId, cmsSiteId);
         Map<String, Object> commerceData = Map.of();
-        if (shopSiteId != null || "COMMERCE".equalsIgnoreCase(siteType) || "HYBRID".equalsIgnoreCase(siteType)
-                || hasEngineFeature(enabledFeatures, catalog, "SYNC_SHOP")) {
+        if (capabilities.commerceEnabled()) {
             commerceData = loadCommerceData(shopSiteId, resolvedSlug);
             runtime.put("commerce", commerceData);
             List<Map<String, Object>> skuList = commerceData.get("skus") instanceof List<?> sl
@@ -209,8 +210,7 @@ class KkumzStorefrontRuntimeSupport {
             }
         }
 
-        if (cmsSiteId != null || "CMS_SITE".equalsIgnoreCase(siteType) || "HYBRID".equalsIgnoreCase(siteType)
-                || hasEngineFeature(enabledFeatures, catalog, "SYNC_CMS")) {
+        if (capabilities.contentEnabled()) {
             Map<String, Object> cmsData = loadCmsData(cmsSiteId, resolvedSlug);
             runtime.put("cms", cmsData);
             if (cmsData.get("articles") instanceof List<?> aList) {

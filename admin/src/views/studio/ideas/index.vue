@@ -3,38 +3,38 @@
     <BasicTable @register="registerTable">
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'logoSvg'">
-          <div class="w-24 h-9 rounded bg-slate-50 border border-slate-200 flex items-center justify-center p-1 overflow-hidden mx-auto" v-html="record.logoSvg"></div>
+          <div class="w-24 h-9 rounded bg-slate-50 border border-slate-200 flex items-center justify-center p-1 overflow-hidden mx-auto" v-html="record.selectedLogoSvg || record.logoSvg"></div>
         </template>
         <template v-else-if="column.key === 'siteType'">
-          <Tag :color="record.siteType === 'COMMERCE' ? 'blue' : record.siteType === 'HYBRID' ? 'default' : 'green'">
+          <Tag>
             {{ record.siteType === 'COMMERCE' ? t('appUi.kfe990b2f') : record.siteType === 'HYBRID' ? t('appUi.k55479f2f') : t('appUi.k59d1dd90') }}
           </Tag>
         </template>
         <template v-else-if="column.key === 'status'">
-          <Tag :color="record.status === 'DEPLOYED' ? 'success' : 'processing'">
-            {{ record.status }} (v{{ record.currentVersionNo }})
+          <Tag :color="record.status === 'DEPLOYED' || record.status === 'PUBLISHED' ? 'success' : 'processing'">
+            {{ record.status }} (v{{ record.currentVersionNo || record.currentStep || 1 }})
           </Tag>
         </template>
-        <template v-else-if="column.key === 'action'">
-          <TableAction
-            :actions="[
-              {
-                label: t('appUi.k1a7a1ad2'),
-                icon: 'ant-design:eye-outlined',
-                onClick: handleDetail.bind(null, record),
+      </template>
+      <template #action="{ record }">
+        <TableAction
+          :actions="[
+            {
+              label: t('appUi.k1a7a1ad2'),
+              icon: 'ant-design:eye-outlined',
+              onClick: handleDetail.bind(null, record),
+            },
+            {
+              label: t('appUi.kfc81e222'),
+              icon: 'ant-design:delete-outlined',
+              color: 'error',
+              popConfirm: {
+                title: t('appUi.kc2172bf9'),
+                confirm: handleDelete.bind(null, record),
               },
-              {
-                label: t('appUi.kfc81e222'),
-                icon: 'ant-design:delete-outlined',
-                color: 'error',
-                popConfirm: {
-                  title: t('appUi.kc2172bf9'),
-                  confirm: handleDelete.bind(null, record),
-                },
-              },
-            ]"
-          />
-        </template>
+            },
+          ]"
+        />
       </template>
     </BasicTable>
     <IdeaDetailModal @register="registerDetailModal" />
@@ -60,6 +60,7 @@
     rowKey: 'id',
     useSearchForm: true,
     showTableSetting: true,
+    showIndexColumn: false,
     bordered: true,
     formConfig: {
       labelWidth: 90,
@@ -84,20 +85,21 @@
       ],
     },
     columns: [
-      { title: t('appUi.kd2ba3ac7'), dataIndex: 'logoSvg', key: 'logoSvg', width: 120 },
-      { title: t('appUi.ke4171b02'), dataIndex: 'selectedBrandName', width: 160 },
-      { title: t('appUi.k40c5662e'), dataIndex: 'siteSlug', width: 140 },
-      { title: t('appUi.ke4057e06'), dataIndex: 'title', width: 260 },
-      { title: t('appUi.k73456d62'), dataIndex: 'siteType', key: 'siteType', width: 150 },
-      { title: t('appUi.k0be45e6f'), dataIndex: 'authorDisplayName', width: 120 },
+      { title: t('appUi.kd2ba3ac7'), dataIndex: 'selectedLogoSvg', key: 'logoSvg', width: 115 },
+      { title: t('appUi.ke4171b02'), dataIndex: 'selectedBrandName', width: 145 },
+      { title: t('appUi.k40c5662e'), dataIndex: 'selectedSiteSlug', width: 140, customRender: ({ record }) => record.selectedSiteSlug || record.siteSlug || '-' },
+      { title: t('appUi.ke4057e06'), dataIndex: 'title', width: 225, ellipsis: true },
+      { title: t('appUi.k73456d62'), dataIndex: 'siteType', key: 'siteType', width: 135 },
+      { title: t('appUi.k0be45e6f'), dataIndex: 'authorDisplayName', width: 115 },
       { title: t('appUi.kf34625a7'), dataIndex: 'status', key: 'status', width: 130 },
-      { title: t('appUi.k92436d1b'), dataIndex: 'createdAt', width: 160 },
+      { title: t('appUi.k92436d1b'), dataIndex: 'createdAt', width: 160, defaultHidden: true },
     ],
     actionColumn: {
-      width: 170,
+      width: 155,
       title: t('appUi.kc29fba5a'),
       dataIndex: 'action',
       slots: { customRender: 'action' },
+      fixed: 'right',
     },
   });
 

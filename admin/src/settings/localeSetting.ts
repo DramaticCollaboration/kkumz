@@ -45,8 +45,9 @@ export function setLocaleCookie(locale: LocaleType): void {
   const maxAge = 60 * 60 * 24 * 365;
   let cookie = `${LOCALE_COOKIE_NAME}=${encodeURIComponent(normalized)}; Path=/; Max-Age=${maxAge}; SameSite=Lax`;
   const host = typeof window !== 'undefined' ? window.location.hostname : '';
-  if (host && host.endsWith('.empasy.io')) {
-    cookie += '; Domain=.empasy.io';
+  const cookieDomain = ((import.meta as any).env?.VITE_COOKIE_DOMAIN as string | undefined)?.trim() || '';
+  if (cookieDomain && host && host.endsWith(cookieDomain)) {
+    cookie += `; Domain=${cookieDomain}`;
   }
   document.cookie = cookie;
 }

@@ -7,6 +7,9 @@ import com.empasy.sync.kkumz.config.AuthCaptchaPolicy;
 import com.empasy.sync.kkumz.system.KkumzSystemDTO.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -64,7 +67,11 @@ public class KkumzSystemController {
     }
 
     @GetMapping("/logout")
-    public Result<String> logout() {
+    public Result<String> logout(
+            @RequestHeader(value = "X-Access-Token", required = false) String xAccessToken,
+            @RequestHeader(value = "Authorization", required = false) String authorization
+    ) {
+        systemService.logout(xAccessToken, authorization);
         return Result.OK("");
     }
 
@@ -101,7 +108,7 @@ public class KkumzSystemController {
 
     private String resolveUsername(String xAccessToken, String authorization) {
         String extracted = KkumzSystemService.extractUsernameFromToken(xAccessToken, authorization);
-        if (extracted != null && !extracted.isBlank()) {
+        if (extracted != null && !extracted.isBlank() && !systemService.isSessionRevoked(xAccessToken, authorization)) {
             return extracted;
         }
         throw new SecurityException("[401] " + SyncMessageResolver.resolve("auth.login.required"));
@@ -133,6 +140,88 @@ public class KkumzSystemController {
         return Result.OK(SyncMessageResolver.resolve("common.delete.success"), null);
     }
 
+    @GetMapping("/user/exportXls")
+    public ResponseEntity<byte[]> exportUsers(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer status
+    ) {
+        return csvResponse("users.csv", systemService.exportUsersCsv(keyword, status));
+    }
+
+    @GetMapping("/user/recycleBin")
+    public Result<Map<String, Object>> listUserRecycleBin(
+            @RequestParam(defaultValue = "1") int pageNo,
+            @RequestParam(defaultValue = "20") int pageSize
+    ) {
+        return Result.OK(systemService.listUserRecycleBin(pageNo, pageSize));
+    }
+
+    @PutMapping("/user/putRecycleBin")
+    public Result<String> putUserRecycleBin(@RequestBody RecycleBinRequest request) {
+        systemService.restoreUsersFromRecycleBin(request != null ? request.getUserIds() : null);
+        return Result.OK(SyncMessageResolver.resolve("common.update.success"), null);
+    }
+
+    @DeleteMapping("/user/deleteRecycleBin")
+    public Result<String> deleteUserRecycleBin(@RequestParam String userIds) {
+        systemService.deleteUsersPermanently(userIds);
+        return Result.OK(SyncMessageResolver.resolve("common.delete.success"), null);
+    }
+
+    @PutMapping("/user/frozenBatch")
+    public Result<String> frozenUserBatch(@RequestBody FrozenBatchRequest request) {
+        systemService.frozenUsersBatch(
+                request != null ? request.getIds() : null,
+                request != null ? request.getStatus() : null
+        );
+        return Result.OK(SyncMessageResolver.resolve("common.update.success"), null);
+    }
+
+    @PutMapping("/user/changePassword")
+    public Result<String> changeUserPassword(@RequestBody ChangePasswordRequest request) {
+        systemService.changeUserPassword(
+                request != null ? request.getUsername() : null,
+                request != null ? request.getPassword() : null
+        );
+        return Result.OK(SyncMessageResolver.resolve("common.update.success"), null);
+    }
+
+    @GetMapping("/user/userRoleList")
+    public Result<Map<String, Object>> listUsersByRole(
+            @RequestParam String roleId,
+            @RequestParam(required = false) String username,
+            @RequestParam(defaultValue = "1") int pageNo,
+            @RequestParam(defaultValue = "20") int pageSize
+    ) {
+        return Result.OK(systemService.listUsersByRole(roleId, username, pageNo, pageSize));
+    }
+
+    @PostMapping("/user/addSysUserRole")
+    public Result<String> addSysUserRole(@RequestBody AddUserRoleRequest request) {
+        systemService.addUsersToRole(
+                request != null ? request.getRoleId() : null,
+                request != null ? request.getUserIdList() : null
+        );
+        return Result.OK(SyncMessageResolver.resolve("common.save.success"), null);
+    }
+
+    @DeleteMapping("/user/deleteUserRole")
+    public Result<String> deleteUserRole(@RequestParam String roleId, @RequestParam String userId) {
+        systemService.deleteUserRole(roleId, userId);
+        return Result.OK(SyncMessageResolver.resolve("common.delete.success"), null);
+    }
+
+    @DeleteMapping("/user/deleteUserRoleBatch")
+    public Result<String> deleteUserRoleBatch(@RequestParam String roleId, @RequestParam String userIds) {
+        systemService.deleteUserRoleBatch(roleId, userIds);
+        return Result.OK(SyncMessageResolver.resolve("common.delete.success"), null);
+    }
+
+    @GetMapping("/user/userDepartList")
+    public Result<List<Map<String, Object>>> listUserDeparts(@RequestParam(required = false) String userId) {
+        return Result.OK(systemService.listUserDeparts(userId));
+    }
+
     @GetMapping("/role/list")
     public Result<Map<String, Object>> listRoles(
             @RequestParam(required = false) String keyword,
@@ -158,6 +247,29 @@ public class KkumzSystemController {
         return Result.OK(SyncMessageResolver.resolve("common.delete.success"), null);
     }
 
+    @GetMapping("/role/exportXls")
+    public ResponseEntity<byte[]> exportRoles(@RequestParam(required = false) String keyword) {
+        return csvResponse("roles.csv", systemService.exportRolesCsv(keyword));
+    }
+
+    @GetMapping("/role/datarule/{functionId}/{roleId}")
+    public Result<Map<String, Object>> queryRoleDataRule(
+            @PathVariable String functionId,
+            @PathVariable String roleId
+    ) {
+        return Result.OK(systemService.queryRoleDataRule(functionId, roleId));
+    }
+
+    @PostMapping("/role/datarule")
+    public Result<String> saveRoleDataRule(@RequestBody SaveRoleDataRuleRequest request) {
+        systemService.saveRoleDataRule(
+                request != null ? request.getRoleId() : null,
+                request != null ? request.getPermissionId() : null,
+                request != null ? request.getDataRuleIds() : null
+        );
+        return Result.OK(SyncMessageResolver.resolve("common.save.success"), null);
+    }
+
     @GetMapping("/permission/list")
     public Result<List<Map<String, Object>>> listPermissions() {
         return Result.OK(systemService.listPermissions());
@@ -177,5 +289,37 @@ public class KkumzSystemController {
     public Result<String> deletePermission(@PathVariable String id) {
         systemService.deletePermission(id);
         return Result.OK(SyncMessageResolver.resolve("common.delete.success"), null);
+    }
+
+    @GetMapping("/permission/queryPermissionRule")
+    public Result<List<Map<String, Object>>> queryPermissionRules(
+            @RequestParam(required = false) String permissionId,
+            @RequestParam(required = false) String ruleName,
+            @RequestParam(required = false) String ruleValue
+    ) {
+        return Result.OK(systemService.listPermissionDataRules(permissionId, ruleName, ruleValue));
+    }
+
+    @PostMapping("/permission/addPermissionRule")
+    public Result<Map<String, Object>> addPermissionRule(@RequestBody SaveDataRuleRequest request) {
+        return Result.OK(SyncMessageResolver.resolve("common.save.success"), systemService.savePermissionDataRule(request, false));
+    }
+
+    @PostMapping("/permission/editPermissionRule")
+    public Result<Map<String, Object>> editPermissionRule(@RequestBody SaveDataRuleRequest request) {
+        return Result.OK(SyncMessageResolver.resolve("common.update.success"), systemService.savePermissionDataRule(request, true));
+    }
+
+    @DeleteMapping("/permission/deletePermissionRule")
+    public Result<String> deletePermissionRule(@RequestParam String id) {
+        systemService.deletePermissionDataRule(id);
+        return Result.OK(SyncMessageResolver.resolve("common.delete.success"), null);
+    }
+
+    private ResponseEntity<byte[]> csvResponse(String filename, byte[] body) {
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(body);
     }
 }

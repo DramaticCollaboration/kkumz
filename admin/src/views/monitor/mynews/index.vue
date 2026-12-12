@@ -31,7 +31,7 @@
   import { getLogList } from '/@/views/monitor/log/log.api';
   import { useRouter } from 'vue-router';
   import { useAppStore } from '/@/store/modules/app';
-  import { useMessageHref } from '/@/views/system/message/components/useSysMessage';
+  import { useMessageHref } from '/@/layouts/default/header/components/notify/message/useSysMessage';
   import { useI18n } from '/@/hooks/web/useI18n';
   const { t } = useI18n();
   const appStore = useAppStore();

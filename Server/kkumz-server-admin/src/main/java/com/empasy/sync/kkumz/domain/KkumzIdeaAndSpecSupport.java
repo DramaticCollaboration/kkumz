@@ -669,13 +669,7 @@ class KkumzIdeaAndSpecSupport {
         String siteType = (req != null && req.getSiteType() != null && !req.getSiteType().isBlank())
                 ? req.getSiteType().trim().toUpperCase(Locale.ROOT)
                 : String.valueOf(idea.getOrDefault("siteType", "HYBRID"));
-        if (hasBothShopAndCmsFeatures(enabledFeatures, catalog)) {
-            siteType = "HYBRID";
-        } else if (hasEngineFeature(enabledFeatures, catalog, "SYNC_SHOP") && !hasEngineFeature(enabledFeatures, catalog, "SYNC_CMS")) {
-            siteType = "COMMERCE";
-        } else if (hasEngineFeature(enabledFeatures, catalog, "SYNC_CMS") && !hasEngineFeature(enabledFeatures, catalog, "SYNC_SHOP")) {
-            siteType = "CMS_SITE";
-        }
+        siteType = resolveSiteEngineCapabilities(enabledFeatures, catalog, siteType, null, null).derivedSiteType();
 
         String title = (req != null && req.getTitle() != null && !req.getTitle().isBlank())
                 ? req.getTitle().trim()

@@ -219,7 +219,7 @@ const transform: AxiosTransform = {
     }
 
     try {
-      if (code === 'ECONNABORTED' && message.indexOf('timeout') !== -1) {
+      if (code === 'ECONNABORTED' || code === 'ETIMEDOUT') {
         errMessage = t('sys.api.apiTimeoutMessage');
       }
       if (err?.includes('Network Error')) {

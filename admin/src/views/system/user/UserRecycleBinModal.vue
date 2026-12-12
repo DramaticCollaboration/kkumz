@@ -1,6 +1,7 @@
 <template>
   <BasicModal v-bind="$attrs" @register="registerModal" :title="t('appUi.ka991eb6b')" :showOkBtn="false" width="1000px" destroyOnClose>
-    <BasicTable @register="registerTable" :rowSelection="rowSelection">
+    <div class="p-2">
+      <BasicTable @register="registerTable" :rowSelection="rowSelection">
       <!--슬롯: 테이블 제목-->
       <template #tableTitle>
         <a-dropdown v-if="checkedKeys.length > 0">
@@ -29,6 +30,7 @@
         </template>
       </template>
     </BasicTable>
+    </div>
   </BasicModal>
 </template>
 <script lang="ts" setup>

@@ -23,8 +23,8 @@ export function getPopupContainer(node?: HTMLElement): HTMLElement {
  * @returns {string}
  * eg:
  *  let obj = {a: '3', b: '4'}
- *  setObjToUrlParams('www.empasy.com', obj)
- *  ==>www.empasy.com?a=3&b=4
+ *  setObjToUrlParams('https://example.com', obj)
+ *  ==>https://example.com?a=3&b=4
  */
 export function setObjToUrlParams(baseUrl: string, obj: any): string {
   let parameters = '';

@@ -38,6 +38,22 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
             "/api/v1/kkumz/ideas"
     );
 
+    private static final Set<String> PUBLIC_POST_EXACT_PATHS = Set.of(
+            "/api/v1/kkumz/sys/login",
+            "/api/v1/kkumz/sys/register"
+    );
+
+    private static final java.util.List<String> PUBLIC_READ_PREFIXES = java.util.List.of(
+            "/api/v1/kkumz/assets/files/",
+            "/api/v1/kkumz/sys/randomImage/",
+            "/api/v1/kkumz/sys/dict/",
+            "/api/v1/kkumz/sys/help"
+    );
+
+    private static final java.util.List<String> ADMIN_PREFIX_PATHS = java.util.List.of(
+            "/api/v1/kkumz/admin/"
+    );
+
     private static final Set<String> SELF_AUTH_SYS_PATHS = Set.of(
             "/api/v1/kkumz/sys/user/getUserInfo",
             "/api/v1/kkumz/sys/user/locale",
@@ -97,11 +113,27 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
         String authHeader = request.getHeader("Authorization");
         String queryToken = request.getParameter("token");
         String primary = (xToken != null && !xToken.isBlank()) ? xToken : queryToken;
-        return KkumzSystemService.extractUsernameFromToken(primary, authHeader);
+        String username = KkumzSystemService.extractUsernameFromToken(primary, authHeader);
+        if (username == null || username.isBlank()) {
+            return null;
+        }
+        if (systemService.isSessionRevoked(primary, authHeader)) {
+            return null;
+        }
+        return username;
     }
 
     private boolean isReadMethod(String method) {
         return "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
+    }
+
+    private boolean matchesAnyPrefix(String uri, java.util.List<String> prefixes) {
+        for (String prefix : prefixes) {
+            if (uri.startsWith(prefix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private boolean isPublicEndpoint(String uri, String method) {
@@ -111,23 +143,13 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
         if (uri.startsWith("/actuator/health") || uri.equals("/error")) {
             return true;
         }
-        if (isReadMethod(method) && uri.startsWith("/api/v1/kkumz/assets/files/")) {
-            return true;
-        }
-        if (isReadMethod(method) && uri.startsWith("/api/v1/kkumz/sys/randomImage/")) {
-            return true;
-        }
-        if (isReadMethod(method) && uri.startsWith("/api/v1/kkumz/sys/dict/")) {
-            return true;
-        }
-        if (isReadMethod(method) && uri.startsWith("/api/v1/kkumz/sys/help")) {
+        if (isReadMethod(method) && matchesAnyPrefix(uri, PUBLIC_READ_PREFIXES)) {
             return true;
         }
         if (isReadMethod(method) && PUBLIC_EXACT_PATHS.contains(uri)) {
             return true;
         }
-        if ("POST".equalsIgnoreCase(method)
-                && ("/api/v1/kkumz/sys/login".equals(uri) || "/api/v1/kkumz/sys/register".equals(uri))) {
+        if ("POST".equalsIgnoreCase(method) && PUBLIC_POST_EXACT_PATHS.contains(uri)) {
             return true;
         }
         if (isReadMethod(method) && PUBLIC_SITE_READ_PATTERN.matcher(uri).matches()) {
@@ -146,7 +168,7 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
         if (SELF_AUTH_SYS_PATHS.contains(uri)) {
             return false;
         }
-        if (uri.startsWith("/api/v1/kkumz/admin/")) {
+        if (matchesAnyPrefix(uri, ADMIN_PREFIX_PATHS)) {
             return true;
         }
         return ADMIN_SYS_PREFIX_PATTERN.matcher(uri).matches();

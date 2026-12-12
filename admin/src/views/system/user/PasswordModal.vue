@@ -1,6 +1,8 @@
 <template>
   <BasicModal v-bind="$attrs" @register="registerModal" :title="t('appUi.k4c7b9670')" @ok="handleSubmit">
-    <BasicForm @register="registerForm" />
+    <div class="p-2">
+      <BasicForm @register="registerForm" />
+    </div>
   </BasicModal>
 </template>
 <script lang="ts" name="PassWordModal" setup>

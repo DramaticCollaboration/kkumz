@@ -197,23 +197,14 @@ export function resolveThemeSpec(runtime: Record<string, any> | null | undefined
   };
 }
 
+const DEFAULT_ARCHETYPE_BY_SITE_TYPE: Record<string, ThemeArchetype> = {
+  CMS_SITE: 'COMMUNITY_KINETIC',
+  COMMERCE: 'EDITORIAL_BOTANICAL',
+};
+
 function inferArchetypeFromRuntime(runtime: Record<string, any> | null | undefined): ThemeArchetype {
   const siteType = String(runtime?.siteType || '').toUpperCase();
-  const category = String(runtime?.category || '').toUpperCase();
-  const enabled: string[] = Array.isArray(runtime?.enabledFeatures) ? runtime.enabledFeatures : [];
-  if (category === 'TECH_HARDWARE' || enabled.includes('SHOP_SPEC_COMPARISON')) {
-    return 'DARK_TECH_SHOWCASE';
-  }
-  if (category === 'COMMUNITY_MEDIA' || siteType === 'CMS_SITE') {
-    return 'COMMUNITY_KINETIC';
-  }
-  if (enabled.includes('SHOP_PRICING_MATRIX')) {
-    return 'SCENIC_HOSPITALITY';
-  }
-  if (siteType === 'COMMERCE') {
-    return 'EDITORIAL_BOTANICAL';
-  }
-  return 'MAGAZINE_HYBRID';
+  return DEFAULT_ARCHETYPE_BY_SITE_TYPE[siteType] ?? 'MAGAZINE_HYBRID';
 }
 
 function defaultHeroForArchetype(archetype: ThemeArchetype): HeroStyle {

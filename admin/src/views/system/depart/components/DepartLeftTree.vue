@@ -2,9 +2,9 @@
   <a-card :bordered="false" style="height: 100%">
     <div class="j-table-operator" style="width: 100%">
       <a-button type="primary" preIcon="ant-design:plus-outlined" @click="onAddDepart">{{ t('appUi.k1ac11e9b') }}</a-button>
-      <a-button type="primary" preIcon="ant-design:plus-outlined" @click="onAddChildDepart()">{{ t('appUi.k3e38935f') }}</a-button>
+      <a-button type="default" preIcon="ant-design:plus-outlined" @click="onAddChildDepart()">{{ t('appUi.k3e38935f') }}</a-button>
       <BasicUpload :maxSize="20" :maxNumber="1" :emptyHidePreview="true" :api="onImportXls" class="inline-block" />
-      <a-button type="primary" preIcon="ant-design:export-outlined" @click="onExportXls">Export</a-button>
+      <a-button type="default" preIcon="ant-design:export-outlined" @click="onExportXls">Export</a-button>
       <template v-if="checkedKeys.length > 0">
         <a-dropdown>
           <template #overlay>

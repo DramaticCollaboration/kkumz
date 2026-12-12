@@ -7,7 +7,7 @@
     :showOkBtn="false"
     :cancelText="t('appUi.k94b7dba1')"
   >
-    <div v-if="record" class="space-y-3">
+    <div v-if="record" class="p-3 space-y-3">
       <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-lg bg-slate-50 border border-slate-200">
         <div class="flex items-center gap-2">
           <Tag :color="record.status === 'SUCCESS' ? 'success' : 'error'">{{ record.status }}</Tag>

@@ -287,10 +287,11 @@ export function useStudioState() {
 
   const activeSiteSlug = computed(
     () =>
-      customBrandForm.value.siteSlug?.trim() ||
       siteRuntime.value?.siteSlug ||
       currentIdea.value?.site?.siteSlug ||
+      currentIdea.value?.deployedSites?.[0]?.siteSlug ||
       currentIdea.value?.selectedSiteSlug ||
+      customBrandForm.value.siteSlug?.trim() ||
       '',
   );
   const activeWebIdeFile = computed(() => webIdeFiles.value[activeFileIndex.value] || null);

@@ -9,8 +9,8 @@ export enum Api {
   list = '/api/v1/kkumz/sys/message/sysMessageTemplate/list',
   delete = '/api/v1/kkumz/sys/message/sysMessageTemplate/delete',
   deleteBatch = '/api/v1/kkumz/sys/message/sysMessageTemplate/deleteBatch',
-  exportXls = 'sys/message/sysMessageTemplate/exportXls',
-  importXls = 'sys/message/sysMessageTemplate/importExcel',
+  exportXls = '/api/v1/kkumz/sys/message/sysMessageTemplate/exportXls',
+  importXls = '/api/v1/kkumz/sys/message/sysMessageTemplate/importExcel',
   save = '/api/v1/kkumz/sys/message/sysMessageTemplate/add',
   edit = '/api/v1/kkumz/sys/message/sysMessageTemplate/edit',
   // 테스트 보내기

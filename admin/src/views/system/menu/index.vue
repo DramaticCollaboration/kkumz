@@ -11,8 +11,8 @@
     <BasicTable @register="registerTable" :rowSelection="rowSelection">
       <template #tableTitle>
         <a-button type="primary" preIcon="ant-design:plus-outlined" @click="handleCreate"> {{ t('appUi.kb6386fc3') }}</a-button>
-        <a-button type="primary" preIcon="ic:round-expand" @click="expandAll">{{ t('appUi.k2225f1f1') }}</a-button>
-        <a-button type="primary" preIcon="ic:round-compress" @click="collapseAll">{{ t('appUi.k4274646a') }}</a-button>
+        <a-button type="default" preIcon="ic:round-expand" @click="expandAll">{{ t('appUi.k2225f1f1') }}</a-button>
+        <a-button type="default" preIcon="ic:round-compress" @click="collapseAll">{{ t('appUi.k4274646a') }}</a-button>
 
         <a-dropdown v-if="checkedKeys.length > 0">
           <template #overlay>
@@ -91,7 +91,7 @@
         actionColOptions: { xs: 24, sm: 12, md: 6, lg: 6, xl: 6, xxl: 6 },
       },
       actionColumn: {
-        width: 120,
+        width: 190,
       },
     },
   });
@@ -224,6 +224,10 @@
       {
         label: t('appUi.kd482e14b'),
         onClick: handleEdit.bind(null, record),
+      },
+      {
+        label: t('appUi.k6c2f6c87'),
+        onClick: handleDataRule.bind(null, record),
       },
     ];
   }

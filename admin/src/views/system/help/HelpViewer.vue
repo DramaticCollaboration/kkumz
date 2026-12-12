@@ -236,7 +236,7 @@
 <style lang="less" scoped>
   .help-viewer-layout {
     display: grid;
-    grid-template-columns: 300px 1fr;
+    grid-template-columns: 300px minmax(0, 1fr);
     gap: 16px;
     min-height: calc(100vh - 190px);
     align-items: start;
@@ -247,6 +247,18 @@
     border: 1px solid #e2e8f0;
     border-radius: 10px;
     padding: 20px 24px;
+    min-width: 0;
+  }
+
+  @media (max-width: 991px) {
+    .help-viewer-layout {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 12px;
+    }
+
+    .help-content-panel {
+      padding: 14px 16px;
+    }
   }
 
   .viewer-toolbar {

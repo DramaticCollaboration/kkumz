@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router';
+import { isAuthenticated } from '@/api/kkumzApi';
 import {
   clearPendingRoutePath,
   getPendingRoutePath,
@@ -16,39 +17,63 @@ const router = createRouter({
       redirect: '/feed',
     },
     {
-      path: '/feed',
-      name: 'FeedView',
-      component: () => import('@/views/FeedView.vue'),
-      meta: { layout: 'community', title: '쇼케이스 피드' },
+      path: '/login',
+      name: 'LoginView',
+      component: () => import('@/components/AuthLoginPage.vue'),
+      meta: { layout: 'community', title: '로그인' },
     },
     {
-      path: '/lounge/:siteSlug?',
-      name: 'ProjectLoungeView',
-      component: () => import('@/views/ProjectLoungeView.vue'),
-      meta: { layout: 'community', title: '팀빌딩 라운지' },
+      path: '/feed',
+      name: 'FeedView',
+      component: () => import('@/views/feed/index.vue'),
+      meta: { layout: 'community', title: '쇼케이스 피드' },
     },
     {
       path: '/workspace',
       name: 'WorkspaceView',
-      component: () => import('@/views/WorkspaceView.vue'),
-      meta: { layout: 'community', title: '내 워크스페이스' },
+      component: () => import('@/views/workspace/index.vue'),
+      meta: { layout: 'community', title: '내 워크스페이스', requiresAuth: true },
     },
     {
-      path: '/studio/:ideaId?',
+      path: '/lounge',
+      name: 'ProjectLoungeRootView',
+      component: () => import('@/views/lounge/index.vue'),
+      meta: { layout: 'community', title: '팀빌딩 라운지' },
+    },
+    {
+      path: '/lounge/:siteSlug',
+      name: 'ProjectLoungeView',
+      component: () => import('@/views/lounge/index.vue'),
+      meta: { layout: 'community', title: '팀빌딩 라운지' },
+    },
+    {
+      path: '/studio',
+      name: 'StudioRootView',
+      component: () => import('@/views/studio/index.vue'),
+      meta: { layout: 'studio', title: 'AI 브랜드·사이트 스튜디오', requiresAuth: true },
+    },
+    {
+      path: '/studio/:ideaId',
       name: 'StudioView',
-      component: () => import('@/views/StudioView.vue'),
-      meta: { layout: 'studio', title: 'AI 브랜드·사이트 스튜디오' },
+      component: () => import('@/views/studio/index.vue'),
+      meta: { layout: 'studio', title: 'AI 브랜드·사이트 스튜디오', requiresAuth: true },
+    },
+    {
+      path: '/live',
+      name: 'LiveSiteShowcaseView',
+      component: () => import('@/views/live/index.vue'),
+      meta: { layout: 'live', title: '라이브 멀티사이트' },
     },
     {
       path: '/s/:siteSlug',
       name: 'LiveSiteRendererView',
-      component: () => import('@/views/LiveSiteRendererView.vue'),
+      component: () => import('@/views/live/index.vue'),
       meta: { layout: 'live', title: '라이브 멀티사이트' },
     },
     {
       path: '/:pathMatch(.*)*',
       name: 'NotFoundView',
-      component: () => import('@/views/NotFoundView.vue'),
+      component: () => import('@/components/NotFoundView.vue'),
       meta: { layout: 'community', title: '페이지를 찾을 수 없습니다' },
     },
   ],
@@ -56,6 +81,13 @@ const router = createRouter({
 
 router.beforeEach((to) => {
   setPendingRoutePath(to.fullPath);
+  if (to.meta?.requiresAuth && !isAuthenticated.value) {
+    return {
+      path: '/login',
+      query: { redirect: to.fullPath },
+    };
+  }
+  return true;
 });
 
 router.afterEach(() => {

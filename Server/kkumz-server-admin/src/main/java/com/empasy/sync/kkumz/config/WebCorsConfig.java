@@ -17,7 +17,7 @@ import java.util.Arrays;
 public class WebCorsConfig implements WebMvcConfigurer {
 
     private static final String DEFAULT_ALLOWED_ORIGINS =
-            "http://localhost:*,http://127.0.0.1:*,https://*.empasy.io,https://*.today-safe.com,https://*.kkumz.kr";
+            "http://localhost:*,http://127.0.0.1:*";
 
     private final KkumzAuthInterceptor authInterceptor;
 

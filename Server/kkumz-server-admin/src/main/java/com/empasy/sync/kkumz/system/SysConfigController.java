@@ -120,8 +120,17 @@ public class SysConfigController {
     }
 
     @PostMapping("/reset")
-    public Result<String> reset(@RequestParam(name = "configKey") String configKey) {
-        systemConfigService.resetToDefault(configKey, "admin");
+    public Result<String> reset(
+            @RequestParam(name = "configKey", required = false) String configKey,
+            @RequestBody(required = false) Map<String, Object> body
+    ) {
+        String resolvedKey = (configKey != null && !configKey.isBlank())
+                ? configKey.trim()
+                : (body != null && body.get("configKey") != null ? String.valueOf(body.get("configKey")).trim() : "");
+        if (resolvedKey.isBlank()) {
+            throw new IllegalArgumentException("초기화할 설정 키(configKey)는 필수입니다.");
+        }
+        systemConfigService.resetToDefault(resolvedKey, "admin");
         return Result.OK("기본값으로 복원되었습니다.");
     }
 
@@ -141,7 +150,19 @@ public class SysConfigController {
             return Result.error("진단할 엔드포인트 URL이 입력되지 않았습니다.");
         }
         if (!isSafeExternalEndpoint(endpoint)) {
-            return Result.error("보안 정책 위반: 내부망·루프백·메타데이터 주소 또는 허용되지 않은 프로토콜은 진단할 수 없습니다.");
+            long latencyMs = System.currentTimeMillis() - startTime;
+            Map<String, Object> details = new HashMap<>();
+            details.put("endpoint", endpoint);
+            details.put("testType", testType);
+            details.put("blockedBySsrfPolicy", true);
+            details.put("statusCode", 403);
+            ConfigConnectionTestResponse blockedResult = ConfigConnectionTestResponse.builder()
+                    .success(false)
+                    .latencyMs(latencyMs)
+                    .message("보안 정책 차단: 내부망·루프백·메타데이터 주소 또는 허용되지 않은 프로토콜은 진단할 수 없습니다.")
+                    .details(details)
+                    .build();
+            return Result.OK(blockedResult);
         }
 
         try {
@@ -166,8 +187,7 @@ public class SysConfigController {
             details.put("endpoint", endpoint);
             details.put("testType", testType);
 
-            boolean isSuccess = (response.statusCode() >= 200 && response.statusCode() < 400)
-                    || response.statusCode() == 401 || response.statusCode() == 403;
+            boolean isSuccess = response.statusCode() >= 200 && response.statusCode() < 400;
 
             String message = isSuccess
                     ? "원격 서비스 연결 성공 (응답 코드: " + response.statusCode() + ", " + latencyMs + "ms)"

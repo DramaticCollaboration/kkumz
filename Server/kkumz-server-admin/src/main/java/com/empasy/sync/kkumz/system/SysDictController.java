@@ -6,6 +6,9 @@ import com.empasy.sync.kkumz.system.KkumzSystemDTO.SaveDictItemRequest;
 import com.empasy.sync.kkumz.system.KkumzSystemDTO.SaveDictRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -84,5 +87,37 @@ public class SysDictController {
     @GetMapping("/getDictItems/{dictCode}")
     public Result<List<Map<String, Object>>> getDictItems(@PathVariable String dictCode) {
         return Result.OK(systemService.getDictItemsByCode(dictCode));
+    }
+
+    @GetMapping("/deleteList")
+    public Result<List<Map<String, Object>>> listDictRecycleBin() {
+        return Result.OK(systemService.listDictRecycleBin());
+    }
+
+    @PutMapping("/back/{id}")
+    public Result<String> restoreDict(@PathVariable String id) {
+        systemService.restoreDict(id);
+        return Result.OK(SyncMessageResolver.resolve("common.update.success"), null);
+    }
+
+    @DeleteMapping("/deletePhysic/{id}")
+    public Result<String> deleteDictPhysic(@PathVariable String id) {
+        systemService.deleteDictPhysic(id);
+        return Result.OK(SyncMessageResolver.resolve("common.delete.success"), null);
+    }
+
+    @GetMapping("/exportXls")
+    public ResponseEntity<byte[]> exportDicts(
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String dictName,
+            @RequestParam(required = false) String dictCode
+    ) {
+        String resolvedKw = (keyword != null && !keyword.isBlank())
+                ? keyword
+                : ((dictName != null && !dictName.isBlank()) ? dictName : dictCode);
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"dicts.csv\"")
+                .contentType(MediaType.parseMediaType("text/csv; charset=UTF-8"))
+                .body(systemService.exportDictsCsv(resolvedKw));
     }
 }

@@ -33,7 +33,7 @@
           <router-link to="/feed" class="nav-item" :class="{ active: route.name === 'FeedView' }">
             쇼케이스 피드
           </router-link>
-          <router-link to="/lounge" class="nav-item" :class="{ active: route.name === 'ProjectLoungeView' }">
+          <router-link to="/lounge" class="nav-item" :class="{ active: route.path.startsWith('/lounge') }">
             팀빌딩 라운지
           </router-link>
           <a
@@ -133,7 +133,7 @@
           <router-link
             to="/lounge"
             class="mobile-nav-item"
-            :class="{ active: route.name === 'ProjectLoungeView' }"
+            :class="{ active: route.path.startsWith('/lounge') }"
             @click="mobileMenuOpen = false"
           >
             팀빌딩 라운지
@@ -197,206 +197,45 @@
             <strong>꿈즈 Kkumz</strong>
             <span>AI 브랜드 스튜디오 &amp; 창업 커뮤니티</span>
           </div>
-          <div class="footer-legal-links">
-            <a href="https://empasy.io/ko/pages/terms.html" target="_blank" rel="noopener noreferrer">이용약관</a>
-            <span class="footer-dot" aria-hidden="true">·</span>
-            <a href="https://empasy.io/ko/pages/terms.html#refund" target="_blank" rel="noopener noreferrer">청약철회 및 환불 안내</a>
-            <span class="footer-dot" aria-hidden="true">·</span>
-            <a href="https://empasy.io/ko/pages/privacy.html" target="_blank" rel="noopener noreferrer" class="privacy-strong">개인정보 처리방침</a>
+          <div v-if="termsUrl || refundUrl || privacyUrl" class="footer-legal-links">
+            <a v-if="termsUrl" :href="termsUrl" target="_blank" rel="noopener noreferrer">이용약관</a>
+            <span v-if="termsUrl && (refundUrl || privacyUrl)" class="footer-dot" aria-hidden="true">·</span>
+            <a v-if="refundUrl" :href="refundUrl" target="_blank" rel="noopener noreferrer">청약철회 및 환불 안내</a>
+            <span v-if="refundUrl && privacyUrl" class="footer-dot" aria-hidden="true">·</span>
+            <a v-if="privacyUrl" :href="privacyUrl" target="_blank" rel="noopener noreferrer" class="privacy-strong">개인정보 처리방침</a>
           </div>
         </div>
         <div class="footer-corp-info">
-          <p>
-            <strong>주식회사 엠파시 (Empasy Inc.)</strong> | 대표이사: 오병문 | 호스팅 제공자: 주식회사 엠파시 | 사업자등록번호: 547-81-03408<template v-if="ecommerceRegNo"> | 통신판매업신고번호: {{ ecommerceRegNo }}</template> | 혁신성장유형 벤처기업 확인 (제 20261111030084 호)
+          <p v-if="companyName || companyCeo || companyBizNo || ecommerceRegNo">
+            <strong v-if="companyName">{{ companyName }}</strong>
+            <template v-if="companyCeo"> | 대표이사: {{ companyCeo }}</template>
+            <template v-if="companyBizNo"> | 사업자등록번호: {{ companyBizNo }}</template>
+            <template v-if="ecommerceRegNo"> | 통신판매업신고번호: {{ ecommerceRegNo }}</template>
           </p>
-          <p>
-            주소: 서울특별시 금천구 가산디지털1로 205-27, 2층 208호 | 대표번호: 0507-1360-8169 | 이메일: poh@empasy.com
-          </p>
-          <p>
-            구매안전(에스크로) 서비스: 토스페이먼츠(Toss Payments) 결제대금 예치 적용 · 전자상거래법에 따른 청약철회 및 환불 보장
+          <p v-if="companyAddress || companyPhone || companyEmail">
+            <template v-if="companyAddress">주소: {{ companyAddress }}</template>
+            <template v-if="companyPhone"><template v-if="companyAddress"> | </template>대표번호: {{ companyPhone }}</template>
+            <template v-if="companyEmail"><template v-if="companyAddress || companyPhone"> | </template>이메일: {{ companyEmail }}</template>
           </p>
         </div>
         <div class="footer-copy">
-          &copy; 2026 주식회사 엠파시 (Empasy Inc.). All rights reserved.
+          &copy; {{ currentYear }} {{ companyName || '꿈즈 Kkumz' }}. All rights reserved.
         </div>
       </div>
     </footer>
 
-    <!-- 통합 로그인 · 셀프 회원가입 모달 -->
-    <div v-if="kkumzAuth.authModalOpen" class="auth-modal-backdrop" @click.self="closeAuthModal">
-      <div class="auth-modal-card">
-        <div class="auth-modal-top">
-          <div>
-            <span class="auth-brand-pill">꿈즈 Kkumz 계정 인증</span>
-            <h3>{{ kkumzAuth.authModalTab === 'login' ? '메이커 로그인' : '신규 메이커 회원가입' }}</h3>
-            <p class="auth-sub">
-              {{
-                kkumzAuth.authModalHint ||
-                '본인이 만든 브랜드 사이트만 안전하게 수정·배포하고 팀원을 모집할 수 있습니다.'
-              }}
-            </p>
-          </div>
-          <button type="button" class="auth-close-btn" @click="closeAuthModal">닫기</button>
-        </div>
-
-        <div class="auth-tabs">
-          <button
-            type="button"
-            :class="{ active: kkumzAuth.authModalTab === 'login' }"
-            @click="switchAuthTab('login')"
-          >
-            로그인
-          </button>
-          <button
-            type="button"
-            :class="{ active: kkumzAuth.authModalTab === 'register' }"
-            @click="switchAuthTab('register')"
-          >
-            회원가입
-          </button>
-        </div>
-
-        <div v-if="authError" class="auth-error-banner">{{ authError }}</div>
-
-        <!-- 로그인 탭 -->
-        <form v-if="kkumzAuth.authModalTab === 'login'" class="auth-form" @submit.prevent="submitLogin">
-          <label class="auth-field">
-            <span>아이디</span>
-            <input
-              v-model="loginForm.username"
-              type="text"
-              placeholder="예: soyeon.jeju"
-              autocomplete="username"
-              required
-            />
-          </label>
-          <label class="auth-field">
-            <span>비밀번호</span>
-            <input
-              ref="loginPasswordInput"
-              v-model="loginForm.password"
-              type="password"
-              placeholder="비밀번호 입력"
-              autocomplete="current-password"
-              required
-            />
-          </label>
-          <button type="submit" class="auth-submit-btn" :disabled="authSubmitting">
-            {{ authSubmitting ? '인증 중...' : '로그인' }}
-          </button>
-
-          <div v-if="isDemoMode" class="quick-demo-box">
-            <div class="quick-demo-head">
-              <strong>체험 계정으로 둘러보기</strong>
-              <span>클릭 시 샘플 브랜드 체험 계정 선택</span>
-            </div>
-            <div class="quick-demo-grid">
-              <button
-                v-for="acc in demoAccounts"
-                :key="acc.username"
-                type="button"
-                class="quick-demo-item"
-                :disabled="authSubmitting"
-                @click="quickLoginAs(acc.username)"
-              >
-                <div class="qd-top">
-                  <strong>{{ acc.realname }}</strong>
-                  <span class="qd-role">{{ acc.badge }}</span>
-                </div>
-                <div class="qd-brand">{{ acc.brandName }}</div>
-                <code class="qd-user">@{{ acc.username }}</code>
-              </button>
-            </div>
-          </div>
-        </form>
-
-        <!-- 회원가입 탭 -->
-        <form v-else class="auth-form" @submit.prevent="submitRegister">
-          <div class="auth-form-row">
-            <label class="auth-field">
-              <span>아이디 (영문·숫자 3~32자) *</span>
-              <input
-                v-model="registerForm.username"
-                type="text"
-                placeholder="예: maker.seoul"
-                autocomplete="username"
-                required
-              />
-            </label>
-            <label class="auth-field">
-              <span>이름 / 메이커 활동명 *</span>
-              <input
-                v-model="registerForm.realname"
-                type="text"
-                placeholder="예: 이서윤 대표"
-                autocomplete="name"
-                required
-              />
-            </label>
-          </div>
-
-          <div class="auth-form-row">
-            <label class="auth-field">
-              <span>비밀번호 (4자 이상) *</span>
-              <input
-                v-model="registerForm.password"
-                type="password"
-                placeholder="비밀번호 입력"
-                autocomplete="new-password"
-                required
-              />
-            </label>
-            <label class="auth-field">
-              <span>이메일</span>
-              <input
-                v-model="registerForm.email"
-                type="email"
-                placeholder="예: maker@kkumz.kr"
-                autocomplete="email"
-              />
-            </label>
-          </div>
-
-          <div class="auth-field">
-            <span>활동 역할 선택</span>
-            <div class="role-select-grid">
-              <button
-                type="button"
-                class="role-option-btn"
-                :class="{ active: registerForm.roleCode === 'ROLE_CREATOR' }"
-                @click="registerForm.roleCode = 'ROLE_CREATOR'"
-              >
-                <strong>브랜드 메이커</strong>
-                <span>아이디어로 브랜드 사이트 생성 · 운영</span>
-              </button>
-              <button
-                type="button"
-                class="role-option-btn"
-                :class="{ active: registerForm.roleCode === 'ROLE_DEVELOPER' }"
-                @click="registerForm.roleCode = 'ROLE_DEVELOPER'"
-              >
-                <strong>프론트엔드 개발자</strong>
-                <span>팀 합류 · 맞춤 디자인·코드 고도화</span>
-              </button>
-            </div>
-          </div>
-
-          <button type="submit" class="auth-submit-btn" :disabled="authSubmitting">
-            {{ authSubmitting ? '가입 처리 중...' : '회원가입 및 바로 시작하기' }}
-          </button>
-        </form>
-      </div>
-    </div>
+    <!-- 통합 로그인 · 셀프 회원가입 모달 (AuthCaptchaPolicy 정책 연동) -->
+    <AuthLoginModal @authenticated="loadNotifications" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { extractErrorMessage, type KkumzEntity, type KkumzRecord } from '@/types/kkumz';
-import { computed, onMounted, reactive, ref, watch } from 'vue';
+import type { KkumzEntity } from '@/types/kkumz';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import AuthLoginModal from '@/components/AuthLoginModal.vue';
 import {
   clearAuthSession,
-  closeAuthModal,
   formatUserRoleLabel,
   isAuthenticated,
   isJwtTokenExpired,
@@ -409,56 +248,21 @@ const route = useRoute();
 const router = useRouter();
 
 const isCommunityLayout = computed(() => route.meta.layout === 'community');
-const isDemoMode = computed(() => import.meta.env.VITE_ENABLE_DEMO_LOGIN === 'true');
 const ecommerceRegNo = (import.meta.env.VITE_ECOMMERCE_REG_NO as string | undefined)?.trim() || '';
+const termsUrl = (import.meta.env.VITE_TERMS_URL as string | undefined)?.trim() || '';
+const refundUrl = (import.meta.env.VITE_REFUND_URL as string | undefined)?.trim() || '';
+const privacyUrl = (import.meta.env.VITE_PRIVACY_URL as string | undefined)?.trim() || '';
+const companyName = (import.meta.env.VITE_COMPANY_NAME as string | undefined)?.trim() || '';
+const companyCeo = (import.meta.env.VITE_COMPANY_CEO as string | undefined)?.trim() || '';
+const companyBizNo = (import.meta.env.VITE_COMPANY_BIZ_NO as string | undefined)?.trim() || '';
+const companyAddress = (import.meta.env.VITE_COMPANY_ADDRESS as string | undefined)?.trim() || '';
+const companyPhone = (import.meta.env.VITE_COMPANY_PHONE as string | undefined)?.trim() || '';
+const companyEmail = (import.meta.env.VITE_COMPANY_EMAIL as string | undefined)?.trim() || '';
+const currentYear = new Date().getFullYear();
 
 const mobileMenuOpen = ref(false);
-const loginPasswordInput = ref<HTMLInputElement | null>(null);
 const notifications = ref<KkumzEntity[]>([]);
 const showNotifDropdown = ref(false);
-const authSubmitting = ref(false);
-const authError = ref('');
-
-const loginForm = reactive({
-  username: '',
-  password: '',
-});
-
-const registerForm = reactive({
-  username: '',
-  password: '',
-  realname: '',
-  email: '',
-  phone: '',
-  roleCode: 'ROLE_CREATOR',
-});
-
-const demoAccounts = [
-  {
-    username: 'soyeon.jeju',
-    realname: '한소연 대표',
-    badge: '체험',
-    brandName: '말차 아뜰리에 제주',
-  },
-  {
-    username: 'minjun.maker',
-    realname: '박민준 메이커',
-    badge: '체험',
-    brandName: '데스크 오빗',
-  },
-  {
-    username: 'jihoon.run',
-    realname: '정지훈 크루장',
-    badge: '체험',
-    brandName: '서울 나이트 런 클럽',
-  },
-  {
-    username: 'hajun.roast',
-    realname: '최하준 헤드로스터',
-    badge: '체험',
-    brandName: '빈 크로니클 서울',
-  },
-];
 
 const unreadCount = computed(() => notifications.value.filter((n) => !n.isRead).length);
 
@@ -506,69 +310,6 @@ function handleProtectedNav(targetPath: string, hintMessage: string) {
     },
     hintMessage,
   );
-}
-
-function switchAuthTab(tab: 'login' | 'register') {
-  authError.value = '';
-  kkumzAuth.authModalTab = tab;
-}
-
-async function completeAuthFlow() {
-  const cb = kkumzAuth.onAuthSuccess;
-  closeAuthModal();
-  await loadNotifications();
-  if (cb) {
-    await cb();
-  }
-}
-
-async function submitLogin() {
-  authError.value = '';
-  authSubmitting.value = true;
-  try {
-    await kkumzApi.login({
-      username: loginForm.username.trim(),
-      password: loginForm.password,
-    });
-    loginForm.password = '';
-    await completeAuthFlow();
-  } catch (e: unknown) {
-    authError.value = extractErrorMessage(e, '로그인에 실패했습니다.');
-  } finally {
-    authSubmitting.value = false;
-  }
-}
-
-async function quickLoginAs(username: string) {
-  const demoPw = (import.meta.env.VITE_DEMO_USER_PW as string) || '';
-  loginForm.username = username;
-  if (demoPw) {
-    loginForm.password = demoPw;
-    await submitLogin();
-  } else {
-    loginPasswordInput.value?.focus();
-  }
-}
-
-async function submitRegister() {
-  authError.value = '';
-  authSubmitting.value = true;
-  try {
-    await kkumzApi.register({
-      username: registerForm.username.trim(),
-      password: registerForm.password,
-      realname: registerForm.realname.trim(),
-      email: registerForm.email.trim() || undefined,
-      phone: registerForm.phone.trim() || undefined,
-      roleCode: registerForm.roleCode,
-    });
-    registerForm.password = '';
-    await completeAuthFlow();
-  } catch (e: unknown) {
-    authError.value = extractErrorMessage(e, '회원가입 처리 중 오류가 발생했습니다.');
-  } finally {
-    authSubmitting.value = false;
-  }
 }
 
 async function handleLogout() {
@@ -803,6 +544,7 @@ onMounted(async () => {
   flex: 1;
   max-width: 1320px;
   width: 100%;
+  min-width: 0;
   margin: 0 auto;
   padding: 28px 24px 64px;
 }

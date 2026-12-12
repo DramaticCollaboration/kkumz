@@ -3,7 +3,7 @@
     <BasicTable @register="registerTable" :rowSelection="rowSelection">
       <template #tableTitle>
         <a-button type="primary" @click="handleCreate" v-if="!disableUserEdit"> {{ t('appUi.k5fba4f4b') }}</a-button>
-        <a-button type="primary" @click="handleSelect"> {{ t('appUi.k98ce3bf4') }}</a-button>
+        <a-button type="default" @click="handleSelect"> {{ t('appUi.k98ce3bf4') }}</a-button>
 
         <a-dropdown v-if="checkedKeys.length > 0">
           <template #overlay>

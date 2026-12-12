@@ -13,9 +13,9 @@
           <div class="w-28 h-12 rounded-lg bg-white border border-slate-200 flex items-center justify-center p-1 overflow-hidden" v-html="sanitizedLogoSvg"></div>
           <div>
             <div class="flex items-center gap-2">
-              <Tag color="indigo">{{ detail.siteType }}</Tag>
-              <Tag color="green">v{{ detail.currentVersionNo }}</Tag>
-              <span class="text-xs font-mono text-slate-500">/s/{{ detail.siteSlug }}</span>
+              <Tag color="default">{{ detail.siteType }}</Tag>
+              <Tag color="success">v{{ detail.currentVersionNo || detail.currentStep || 1 }}</Tag>
+              <span class="text-xs font-mono text-slate-500">/s/{{ detail.selectedSiteSlug || detail.siteSlug }}</span>
             </div>
             <div class="text-base font-bold text-slate-900 mt-1">{{ detail.selectedBrandName || detail.title }}</div>
             <div class="text-xs text-slate-500">{{ t('appUi.kfea38bc7') }} {{ detail.authorDisplayName }} (@{{ detail.authorUsername }})</div>
@@ -77,7 +77,7 @@
     stripIgnoreTagBody: ['script', 'style'],
   };
   const sanitizedLogoSvg = computed(() =>
-    xss(String(detail.value?.logoSvg || ''), SVG_XSS_OPTIONS),
+    xss(String(detail.value?.selectedLogoSvg || detail.value?.logoSvg || ''), SVG_XSS_OPTIONS),
   );
 
   const [registerModal, { setModalProps }] = useModalInner(async (data) => {

@@ -84,10 +84,13 @@ export const updateBatchConfig = (data: ConfigUpdateRequest[]) => {
 };
 
 export const resetConfig = (configKey: string) => {
-  return defHttp.post({
-    url: Api.reset,
-    params: { configKey },
-  });
+  return defHttp.post(
+    {
+      url: Api.reset,
+      params: { configKey },
+    },
+    { joinParamsToUrl: true },
+  );
 };
 
 export const refreshConfigCache = () => {

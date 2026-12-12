@@ -209,8 +209,8 @@ class KkumzResilienceAndErrorHandlingTest {
         assertThat(client.resolveEffectiveBaseUrl("http://localhost:8501/", "http://localhost:8501"))
                 .isEqualTo("http://localhost:8501");
         // 사용자가 외부 도메인을 지정한 경우 그대로 보존
-        assertThat(client.resolveEffectiveBaseUrl("https://shop-api.empasy.io/", "http://sync-shop-portal:8501"))
-                .isEqualTo("https://shop-api.empasy.io");
+        assertThat(client.resolveEffectiveBaseUrl("https://shop-api.example.com/", "http://sync-shop-portal:8501"))
+                .isEqualTo("https://shop-api.example.com");
     }
 
     @Test

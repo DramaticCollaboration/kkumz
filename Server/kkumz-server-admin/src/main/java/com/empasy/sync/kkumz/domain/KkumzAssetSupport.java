@@ -117,7 +117,7 @@ class KkumzAssetSupport {
                     : "asset-" + sortSeq;
             String ext = extractExtension(origName);
             String mimeType = resolveMimeType(mf.getContentType(), ext);
-            String resolvedType = classifyAssetType(assetType, origName, ext, mimeType);
+            String resolvedType = resolveAssetTypeViaAiOrFormat(assetType, origName, ext, mimeType, caption, idea);
             String assetId = "ast-" + UUID.randomUUID().toString().substring(0, 8);
             String storedName = ideaId + "-" + assetId + (ext.isEmpty() ? "" : "." + ext);
 
@@ -812,5 +812,45 @@ class KkumzAssetSupport {
             return question;
         }
         return question + "\n\n(참고 브랜드 자료:\n" + ctx.toString().trim() + ")";
+    }
+
+    private static final java.util.Set<String> VALID_AI_IMAGE_ASSET_TYPES = java.util.Set.of(
+            "LOGO", "HERO", "PRODUCT", "ARTICLE", "GALLERY"
+    );
+
+    private String resolveAssetTypeViaAiOrFormat(
+            String requestedType,
+            String origName,
+            String ext,
+            String mimeType,
+            String caption,
+            Map<String, Object> idea
+    ) {
+        if (requestedType != null && !requestedType.isBlank() && !"AUTO".equalsIgnoreCase(requestedType.trim())) {
+            return requestedType.trim().toUpperCase(Locale.ROOT);
+        }
+        String formatDefault = classifyAssetTypeByMediaFormat(requestedType, ext, mimeType);
+        if (!isRasterImageAsset(ext, mimeType) || "LOGO".equals(formatDefault)) {
+            return formatDefault;
+        }
+        KkumzAiGatewayService aiGateway = root.ensureAiGateway();
+        if (aiGateway == null || !aiGateway.isGatewayConfigured()) {
+            return formatDefault;
+        }
+        Map<String, String> vars = new LinkedHashMap<>();
+        vars.put("originalName", origName != null ? origName : "");
+        vars.put("mimeType", mimeType != null ? mimeType : "");
+        vars.put("caption", caption != null ? caption : "");
+        vars.put("ideaTitle", idea != null ? String.valueOf(idea.getOrDefault("title", "")) : "");
+        vars.put("category", idea != null ? String.valueOf(idea.getOrDefault("category", "")) : "");
+        String raw = aiGateway.executeStagePrompt("ASSET_CLASSIFY", vars);
+        Map<String, Object> parsed = parseJsonObject(raw);
+        String candidate = parsed.get("assetType") != null
+                ? String.valueOf(parsed.get("assetType")).trim().toUpperCase(Locale.ROOT)
+                : "";
+        if (!VALID_AI_IMAGE_ASSET_TYPES.contains(candidate)) {
+            throw new IllegalStateException("AI 자산 자동 분류 응답이 유효하지 않습니다: " + raw);
+        }
+        return candidate;
     }
 }

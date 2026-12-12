@@ -44,8 +44,6 @@
                 label: t('appUi.k2f1c9d7b'),
                 onClick: handlePreview.bind(null, record),
               },
-            ]"
-            :dropDownActions="[
               {
                 label: t('appUi.kfc81e222'),
                 color: 'error',

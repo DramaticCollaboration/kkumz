@@ -48,6 +48,33 @@ public class KkumzSystemOpsDTO {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
+    public static class SaveRoleIndexRequest {
+        private String id;
+        private String roleCode;
+        private String url;
+        private String component;
+        private Boolean route;
+        private Boolean isRoute;
+        private Integer priority;
+        private String status;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class SaveDepartDataRuleRequest {
+        private String departId;
+        private String permissionId;
+        private String dataRuleIds;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static class SaveMessageTemplateRequest {
         private String id;
         private String templateName;

@@ -4,8 +4,8 @@
       <!--슬롯: 테이블 제목-->
       <template #tableTitle>
         <a-button type="primary" preIcon="ant-design:plus-outlined" @click="onAdd">{{ t('appUi.k1ac11e9b') }}</a-button>
-        <a-button type="primary" preIcon="ant-design:export-outlined" @click="onExportXls"> Export</a-button>
-        <j-upload-button type="primary" preIcon="ant-design:import-outlined" @click="onImportXls">Import</j-upload-button>
+        <a-button type="default" preIcon="ant-design:export-outlined" @click="onExportXls"> Export</a-button>
+        <j-upload-button type="default" preIcon="ant-design:import-outlined" @click="onImportXls">Import</j-upload-button>
         <a-dropdown v-if="showBatchBtn">
           <template #overlay>
             <a-menu>
@@ -146,17 +146,24 @@
    * 액션바
    */
   function getTableAction(record): ActionItem[] {
-    return [{ label: t('appUi.k468266d6'), onClick: handleDetail.bind(null, record)}, { label: t('appUi.kd482e14b'), onClick: onEdit.bind(null, record) }];
-  }
-
-  /**
-   * 드롭다운 작업 표시줄
-   */
-  function getDropDownAction(record): ActionItem[] {
     return [
-      { label: t('appUi.k37bca7fa'), onClick: handleUse.bind(null, record) },
-      { label: t('appUi.k8ff58636'), onClick: handleNotUse.bind(null, record) },
-      { label: t('appUi.kb0465814'), onClick: onSendTest.bind(null, record) },
+      { label: t('appUi.kd482e14b'), onClick: onEdit.bind(null, record) },
+      {
+        label: t('appUi.k37bca7fa'),
+        ifShow: record.useStatus !== '1',
+        popConfirm: {
+          title: t('appUi.k37bca7fa'),
+          confirm: handleUse.bind(null, record),
+        },
+      },
+      {
+        label: t('appUi.k9cb606b2'),
+        ifShow: record.useStatus === '1',
+        popConfirm: {
+          title: t('appUi.k9cb606b2'),
+          confirm: handleNotUse.bind(null, record),
+        },
+      },
       {
         label: t('appUi.kfc81e222'),
         color: 'error',
@@ -165,6 +172,16 @@
           confirm: onDelete.bind(null, record),
         },
       },
+    ];
+  }
+
+  /**
+   * 드롭다운 작업 표시줄
+   */
+  function getDropDownAction(record): ActionItem[] {
+    return [
+      { label: t('appUi.k468266d6'), onClick: handleDetail.bind(null, record) },
+      { label: t('appUi.kb0465814'), onClick: onSendTest.bind(null, record) },
     ];
   }
 

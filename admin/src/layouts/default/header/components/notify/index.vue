@@ -28,7 +28,7 @@
   import { getToken } from '/@/utils/auth';
   import md5 from 'crypto-js/md5';
 
-  import SysMessageModal from '/@/views/system/message/components/SysMessageModal.vue'
+  import SysMessageModal from './message/SysMessageModal.vue'
 
   export default defineComponent({
     components: {

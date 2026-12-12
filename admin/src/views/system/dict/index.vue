@@ -12,10 +12,10 @@
     <!--슬롯: 테이블 제목-->
     <template #tableTitle>
       <a-button type="primary" preIcon="ant-design:plus-outlined" @click="handleCreate">{{ t('appUi.k46135abd') }}</a-button>
-      <a-button type="primary" preIcon="ant-design:export-outlined" @click="onExportXls">{{ t('appUi.kc3a6ac35') }}</a-button>
-      <j-upload-button type="primary" preIcon="ant-design:import-outlined" @click="onImportXls">{{ t('appUi.k7cf2b30a') }}</j-upload-button>
-      <a-button type="primary" @click="handlerRefreshCache" preIcon="ant-design:sync-outlined">{{ t('appUi.kd46cfdae') }}</a-button>
-      <a-button type="primary" @click="openRecycleModal(true)" preIcon="ant-design:hdd-outlined">{{ t('appUi.k5b601a30') }}</a-button>
+      <a-button type="default" preIcon="ant-design:export-outlined" @click="onExportXls">{{ t('appUi.kc3a6ac35') }}</a-button>
+      <j-upload-button type="default" preIcon="ant-design:import-outlined" @click="onImportXls">{{ t('appUi.k7cf2b30a') }}</j-upload-button>
+      <a-button type="default" @click="handlerRefreshCache" preIcon="ant-design:sync-outlined">{{ t('appUi.kd46cfdae') }}</a-button>
+      <a-button type="default" @click="openRecycleModal(true)" preIcon="ant-design:hdd-outlined">{{ t('appUi.k5b601a30') }}</a-button>
 
       <a-dropdown v-if="selectedRowKeys.length > 0">
         <template #overlay>

@@ -58,7 +58,7 @@ class KkumzServiceTest {
         testEnv.setActiveProfiles("local");
         AuthCaptchaPolicy authCaptchaPolicy = new AuthCaptchaPolicy(testEnv);
         KkumzCaptchaService captchaService = new KkumzCaptchaService(Optional.empty());
-        systemService = new KkumzSystemService(jdbcTemplate, authCaptchaPolicy, captchaService);
+        systemService = new KkumzSystemService(jdbcTemplate, authCaptchaPolicy, captchaService, Optional.empty());
 
         KkumzController domainController = new KkumzController(kkumzService);
         KkumzSystemController sysController = new KkumzSystemController(systemService, authCaptchaPolicy, captchaService);

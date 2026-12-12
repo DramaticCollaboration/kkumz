@@ -21,6 +21,7 @@ RUN echo 'server { \
     gzip_types text/plain text/css application/json application/javascript text/xml application/xml application/xml+rss text/javascript; \
     location /api/v1/kkumz/ { \
         proxy_pass http://kkumz-server:8080/api/v1/kkumz/; \
+        proxy_ignore_client_abort on; \
         proxy_connect_timeout 30s; \
         proxy_send_timeout 180s; \
         proxy_read_timeout 180s; \

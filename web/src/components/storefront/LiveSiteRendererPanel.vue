@@ -110,7 +110,8 @@ import type { ConciergeMessage } from '@/components/storefront/modals/FloatingCo
 const route = useRoute();
 const router = useRouter();
 
-const currentSlug = computed(() => (route.params.siteSlug as string) || '');
+const resolvedFallbackSlug = ref('');
+const currentSlug = computed(() => (route.params.siteSlug as string) || resolvedFallbackSlug.value || '');
 const loading = ref(false);
 const runtime = ref<Record<string, any> | null>(null);
 const accessBlocked = ref(false);
@@ -137,6 +138,17 @@ function normalizeRuntimePayload(raw: KkumzEntity | null | undefined): KkumzEnti
 }
 
 async function loadRuntime() {
+  if (!currentSlug.value) {
+    try {
+      const feed = await kkumzApi.getCommunityFeed({ sortBy: 'POPULAR' });
+      const firstSlug = String(feed?.[0]?.siteSlug || '').trim();
+      if (firstSlug) {
+        resolvedFallbackSlug.value = firstSlug;
+      }
+    } catch {
+      resolvedFallbackSlug.value = '';
+    }
+  }
   if (!currentSlug.value) return;
   loading.value = true;
   accessBlocked.value = false;

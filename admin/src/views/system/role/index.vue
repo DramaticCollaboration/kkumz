@@ -10,8 +10,8 @@
   <BasicTable @register="registerTable">
     <template #tableTitle>
       <a-button type="primary" preIcon="ant-design:plus-outlined" @click="handleCreate"> {{ t('appUi.k1ac11e9b') }}</a-button>
-      <a-button type="primary" preIcon="ant-design:export-outlined" @click="onExportXls"> Export</a-button>
-      <j-upload-button type="primary" preIcon="ant-design:import-outlined" @click="onImportXls">Import</j-upload-button>
+      <a-button type="default" preIcon="ant-design:export-outlined" @click="onExportXls"> Export</a-button>
+      <j-upload-button type="default" preIcon="ant-design:import-outlined" @click="onImportXls">Import</j-upload-button>
       <a-dropdown v-if="selectedRowKeys.length > 0">
         <template #overlay>
           <a-menu>

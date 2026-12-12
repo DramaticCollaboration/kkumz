@@ -13,6 +13,7 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
 class KkumzAuthInterceptorTest {
@@ -59,5 +60,20 @@ class KkumzAuthInterceptorTest {
         assertFalse(interceptor.preHandle(userInfoReq, userInfoRes, new Object()));
         assertEquals(401, userInfoRes.getStatus());
         assertTrue(userInfoRes.getContentAsString().contains("\"code\":401"));
+    }
+
+    @Test
+    @DisplayName("로그아웃으로 Redis 세션이 폐기된 토큰 재사용은 401을 반환한다")
+    void revokedSessionTokenIsRejectedWith401() throws Exception {
+        String token = KkumzSystemService.issueSignedToken("admin", java.util.List.of("ROLE_ADMIN"));
+        when(systemService.isSessionRevoked(token, null)).thenReturn(true);
+
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/kkumz/sys/user/getUserInfo");
+        req.addHeader("X-Access-Token", token);
+        MockHttpServletResponse res = new MockHttpServletResponse();
+
+        assertFalse(interceptor.preHandle(req, res, new Object()));
+        assertEquals(401, res.getStatus());
+        assertTrue(res.getContentAsString().contains("\"code\":401"));
     }
 }

@@ -57,9 +57,25 @@ const workspaceId = ref('');
 const submitting = ref(false);
 
 const schemas: FormSchema[] = [
-  { field: 'granteeType', label: t('harness.kkumzWorkspace.granteeType'), component: 'Input', defaultValue: 'USER', required: true, colProps: { span: 8 } },
+  {
+    field: 'granteeType',
+    label: t('harness.kkumzWorkspace.granteeType'),
+    component: 'JDictSelectTag',
+    defaultValue: 'USER',
+    required: true,
+    colProps: { span: 8 },
+    componentProps: { dictCode: 'kkumz_workspace_grantee_type', stringToNumber: false },
+  },
   { field: 'granteeId', label: t('harness.kkumzWorkspace.granteeId'), component: 'Input', required: true, colProps: { span: 8 } },
-  { field: 'permission', label: t('harness.kkumzWorkspace.permission'), component: 'Input', defaultValue: 'FORK', required: true, colProps: { span: 8 } },
+  {
+    field: 'permission',
+    label: t('harness.kkumzWorkspace.permission'),
+    component: 'JDictSelectTag',
+    defaultValue: 'FORK',
+    required: true,
+    colProps: { span: 8 },
+    componentProps: { dictCode: 'kkumz_workspace_permission', stringToNumber: false },
+  },
 ];
 
 const columns: BasicColumn[] = [

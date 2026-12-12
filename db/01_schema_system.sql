@@ -9,6 +9,7 @@ DROP TABLE IF EXISTS sys_role_index CASCADE;
 DROP TABLE IF EXISTS sys_log CASCADE;
 DROP TABLE IF EXISTS sys_dict_item CASCADE;
 DROP TABLE IF EXISTS sys_dict CASCADE;
+DROP TABLE IF EXISTS sys_permission_data_rule CASCADE;
 DROP TABLE IF EXISTS sys_role_permission CASCADE;
 DROP TABLE IF EXISTS sys_user_role CASCADE;
 DROP TABLE IF EXISTS sys_permission CASCADE;
@@ -175,7 +176,22 @@ CREATE TABLE sys_depart_permission (
     id VARCHAR(64) PRIMARY KEY,
     depart_id VARCHAR(64) NOT NULL REFERENCES sys_depart(id) ON DELETE CASCADE,
     permission_id VARCHAR(64) NOT NULL REFERENCES sys_permission(id) ON DELETE CASCADE,
+    data_rule_ids VARCHAR(500),
     CONSTRAINT uk_kkumz_sys_depart_perm UNIQUE (depart_id, permission_id)
+);
+
+CREATE TABLE sys_permission_data_rule (
+    id VARCHAR(64) PRIMARY KEY,
+    permission_id VARCHAR(64) NOT NULL REFERENCES sys_permission(id) ON DELETE CASCADE,
+    rule_name VARCHAR(120) NOT NULL,
+    rule_column VARCHAR(120),
+    rule_conditions VARCHAR(64) NOT NULL DEFAULT '=',
+    rule_value VARCHAR(500) NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT '1',
+    create_by VARCHAR(64) DEFAULT 'admin',
+    create_time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    update_by VARCHAR(64) DEFAULT 'admin',
+    update_time TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE sys_message_template (
@@ -195,6 +211,7 @@ CREATE TABLE sys_message_template (
 CREATE INDEX idx_kkumz_sys_depart_parent ON sys_depart(parent_id, depart_order);
 CREATE INDEX idx_kkumz_sys_log_type_time ON sys_log(log_type, create_time DESC);
 CREATE INDEX idx_kkumz_sys_perm_parent ON sys_permission(parent_id, sort_no);
+CREATE INDEX idx_kkumz_sys_perm_rule_perm ON sys_permission_data_rule(permission_id);
 CREATE INDEX idx_kkumz_sys_dict_item_dict ON sys_dict_item(dict_id, sort_order);
 
 -- ==============================================================================

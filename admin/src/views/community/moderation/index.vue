@@ -10,17 +10,17 @@
             {{ record.status === 'PENDING' ? t('appUi.k5270f81b') : record.status === 'RESOLVED' ? t('appUi.k18dd1c90') : t('appUi.kd747407a') }}
           </Tag>
         </template>
-        <template v-else-if="column.key === 'action'">
-          <TableAction
-            :actions="[
-              {
-                label: t('appUi.k330fe5b5'),
-                icon: 'ant-design:audit-outlined',
-                onClick: handleResolve.bind(null, record),
-              },
-            ]"
-          />
-        </template>
+      </template>
+      <template #action="{ record }">
+        <TableAction
+          :actions="[
+            {
+              label: t('appUi.k330fe5b5'),
+              icon: 'ant-design:audit-outlined',
+              onClick: handleResolve.bind(null, record),
+            },
+          ]"
+        />
       </template>
     </BasicTable>
     <ModerationResolveModal @register="registerModal" @success="reload" />
@@ -44,6 +44,7 @@
     rowKey: 'id',
     useSearchForm: true,
     showTableSetting: true,
+    showIndexColumn: false,
     bordered: true,
     formConfig: {
       labelWidth: 90,
@@ -61,21 +62,22 @@
       ],
     },
     columns: [
-      { title: t('appUi.kb8bb19d8'), dataIndex: 'id', width: 120 },
-      { title: t('appUi.k55e1d4c0'), dataIndex: 'siteName', width: 160 },
-      { title: t('appUi.k40c5662e'), dataIndex: 'siteSlug', width: 130 },
+      { title: t('appUi.kb8bb19d8'), dataIndex: 'id', width: 115 },
+      { title: t('appUi.k55e1d4c0'), dataIndex: 'siteName', width: 145 },
+      { title: t('appUi.k40c5662e'), dataIndex: 'siteSlug', width: 125 },
       { title: t('appUi.k95baa4f6'), dataIndex: 'reasonCategory', key: 'reasonCategory', width: 130 },
-      { title: t('appUi.kbcd6a5b7'), dataIndex: 'reasonDetail', width: 260 },
-      { title: t('appUi.k4f5f63a0'), dataIndex: 'reporterUsername', width: 120 },
-      { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 140 },
-      { title: t('appUi.k9240fc60'), dataIndex: 'actionTaken', width: 200 },
-      { title: t('appUi.kefe20c17'), dataIndex: 'createdAt', width: 150 },
+      { title: t('appUi.kbcd6a5b7'), dataIndex: 'reasonDetail', width: 245, ellipsis: true },
+      { title: t('appUi.k4f5f63a0'), dataIndex: 'reporterUsername', width: 115 },
+      { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 115 },
+      { title: t('appUi.k9240fc60'), dataIndex: 'actionTaken', width: 200, defaultHidden: true },
+      { title: t('appUi.kefe20c17'), dataIndex: 'createdAt', width: 150, defaultHidden: true },
     ],
     actionColumn: {
-      width: 130,
+      width: 125,
       title: t('appUi.k7e8360b9'),
       dataIndex: 'action',
       slots: { customRender: 'action' },
+      fixed: 'right',
     },
   });
 

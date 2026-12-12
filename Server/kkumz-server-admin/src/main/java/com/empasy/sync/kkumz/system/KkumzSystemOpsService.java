@@ -126,6 +126,153 @@ public class KkumzSystemOpsService {
         return queryDefIndex();
     }
 
+    public Map<String, Object> queryRoleIndexByCode(String roleCode) {
+        if (roleCode == null || roleCode.isBlank()) {
+            return null;
+        }
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT id, role_code, url, component, is_route, priority, status " +
+                "FROM sys_role_index WHERE role_code = ? LIMIT 1",
+                roleCode.trim()
+        );
+        if (rows.isEmpty()) {
+            return null;
+        }
+        Map<String, Object> row = rows.get(0);
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("id", row.get("id"));
+        res.put("roleCode", row.get("role_code"));
+        res.put("url", row.get("url"));
+        res.put("component", row.get("component"));
+        boolean isRoute = Boolean.TRUE.equals(row.get("is_route"));
+        res.put("isRoute", isRoute);
+        res.put("route", isRoute);
+        res.put("priority", row.get("priority"));
+        res.put("status", row.get("status"));
+        return res;
+    }
+
+    @Transactional
+    public Map<String, Object> saveRoleIndex(SaveRoleIndexRequest req, boolean isUpdate) {
+        if (req == null || req.getRoleCode() == null || req.getRoleCode().isBlank()) {
+            throw new IllegalArgumentException("역할 코드(roleCode)는 필수입니다.");
+        }
+        if (req.getUrl() == null || req.getUrl().isBlank() || req.getComponent() == null || req.getComponent().isBlank()) {
+            throw new IllegalArgumentException("홈 URL과 컴포넌트 경로는 필수입니다.");
+        }
+        String roleCode = req.getRoleCode().trim();
+        boolean routeFlag = req.getRoute() != null ? req.getRoute() : (req.getIsRoute() == null || req.getIsRoute());
+        int priority = req.getPriority() != null ? req.getPriority() : 1;
+        String status = (req.getStatus() != null && !req.getStatus().isBlank()) ? req.getStatus().trim() : "1";
+
+        Integer exists = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM sys_role_index WHERE role_code = ?",
+                Integer.class, roleCode
+        );
+        if ((exists != null && exists > 0) || isUpdate) {
+            jdbcTemplate.update(
+                    "UPDATE sys_role_index SET url = ?, component = ?, is_route = ?, priority = ?, status = ?, update_by = 'admin', update_time = CURRENT_TIMESTAMP WHERE role_code = ?",
+                    req.getUrl().trim(), req.getComponent().trim(), routeFlag, priority, status, roleCode
+            );
+        } else {
+            jdbcTemplate.update(
+                    "INSERT INTO sys_role_index (id, role_code, url, component, is_route, priority, status, create_by) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, 'admin')",
+                    "ridx-" + UUID.randomUUID().toString().substring(0, 8),
+                    roleCode, req.getUrl().trim(), req.getComponent().trim(), routeFlag, priority, status
+            );
+        }
+        return queryRoleIndexByCode(roleCode);
+    }
+
+    public List<Map<String, Object>> queryDepartTreeList() {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT d.*, (SELECT COUNT(*) FROM sys_depart c WHERE c.parent_id = d.id AND c.del_flag = 0) AS child_count " +
+                "FROM sys_depart d WHERE d.del_flag = 0 ORDER BY d.depart_order ASC, d.create_time ASC"
+        );
+        Map<String, Map<String, Object>> nodeMap = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows) {
+            Map<String, Object> node = mapDepartNode(row);
+            node.put("children", new ArrayList<Map<String, Object>>());
+            nodeMap.put(String.valueOf(node.get("id")), node);
+        }
+        List<Map<String, Object>> roots = new ArrayList<>();
+        for (Map<String, Object> node : nodeMap.values()) {
+            Object parentObj = node.get("parentId");
+            String pid = parentObj != null ? String.valueOf(parentObj).trim() : "";
+            if (!pid.isBlank() && nodeMap.containsKey(pid)) {
+                Map<String, Object> parent = nodeMap.get(pid);
+                @SuppressWarnings("unchecked")
+                List<Map<String, Object>> children = (List<Map<String, Object>>) parent.get("children");
+                children.add(node);
+                parent.put("isLeaf", false);
+            } else {
+                roots.add(node);
+            }
+        }
+        return roots;
+    }
+
+    public byte[] exportDepartsCsv() {
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT id, parent_id, depart_name, depart_name_en, org_code, org_category, depart_order, status " +
+                "FROM sys_depart WHERE del_flag = 0 ORDER BY depart_order ASC, create_time ASC"
+        );
+        List<List<Object>> csvRows = new ArrayList<>();
+        for (Map<String, Object> r : rows) {
+            csvRows.add(List.of(
+                    r.get("id") != null ? r.get("id") : "",
+                    r.get("parent_id") != null ? r.get("parent_id") : "",
+                    r.get("depart_name") != null ? r.get("depart_name") : "",
+                    r.get("depart_name_en") != null ? r.get("depart_name_en") : "",
+                    r.get("org_code") != null ? r.get("org_code") : "",
+                    r.get("org_category") != null ? r.get("org_category") : "",
+                    r.get("depart_order") != null ? r.get("depart_order") : 0,
+                    r.get("status") != null ? r.get("status") : "1"
+            ));
+        }
+        return KkumzSystemService.toCsvBytes(
+                List.of("id", "parentId", "departName", "departNameEn", "orgCode", "orgCategory", "departOrder", "status"),
+                csvRows
+        );
+    }
+
+    public Map<String, Object> queryDepartDataRule(String functionId, String departId) {
+        List<Map<String, Object>> rules = jdbcTemplate.queryForList(
+                "SELECT id, permission_id AS \"permissionId\", rule_name AS \"ruleName\", rule_column AS \"ruleColumn\", " +
+                "rule_conditions AS \"ruleConditions\", rule_value AS \"ruleValue\", status " +
+                "FROM sys_permission_data_rule WHERE permission_id = ? AND status = '1' ORDER BY create_time ASC",
+                functionId
+        );
+        List<String> checkedRows = jdbcTemplate.queryForList(
+                "SELECT COALESCE(data_rule_ids, '') FROM sys_depart_permission WHERE depart_id = ? AND permission_id = ? LIMIT 1",
+                String.class, departId, functionId
+        );
+        String drChecked = checkedRows.isEmpty() ? "" : checkedRows.get(0);
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("datarule", rules);
+        res.put("drChecked", drChecked);
+        return res;
+    }
+
+    @Transactional
+    public void saveDepartDataRule(String departId, String permissionId, String dataRuleIds) {
+        if (departId == null || departId.isBlank() || permissionId == null || permissionId.isBlank()) {
+            throw new IllegalArgumentException("부서 식별자(departId)와 권한 식별자(permissionId)는 필수입니다.");
+        }
+        int updated = jdbcTemplate.update(
+                "UPDATE sys_depart_permission SET data_rule_ids = ? WHERE depart_id = ? AND permission_id = ?",
+                dataRuleIds != null ? dataRuleIds.trim() : "", departId.trim(), permissionId.trim()
+        );
+        if (updated == 0) {
+            jdbcTemplate.update(
+                    "INSERT INTO sys_depart_permission (id, depart_id, permission_id, data_rule_ids) VALUES (?, ?, ?, ?)",
+                    "sdp-" + UUID.randomUUID().toString().substring(0, 12),
+                    departId.trim(), permissionId.trim(), dataRuleIds != null ? dataRuleIds.trim() : ""
+            );
+        }
+    }
+
     public List<Map<String, Object>> queryDepartTreeSync(String pid, String ids) {
         List<Map<String, Object>> rows;
         if (ids != null && !ids.isBlank()) {
@@ -351,35 +498,86 @@ public class KkumzSystemOpsService {
 
     @Transactional
     public Map<String, Object> saveMessageTemplate(SaveMessageTemplateRequest req, boolean isUpdate) {
-        if (req == null || req.getTemplateCode() == null || req.getTemplateCode().isBlank()) {
+        if (req == null) {
+            throw new IllegalArgumentException("템플릿 요청 본문은 필수입니다.");
+        }
+        String id = (req.getId() != null && !req.getId().isBlank())
+                ? req.getId().trim()
+                : "msgtpl-" + UUID.randomUUID().toString().substring(0, 8);
+
+        if (isUpdate) {
+            List<Map<String, Object>> existingRows = jdbcTemplate.queryForList(
+                    "SELECT id, template_name, template_code, template_type, template_content, template_test_json, use_status " +
+                    "FROM sys_message_template WHERE id = ? LIMIT 1",
+                    id
+            );
+            if (!existingRows.isEmpty()) {
+                Map<String, Object> cur = existingRows.get(0);
+                String code = (req.getTemplateCode() != null && !req.getTemplateCode().isBlank())
+                        ? req.getTemplateCode().trim()
+                        : String.valueOf(cur.get("template_code"));
+                String name = (req.getTemplateName() != null && !req.getTemplateName().isBlank())
+                        ? req.getTemplateName().trim()
+                        : String.valueOf(cur.get("template_name"));
+                String type = (req.getTemplateType() != null && !req.getTemplateType().isBlank())
+                        ? req.getTemplateType().trim()
+                        : String.valueOf(cur.get("template_type"));
+                String content = req.getTemplateContent() != null
+                        ? req.getTemplateContent()
+                        : (cur.get("template_content") != null ? String.valueOf(cur.get("template_content")) : "");
+                String testJson = req.getTemplateTestJson() != null
+                        ? req.getTemplateTestJson()
+                        : (cur.get("template_test_json") != null ? String.valueOf(cur.get("template_test_json")) : null);
+                String useStatus = (req.getUseStatus() != null && !req.getUseStatus().isBlank())
+                        ? req.getUseStatus().trim()
+                        : String.valueOf(cur.get("use_status"));
+                jdbcTemplate.update(
+                        "UPDATE sys_message_template SET template_name = ?, template_code = ?, template_type = ?, " +
+                        "template_content = ?, template_test_json = ?, use_status = ?, update_by = 'admin', update_time = CURRENT_TIMESTAMP WHERE id = ?",
+                        name, code, type, content, testJson, useStatus, id
+                );
+                return Map.of("id", id, "templateCode", code, "useStatus", useStatus);
+            }
+        }
+
+        if (req.getTemplateCode() == null || req.getTemplateCode().isBlank()) {
             throw new IllegalArgumentException("템플릿 코드는 필수입니다.");
         }
         if (req.getTemplateName() == null || req.getTemplateName().isBlank()) {
             throw new IllegalArgumentException("템플릿 제목은 필수입니다.");
         }
-        String id = (req.getId() != null && !req.getId().isBlank())
-                ? req.getId().trim()
-                : "msgtpl-" + UUID.randomUUID().toString().substring(0, 8);
         String type = (req.getTemplateType() != null && !req.getTemplateType().isBlank()) ? req.getTemplateType().trim() : "4";
         String content = req.getTemplateContent() != null ? req.getTemplateContent() : "";
-        String useStatus = (req.getUseStatus() != null && !req.getUseStatus().isBlank()) ? req.getUseStatus().trim() : "1";
+        String useStatus = (req.getUseStatus() != null && !req.getUseStatus().isBlank()) ? req.getUseStatus().trim() : "0";
 
-        if (isUpdate) {
-            jdbcTemplate.update(
-                    "UPDATE sys_message_template SET template_name = ?, template_code = ?, template_type = ?, " +
-                    "template_content = ?, template_test_json = ?, use_status = ?, update_by = 'admin', update_time = CURRENT_TIMESTAMP WHERE id = ?",
-                    req.getTemplateName().trim(), req.getTemplateCode().trim(), type,
-                    content, req.getTemplateTestJson(), useStatus, id
-            );
-        } else {
-            jdbcTemplate.update(
-                    "INSERT INTO sys_message_template (id, template_name, template_code, template_type, template_content, template_test_json, use_status, create_by) " +
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, 'admin')",
-                    id, req.getTemplateName().trim(), req.getTemplateCode().trim(), type,
-                    content, req.getTemplateTestJson(), useStatus
-            );
-        }
+        jdbcTemplate.update(
+                "INSERT INTO sys_message_template (id, template_name, template_code, template_type, template_content, template_test_json, use_status, create_by) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'admin')",
+                id, req.getTemplateName().trim(), req.getTemplateCode().trim(), type,
+                content, req.getTemplateTestJson(), useStatus
+        );
         return Map.of("id", id, "templateCode", req.getTemplateCode().trim());
+    }
+
+    public byte[] exportMessageTemplatesCsv(String templateName, String templateCode, String templateType) {
+        Map<String, Object> page = listMessageTemplates(templateName, templateCode, templateType, 1, 10000);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> records = (List<Map<String, Object>>) page.getOrDefault("records", List.of());
+        List<List<Object>> csvRows = new ArrayList<>();
+        for (Map<String, Object> r : records) {
+            csvRows.add(List.of(
+                    r.get("id") != null ? r.get("id") : "",
+                    r.get("templateCode") != null ? r.get("templateCode") : "",
+                    r.get("templateName") != null ? r.get("templateName") : "",
+                    r.get("templateType") != null ? r.get("templateType") : "",
+                    r.get("useStatus") != null ? r.get("useStatus") : "",
+                    r.get("templateContent") != null ? r.get("templateContent") : ""
+            ));
+        }
+        return KkumzSystemService.toCsvBytes(
+                List.of("id", "templateCode", "templateName", "templateType", "useStatus", "templateContent"),
+                csvRows
+        );
     }
 
     @Transactional

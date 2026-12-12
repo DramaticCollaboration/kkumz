@@ -220,8 +220,21 @@ export function formatPositionRoleLabel(role?: string): string {
 }
 
 export const kkumzApi = {
-  // 0-0. 인증 (로그인 / 셀프 회원가입 / 현재 사용자 조회 / 로그아웃)
-  async login(payload: { username: string; password: string }) {
+  // 0-0. 인증 (로그인 정책 / 보안문자 / 로그인 / 셀프 회원가입 / 현재 사용자 조회 / 로그아웃)
+  async getLoginConfig() {
+    const res = await http.get('/sys/login/config');
+    return unwrap<{ captchaEnabled: boolean }>(res);
+  },
+  async getCaptchaImage(checkKey: string | number) {
+    const res = await http.get(`/sys/randomImage/${encodeURIComponent(String(checkKey))}`);
+    return unwrap<string>(res);
+  },
+  async login(payload: {
+    username: string;
+    password: string;
+    captcha?: string;
+    checkKey?: string | number | null;
+  }) {
     const res = await http.post('/sys/login', payload);
     const data = unwrap<KkumzEntity>(res);
     if (data?.token && data?.userInfo) {

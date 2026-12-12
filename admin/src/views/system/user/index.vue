@@ -13,9 +13,9 @@
       <!--슬롯: 테이블 제목-->
       <template #tableTitle>
         <a-button type="primary" preIcon="ant-design:plus-outlined" @click="handleCreate"> {{ t('appUi.k1ac11e9b') }}</a-button>
-        <a-button type="primary" preIcon="ant-design:export-outlined" @click="onExportXls" :disabled="isDisabledAuth('system:user:export')"> Export</a-button>
-        <j-upload-button type="primary" preIcon="ant-design:import-outlined" @click="onImportXls">Import</j-upload-button>
-        <a-button type="primary" @click="openModal(true, {})" preIcon="ant-design:hdd-outlined"> {{ t('appUi.kfc81e222') }}</a-button>
+        <a-button type="default" preIcon="ant-design:export-outlined" @click="onExportXls" :disabled="isDisabledAuth('system:user:export')"> Export</a-button>
+        <j-upload-button type="default" preIcon="ant-design:import-outlined" @click="onImportXls">Import</j-upload-button>
+        <a-button type="default" @click="openModal(true, {})" preIcon="ant-design:hdd-outlined"> {{ t('appUi.ka991eb6b') }}</a-button>
         <a-dropdown v-if="selectedRowKeys.length > 0">
           <template #overlay>
             <a-menu>
@@ -48,14 +48,8 @@
     <UserDrawer @register="registerDrawer" @success="handleSuccess" />
     <!--비밀번호 변경-->
     <PasswordModal @register="registerPasswordModal" @success="reload" />
-    <!--사용자 에이전트-->
-    <UserAgentModal @register="registerAgentModal" @success="reload" />
-    <!--삭제-->
+    <!--사용자 휴지통-->
     <UserRecycleBinModal @register="registerModal" @success="reload" />
-    <!-- 사직접수 팝업창 -->
-    <UserQuitAgentModal @register="registerQuitAgentModal" @success="reload" />
-    <!-- 퇴직자 목록 팝업창 -->
-    <UserQuitModal @register="registerQuitModal" @success="reload" />
   </div>
 </template>
 
@@ -66,9 +60,6 @@
   import UserDrawer from './UserDrawer.vue';
   import UserRecycleBinModal from './UserRecycleBinModal.vue';
   import PasswordModal from './PasswordModal.vue';
-  import UserAgentModal from './UserAgentModal.vue';
-  import UserQuitAgentModal from './UserQuitAgentModal.vue';
-  import UserQuitModal from './UserQuitModal.vue';
   import { useDrawer } from '/@/components/Drawer';
   import { useListPage } from '/@/hooks/system/useListPage';
   import { useModal } from '/@/components/Modal';
@@ -87,12 +78,6 @@
   const [registerModal, { openModal }] = useModal();
   //비밀번호 모델
   const [registerPasswordModal, { openModal: openPasswordModal }] = useModal();
-  //에이전트 모델
-  const [registerAgentModal, { openModal: openAgentModal }] = useModal();
-  //사임한 에이전트 모델
-  const [registerQuitAgentModal, { openModal: openQuitAgentModal }] = useModal();
-  //사임한 사용자 목록 모델
-  const [registerQuitModal, { openModal: openQuitModal }] = useModal();
 
   // 목록 페이지 공개 매개변수 및 메소드
   const { prefixCls, tableContext, onExportXls, onImportXls } = useListPage({
@@ -107,7 +92,7 @@
         schemas: searchFormSchema,
       },
       actionColumn: {
-        width: 120,
+        width: 190,
       },
       beforeFetch: (params) => {
         return Object.assign({ column: 'createTime', order: 'desc' }, params);
@@ -192,12 +177,6 @@
     openPasswordModal(true, { username });
   }
   /**
-   * 에이전트 팝업창 열기
-   */
-  function handleAgentSettings(userName) {
-    openAgentModal(true, { userName });
-  }
-  /**
    * 냉동 및 해동
    */
   async function handleFrozen(record, status) {
@@ -235,7 +214,22 @@
       {
         label: t('appUi.kd482e14b'),
         onClick: handleEdit.bind(null, record),
-        // ifShow: () => hasPermission('system:user:edit'),
+      },
+      {
+        label: t('appUi.k9cb606b2'),
+        ifShow: record.status == 1 && record.username !== 'admin',
+        popConfirm: {
+          title: t('appUi.k612febf2'),
+          confirm: handleFrozen.bind(null, record, 2),
+        },
+      },
+      {
+        label: t('appUi.kbbf831ad'),
+        ifShow: record.status == 2 && record.username !== 'admin',
+        popConfirm: {
+          title: t('appUi.kb81bca0a'),
+          confirm: handleFrozen.bind(null, record, 1),
+        },
       },
     ];
   }
@@ -250,7 +244,6 @@
       },
       {
         label: t('appUi.k81973897'),
-        //auth: 'user:changepwd',
         onClick: handleChangePassword.bind(null, record.username),
       },
       {
@@ -260,32 +253,7 @@
           confirm: handleDelete.bind(null, record),
         },
       },
-      {
-        label: t('appUi.k8ff58636'),
-        ifShow: record.status == 1,
-        popConfirm: {
-          title: t('appUi.k612febf2'),
-          confirm: handleFrozen.bind(null, record, 2),
-        },
-      },
-      {
-        label: t('appUi.kbbf831ad'),
-        ifShow: record.status == 2,
-        popConfirm: {
-          title: t('appUi.kb81bca0a'),
-          confirm: handleFrozen.bind(null, record, 1),
-        },
-      },
     ];
-  }
-
-  /**
-   * 사임
-   * @param userName
-   */
-  function handleQuit(userName) {
-    //발신상담원 팝업창 열기
-    openQuitAgentModal(true, { userName });
   }
 </script>
 

@@ -9,10 +9,10 @@
 
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'visibility'">
-          <Tag :color="record.visibility === 'PUBLIC' ? 'green' : 'blue'">{{ record.visibility }}</Tag>
+          <Tag :color="record.visibility === 'PUBLIC' ? 'success' : 'default'">{{ record.visibility }}</Tag>
         </template>
         <template v-if="column.key === 'fork_count'">
-          <Tag color="geekblue">{{ record.fork_count ?? 0 }}</Tag>
+          <Tag>{{ record.fork_count ?? 0 }}</Tag>
         </template>
       </template>
 

@@ -119,11 +119,13 @@ export function recoverFromChunkError(options: ChunkRecoveryOptions = {}): boole
   return true;
 }
 
+const GLOBAL_RECOVERY_TOAST_ID = 'app-global-recovery-toast';
+
 export function showGlobalRecoveryNotice(message: string): void {
   if (typeof document === 'undefined') return;
-  if (document.getElementById('kkumz-global-error-toast')) return;
+  if (document.getElementById(GLOBAL_RECOVERY_TOAST_ID)) return;
   const el = document.createElement('div');
-  el.id = 'kkumz-global-error-toast';
+  el.id = GLOBAL_RECOVERY_TOAST_ID;
   el.setAttribute('role', 'alert');
   el.style.cssText =
     'position:fixed;left:16px;right:16px;bottom:20px;max-width:460px;margin:0 auto;z-index:99999;background:#0f172a;color:#f8fafc;padding:12px 16px;border-radius:10px;font-size:13px;display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 12px 32px rgba(15,23,42,0.28);';

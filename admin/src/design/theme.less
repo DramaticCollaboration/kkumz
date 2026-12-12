@@ -1,8 +1,7 @@
-.bg-white {
-  background-color: @component-background !important;
-}
-
 html[data-theme='light'] {
+  .bg-white {
+    background-color: @component-background !important;
+  }
   body{
     color: rgba(0, 0, 0, 0.65);
   }
@@ -71,23 +70,319 @@ html[data-theme='light'] {
   }
 
   // ==================== Kkumz Dark Mode Enhancements ====================
-  // 1. Text contrast for dark mode
-  .text-slate-900 {
-    color: #f8fafc !important;
+  // 0. Global Obsidian dark surfaces for cards, forms, tabs, inputs, pagination, depart, and help viewer
+  .bg-white,
+  .bg-white\/90,
+  .bg-white\/95,
+  .bg-white\/80,
+  .bg-gray-50,
+  .bg-gray-100,
+  .jeecg-basic-table-form-container,
+  .jeecg-basic-table-form-container .ant-form,
+  .sync-basic-table-form-container,
+  .sync-basic-table-form-container .ant-form,
+  .jeecg-basic-table .ant-table-wrapper,
+  .sync-basic-table .ant-table-wrapper,
+  .ant-table-wrapper,
+  .ant-table,
+  .ant-table-container,
+  .ant-table-content,
+  .ant-table-body,
+  .ant-table-title,
+  .ant-table-footer,
+  .ant-table-summary,
+  .ant-table-placeholder,
+  .ant-table-tbody > tr.ant-table-placeholder > td,
+  .jeecg-multiple-tabs,
+  .sync-multiple-tabs,
+  .sync-multiple-tabs .ant-tabs-nav,
+  .jeecg-layout-multiple-header,
+  .sync-layout-multiple-header,
+  .jeecg-layout-multiple-header .ant-tabs-nav,
+  .sync-layout-multiple-header .ant-tabs-nav,
+  .sync-depart-manage,
+  .sync-depart-manage .ant-tabs,
+  .sync-depart-manage .ant-tabs-content-holder,
+  .sync-j-depart-form-content,
+  .sync-tree,
+  .sync-tree-header,
+  .jeecg-tree,
+  .jeecg-tree-header,
+  .sync-collapse-container,
+  .jeecg-collapse-container,
+  .sync-basic-drawer,
+  .sync-basic-drawer-footer,
+  .jeecg-basic-drawer,
+  .jeecg-basic-drawer-footer,
+  .sync-page-footer,
+  .sync-page-wrapper-content-bg,
+  .j-box-bottom-button-float,
+  .ant-tree-list-holder,
+  .sys-hero-overview,
+  .content-overview,
+  .help-content-panel,
+  .help-nav-sidebar,
+  .help-system-card,
+  .help-screen-card,
+  .workflow-card,
+  .boundary-box,
+  .boundary-box--dest,
+  .role-card,
+  .related-screen-card,
+  .lineage-box,
+  .lineage-box.active,
+  .info-card,
+  .faq-card,
+  .overview-box,
+  .ai-prompt-box,
+  .ai-prompt-body,
+  .screenshot-preview-card,
+  .callout-badge,
+  .step-card,
+  .capability-card,
+  .lineage-card,
+  .feature-card,
+  .faq-item {
+    background-color: #141414 !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    color: #e4e4e7 !important;
   }
-  .text-slate-800 {
-    color: #f1f5f9 !important;
+  .help-viewer-layout h1,
+  .help-viewer-layout h2,
+  .help-viewer-layout h3,
+  .help-viewer-layout h4,
+  .help-viewer-layout .workflow-card-title,
+  .help-viewer-layout .capability-title,
+  .help-viewer-layout .nav-item-title,
+  .help-viewer-layout .section-title,
+  .help-viewer-layout .section-heading,
+  .help-viewer-layout .sys-section-heading,
+  .help-viewer-layout .content-title,
+  .help-viewer-layout .info-card-title,
+  .help-viewer-layout .boundary-name,
+  .help-viewer-layout .boundary-label,
+  .help-viewer-layout .lineage-val,
+  .help-viewer-layout .faq-q,
+  .help-viewer-layout .ai-prompt-title {
+    color: #f4f4f5 !important;
   }
-  .text-slate-700 {
-    color: #e2e8f0 !important;
+  .help-viewer-layout .workflow-card-desc,
+  .help-viewer-layout .capability-desc,
+  .help-viewer-layout .content-summary,
+  .help-viewer-layout .info-card-desc,
+  .help-viewer-layout .boundary-desc,
+  .help-viewer-layout .boundary-meta,
+  .help-viewer-layout .lineage-label,
+  .help-viewer-layout .faq-a,
+  .help-viewer-layout .nav-item-summary,
+  .help-viewer-layout .nav-item-route,
+  .help-viewer-layout .nav-item-path,
+  .help-viewer-layout .nav-category-label,
+  .help-viewer-layout .nav-section-label,
+  .help-viewer-layout .nav-section-count {
+    color: #a1a1aa !important;
   }
-  .text-slate-600 {
+  .help-viewer-layout .nav-section-count {
+    background-color: #27272a !important;
+  }
+  .help-viewer-layout .nav-item.nav-item--system {
+    background-color: #18181b !important;
+    border-color: rgba(56, 189, 248, 0.25) !important;
+  }
+  .help-viewer-layout .nav-item.active,
+  .help-viewer-layout .nav-item:hover,
+  .help-viewer-layout .nav-item.nav-item--system.active,
+  .help-viewer-layout .nav-item.nav-item--system:hover {
+    background-color: #1e293b !important;
+    border-color: rgba(59, 130, 246, 0.45) !important;
+  }
+  .help-viewer-layout .nav-item.active .nav-item-title,
+  .help-viewer-layout .nav-item.nav-item--system.active .nav-item-title {
+    color: #93c5fd !important;
+  }
+
+  .jeecg-multiple-tabs .ant-tabs-tab,
+  .sync-multiple-tabs .ant-tabs-tab {
+    background-color: #1c1c1e !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+    color: #a1a1aa !important;
+  }
+  .jeecg-multiple-tabs .ant-tabs-tab.ant-tabs-tab-active,
+  .sync-multiple-tabs .ant-tabs-tab.ant-tabs-tab-active {
+    background-color: #27272a !important;
+    color: #f4f4f5 !important;
+  }
+  .sync-basic-table-row__striped,
+  .sync-basic-table-row__striped > td,
+  .ant-table-tbody > tr.sync-basic-table-row__striped > td {
+    background-color: #18181b !important;
+    color: #e4e4e7 !important;
+  }
+  .sys-hero-overview {
+    background: #1c1c1e !important;
+    border-color: rgba(59, 130, 246, 0.35) !important;
+    color: #e4e4e7 !important;
+  }
+  .sys-hero-title {
+    color: #f4f4f5 !important;
+  }
+  .sys-hero-summary {
+    color: #a1a1aa !important;
+  }
+
+  .ant-input,
+  .ant-input-affix-wrapper,
+  .ant-input-number,
+  .ant-input-number-input,
+  .ant-select:not(.ant-select-customize-input) .ant-select-selector,
+  .ant-picker,
+  .ant-picker-input > input,
+  .ant-pagination-item:not(.ant-pagination-item-active),
+  .ant-pagination-options-quick-jumper input {
+    background-color: #1c1c1e !important;
+    color: #f4f4f5 !important;
+    border-color: rgba(255, 255, 255, 0.16) !important;
+  }
+  .ant-input::placeholder,
+  .ant-input-number-input::placeholder,
+  .ant-select-selection-placeholder,
+  .ant-picker-input > input::placeholder {
+    color: #71717a !important;
+  }
+  .ant-form-item-label > label,
+  .ant-tabs-tab-btn,
+  .viewer-toolbar-title,
+  .help-nav-title,
+  .sync-basic-title,
+  .jeecg-basic-title,
+  .sync-basic-table-header__toolbar,
+  .jeecg-basic-table-header__toolbar {
+    color: #f4f4f5 !important;
+  }
+  .ant-tabs-tab-active .ant-tabs-tab-btn {
+    color: #60a5fa !important;
+  }
+  .ant-tabs-nav::before,
+  .viewer-toolbar,
+  .help-nav-search,
+  .nav-section-header {
+    border-color: rgba(255, 255, 255, 0.1) !important;
+  }
+  .ant-table-wrapper .ant-spin-nested-loading,
+  .ant-table-wrapper .ant-spin-container,
+  .ant-table-wrapper .ant-table-pagination.ant-pagination,
+  .ant-table-pagination,
+  .ant-pagination {
+    background-color: transparent !important;
+  }
+  .ant-table-thead > tr > th,
+  .ant-table-thead > tr > td,
+  .ant-table-thead > tr > th.ant-table-cell-fix-left,
+  .ant-table-thead > tr > th.ant-table-cell-fix-right {
+    background-color: #1c1c1e !important;
+    color: #f4f4f5 !important;
+    border-color: rgba(255, 255, 255, 0.1) !important;
+  }
+  .ant-table-tbody > tr > td {
+    border-color: rgba(255, 255, 255, 0.08) !important;
+  }
+  .ant-table-tbody > tr > td.ant-table-cell-fix-left,
+  .ant-table-tbody > tr > td.ant-table-cell-fix-right {
+    background-color: #141414 !important;
+  }
+  .ant-table-tbody > tr.ant-table-row:hover > td,
+  .ant-table-tbody > tr.ant-table-row:hover > td.ant-table-cell-fix-left,
+  .ant-table-tbody > tr.ant-table-row:hover > td.ant-table-cell-fix-right,
+  .ant-table-tbody > tr > td.ant-table-cell-row-hover {
+    background-color: #1f1f23 !important;
+  }
+  .ant-table-bordered .ant-table-container,
+  .ant-table-bordered .ant-table-thead > tr > th,
+  .ant-table-bordered .ant-table-tbody > tr > td {
+    border-color: rgba(255, 255, 255, 0.1) !important;
+  }
+  .ant-empty-description {
+    color: #a1a1aa !important;
+  }
+  .ant-btn[disabled],
+  .ant-btn-primary[disabled],
+  .ant-btn-default[disabled],
+  .ant-btn[disabled]:hover,
+  .ant-btn-primary[disabled]:hover {
+    background-color: #27272a !important;
+    border-color: rgba(255, 255, 255, 0.12) !important;
+    color: #71717a !important;
+  }
+  .vxe-table--empty-block,
+  .vxe-table--empty-content {
+    background-color: #151515 !important;
+    color: #a1a1aa !important;
+  }
+  .ant-pagination-item a,
+  .ant-pagination-total-text,
+  .ant-pagination-options-quick-jumper,
+  .ant-pagination-prev .ant-pagination-item-link,
+  .ant-pagination-next .ant-pagination-item-link {
+    color: #d4d4d8 !important;
+    background-color: #1c1c1e !important;
+    border-color: rgba(255, 255, 255, 0.14) !important;
+  }
+  .ant-pagination-item-active a {
+    color: #ffffff !important;
+  }
+  .ant-tree,
+  .ant-tree-treenode {
+    background-color: transparent !important;
+    color: #e4e4e7 !important;
+  }
+  .ant-descriptions-view,
+  .ant-descriptions-item-label,
+  .ant-descriptions-item-content {
+    border-color: rgba(255, 255, 255, 0.12) !important;
+  }
+  .ant-descriptions-item-label {
+    background-color: #1c1c1e !important;
+    color: #a1a1aa !important;
+  }
+  .ant-descriptions-item-content {
+    background-color: #141414 !important;
+    color: #f4f4f5 !important;
+  }
+  .ant-tag:not([class*='ant-tag-']),
+  .ant-tag.ant-tag-default {
+    background-color: rgba(148, 163, 184, 0.14) !important;
+    border-color: rgba(148, 163, 184, 0.28) !important;
     color: #cbd5e1 !important;
   }
-  .text-slate-500 {
+
+  // 1. Text contrast for dark mode (slate + gray + zinc)
+  .text-slate-900,
+  .text-gray-900,
+  .text-zinc-900 {
+    color: #f8fafc !important;
+  }
+  .text-slate-800,
+  .text-gray-800,
+  .text-zinc-800 {
+    color: #f1f5f9 !important;
+  }
+  .text-slate-700,
+  .text-gray-700,
+  .text-zinc-700 {
+    color: #e2e8f0 !important;
+  }
+  .text-slate-600,
+  .text-gray-600,
+  .text-zinc-600 {
+    color: #cbd5e1 !important;
+  }
+  .text-slate-500,
+  .text-gray-500,
+  .text-zinc-500 {
     color: #94a3b8 !important;
   }
-  .text-slate-400 {
+  .text-slate-400,
+  .text-gray-400 {
     color: #94a3b8 !important;
   }
 

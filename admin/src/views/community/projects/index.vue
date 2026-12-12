@@ -6,13 +6,13 @@
           <div class="w-24 h-9 rounded bg-slate-50 border border-slate-200 flex items-center justify-center p-1 overflow-hidden mx-auto" v-html="record.logoSvg"></div>
         </template>
         <template v-else-if="column.key === 'siteType'">
-          <Tag :color="record.siteType === 'COMMERCE' ? 'blue' : record.siteType === 'HYBRID' ? 'default' : 'green'">
+          <Tag>
             {{ record.siteType === 'COMMERCE' ? t('appUi.kfe990b2f') : record.siteType === 'HYBRID' ? t('appUi.k55479f2f') : t('appUi.k59d1dd90') }}
           </Tag>
         </template>
         <template v-else-if="column.key === 'recruits'">
           <div class="flex flex-wrap gap-1">
-            <Tag v-for="rec in record.openRecruits || []" :key="rec.id" color="indigo">
+            <Tag v-for="rec in record.openRecruits || []" :key="rec.id">
               {{ rec.positionRole }} ({{ rec.currentCount }}/{{ rec.headcount }})
             </Tag>
             <span v-if="!record.openRecruits?.length" class="text-xs text-slate-400">{{ t('appUi.k006b2b95') }}</span>

@@ -1,5 +1,5 @@
 {
-	email {$ACME_EMAIL:admin@empasy.io}
+	email {$ACME_EMAIL:admin@kkumz.local}
 
 	servers {
 		protocols h1 h2
@@ -11,7 +11,7 @@
 		Strict-Transport-Security "max-age=31536000; includeSubDomains; preload"
 		X-Content-Type-Options "nosniff"
 		-X-Frame-Options
-		Content-Security-Policy "frame-ancestors 'self' https://sync.empasy.io https://*.empasy.io http://localhost:* https://localhost:*"
+		Content-Security-Policy "frame-ancestors 'self' {$FRAME_ANCESTORS:http://localhost:* https://localhost:*}"
 		Alt-Svc "clear"
 		defer
 	}
@@ -53,8 +53,8 @@
 	}
 }
 
-# 1. 꿈즈 Kkumz 사용자 포털 & AI 스튜디오 (kkumz.empasy.io)
-kkumz.empasy.io {$DOMAIN_KKUMZ:kkumz.empasy.io} {
+# 1. 꿈즈 Kkumz 사용자 포털 & AI 스튜디오
+{$DOMAIN_KKUMZ:kkumz.local} {
 	import security_headers
 	import spa_no_cache_entry
 	encode gzip zstd
@@ -70,8 +70,8 @@ kkumz.empasy.io {$DOMAIN_KKUMZ:kkumz.empasy.io} {
 	}
 }
 
-# 2. 꿈즈 Kkumz 전용 관리자 백오피스 (kkumz-admin.empasy.io)
-kkumz-admin.empasy.io {$DOMAIN_KKUMZ_ADMIN:kkumz-admin.empasy.io} {
+# 2. 꿈즈 Kkumz 전용 관리자 백오피스
+{$DOMAIN_KKUMZ_ADMIN:kkumz-admin.local} {
 	import security_headers
 	import spa_no_cache_entry
 	encode gzip zstd

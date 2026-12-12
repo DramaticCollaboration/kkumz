@@ -1,81 +1,131 @@
 <template>
   <div class="pt-1">
-    <div class="flex flex-wrap gap-1.5 mb-3 border-b border-slate-200 pb-2">
-      <a-button
-        v-for="tab in builderTabs"
-        :key="tab.key"
-        size="small"
-        :type="activeTab === tab.key ? 'primary' : 'default'"
-        @click="activeTab = tab.key"
-      >
-        {{ tab.label }}
-      </a-button>
-    </div>
-
-    <div v-if="activeTab === 'features'" class="space-y-2">
-      <div
-        v-for="(item, idx) in formState.features"
-        :key="'f-' + idx"
-        class="flex items-center gap-2"
-      >
-        <a-input
-          v-model:value="item.name"
-          :placeholder="isSystem ? t('appUi.k9e4dc8a3') : t('appUi.k46ea34d7')"
-          class="w-1/4"
-        />
-        <a-input v-model:value="item.badge" :placeholder="t('appUi.ka2a9b53f')" class="w-1/6" />
-        <a-input
-          v-model:value="item.description"
-          :placeholder="isSystem ? t('appUi.k3df5b001') : t('appUi.kd5ca775f')"
-          class="flex-1"
-        />
-        <a-button danger type="text" @click="formState.features.splice(idx, 1)">{{ t('appUi.kfc81e222') }}</a-button>
+    <div v-if="section === 'core'" class="space-y-4">
+      <div class="space-y-2">
+        <div class="font-semibold text-xs text-slate-700 dark:text-slate-200">
+          {{ isSystem ? t('appUi.kf64aaffd') : t('appUi.k5c1f3414') }}
+        </div>
+        <div
+          v-for="(item, idx) in formState.features"
+          :key="'f-' + idx"
+          class="flex items-center gap-2"
+        >
+          <a-input
+            v-model:value="item.name"
+            :placeholder="isSystem ? t('appUi.k9e4dc8a3') : t('appUi.k46ea34d7')"
+            class="w-1/4"
+          />
+          <a-input v-model:value="item.badge" :placeholder="t('appUi.ka2a9b53f')" class="w-1/6" />
+          <a-input
+            v-model:value="item.description"
+            :placeholder="isSystem ? t('appUi.k3df5b001') : t('appUi.kd5ca775f')"
+            class="flex-1"
+          />
+          <a-button danger type="text" @click="formState.features.splice(idx, 1)">{{ t('appUi.kfc81e222') }}</a-button>
+        </div>
+        <a-button
+          type="dashed"
+          block
+          @click="formState.features.push({ name: '', description: '', badge: '' })"
+        >
+          {{ isSystem ? t('appUi.k45eb9a31') : t('appUi.kb001b610') }}
+        </a-button>
       </div>
-      <a-button
-        type="dashed"
-        block
-        @click="formState.features.push({ name: '', description: '', badge: '' })"
-      >
-        {{ isSystem ? t('appUi.k45eb9a31') : t('appUi.kb001b610') }}
-      </a-button>
-    </div>
 
-    <div v-else-if="activeTab === 'steps'" class="space-y-2">
-      <div
-        v-for="(step, idx) in formState.steps"
-        :key="'st-' + idx"
-        class="flex items-center gap-2"
-      >
-        <a-input
-          v-model:value="step.title"
-          :placeholder="isSystem ? t('appUi.kc3520add') : t('appUi.k90f34a7f')"
-          class="w-1/4"
-        />
-        <a-input
-          v-model:value="step.description"
-          :placeholder="isSystem ? t('appUi.kdd8c0936') : t('appUi.k71c3a901')"
-          class="flex-1"
-        />
-        <a-input
-          v-if="isSystem"
-          v-model:value="step.path"
-          :placeholder="t('appUi.k5635a701')"
-          class="w-1/5"
-        />
-        <a-button danger type="text" @click="formState.steps.splice(idx, 1)">{{ t('appUi.kfc81e222') }}</a-button>
+      <div class="space-y-2">
+        <div class="font-semibold text-xs text-slate-700 dark:text-slate-200">
+          {{ isSystem ? t('appUi.k3d39ef19') : t('appUi.k0fc371eb') }}
+        </div>
+        <div
+          v-for="(step, idx) in formState.steps"
+          :key="'st-' + idx"
+          class="flex items-center gap-2"
+        >
+          <a-input
+            v-model:value="step.title"
+            :placeholder="isSystem ? t('appUi.kc3520add') : t('appUi.k90f34a7f')"
+            class="w-1/4"
+          />
+          <a-input
+            v-model:value="step.description"
+            :placeholder="isSystem ? t('appUi.kdd8c0936') : t('appUi.k71c3a901')"
+            class="flex-1"
+          />
+          <a-input
+            v-if="isSystem"
+            v-model:value="step.path"
+            :placeholder="t('appUi.k5635a701')"
+            class="w-1/5"
+          />
+          <a-button danger type="text" @click="formState.steps.splice(idx, 1)">{{ t('appUi.kfc81e222') }}</a-button>
+        </div>
+        <a-button
+          type="dashed"
+          block
+          @click="formState.steps.push(isSystem ? { title: '', description: '', path: '' } : { title: '', description: '' })"
+        >
+          {{ isSystem ? t('appUi.k4934772b') : t('appUi.k2a4ed7dd') }}
+        </a-button>
       </div>
-      <a-button
-        type="dashed"
-        block
-        @click="formState.steps.push(isSystem ? { title: '', description: '', path: '' } : { title: '', description: '' })"
-      >
-        {{ isSystem ? t('appUi.k4934772b') : t('appUi.k2a4ed7dd') }}
-      </a-button>
     </div>
 
-    <div v-else-if="activeTab === 'lineage'" class="space-y-4">
+    <div v-else class="space-y-4">
+      <div>
+        <div class="font-semibold text-xs text-slate-700 dark:text-slate-200 mb-2">
+          {{ isSystem ? t('appUi.k610a0246') : t('appUi.k44876234') }}
+        </div>
+        <div
+          v-for="(_, idx) in formState.tips"
+          :key="'t-' + idx"
+          class="flex items-center gap-2 mb-2"
+        >
+          <a-input v-model:value="formState.tips[idx]" :placeholder="t('appUi.k827757ea')" class="flex-1" />
+          <a-button danger type="text" @click="formState.tips.splice(idx, 1)">{{ t('appUi.kfc81e222') }}</a-button>
+        </div>
+        <a-button type="dashed" size="small" @click="formState.tips.push('')">
+          {{ t('appUi.k6aaea8af') }}
+        </a-button>
+      </div>
+
+      <div>
+        <div class="font-semibold text-xs text-red-600 dark:text-red-400 mb-2">
+          {{ isSystem ? t('appUi.k28feece3') : t('appUi.k4b5cd029') }}
+        </div>
+        <div
+          v-for="(_, idx) in formState.warnings"
+          :key="'w-' + idx"
+          class="flex items-center gap-2 mb-2"
+        >
+          <a-input
+            v-model:value="formState.warnings[idx]"
+            :placeholder="t('appUi.k32afe8ea')"
+            class="flex-1"
+          />
+          <a-button danger type="text" @click="formState.warnings.splice(idx, 1)">{{ t('appUi.kfc81e222') }}</a-button>
+        </div>
+        <a-button type="dashed" size="small" @click="formState.warnings.push('')">
+          {{ t('appUi.k0faedc11') }}
+        </a-button>
+      </div>
+
+      <div>
+        <div class="font-semibold text-xs text-gray-700 dark:text-slate-200 mb-2">{{ t('appUi.kae2ce921') }}</div>
+        <div
+          v-for="(fq, idx) in formState.faq"
+          :key="'q-' + idx"
+          class="flex items-center gap-2 mb-2"
+        >
+          <a-input v-model:value="fq.q" :placeholder="t('appUi.ke1aca374')" class="w-2/5" />
+          <a-input v-model:value="fq.a" :placeholder="t('appUi.k3655d2fc')" class="flex-1" />
+          <a-button danger type="text" @click="formState.faq.splice(idx, 1)">{{ t('appUi.kfc81e222') }}</a-button>
+        </div>
+        <a-button type="dashed" size="small" @click="formState.faq.push({ q: '', a: '' })">
+          {{ t('appUi.k3d353fcc') }}
+        </a-button>
+      </div>
+
       <div v-if="Array.isArray(formState.relatedScreens)">
-        <div class="font-semibold text-xs text-gray-700 mb-2">
+        <div class="font-semibold text-xs text-gray-700 dark:text-slate-200 mb-2">
           {{ isSystem ? t('appUi.kbec9633e') : t('appUi.k6e6d4fc9') }}
         </div>
         <div
@@ -116,7 +166,7 @@
       </div>
 
       <div>
-        <div class="font-semibold text-xs text-gray-700 mb-2">
+        <div class="font-semibold text-xs text-gray-700 dark:text-slate-200 mb-2">
           {{ isSystem ? t('appUi.kd58536eb') : t('appUi.k6c418325') }}
         </div>
         <div
@@ -141,7 +191,7 @@
       </div>
 
       <div>
-        <div class="font-semibold text-xs text-gray-700 mb-2">
+        <div class="font-semibold text-xs text-gray-700 dark:text-slate-200 mb-2">
           {{ isSystem ? t('appUi.k48d522ce') : t('appUi.k5d1583ee') }}
         </div>
         <div
@@ -172,7 +222,7 @@
       </div>
 
       <div v-if="!isSystem">
-        <div class="font-semibold text-xs text-gray-700 mb-2">{{ t('appUi.k99b9eaa8') }}</div>
+        <div class="font-semibold text-xs text-gray-700 dark:text-slate-200 mb-2">{{ t('appUi.k99b9eaa8') }}</div>
         <div
           v-for="(fm, idx) in formState.formulas"
           :key="'fm-' + idx"
@@ -192,94 +242,47 @@
         </a-button>
       </div>
     </div>
-
-    <div v-else-if="activeTab === 'tips'" class="space-y-4">
-      <div>
-        <div class="font-semibold text-xs text-blue-700 mb-2">
-          {{ isSystem ? t('appUi.k610a0246') : t('appUi.k44876234') }}
-        </div>
-        <div
-          v-for="(_, idx) in formState.tips"
-          :key="'t-' + idx"
-          class="flex items-center gap-2 mb-2"
-        >
-          <a-input v-model:value="formState.tips[idx]" :placeholder="t('appUi.k827757ea')" class="flex-1" />
-          <a-button danger type="text" @click="formState.tips.splice(idx, 1)">{{ t('appUi.kfc81e222') }}</a-button>
-        </div>
-        <a-button type="dashed" size="small" @click="formState.tips.push('')">
-          {{ t('appUi.k6aaea8af') }}
-        </a-button>
-      </div>
-
-      <div>
-        <div class="font-semibold text-xs text-red-600 mb-2">
-          {{ isSystem ? t('appUi.k28feece3') : t('appUi.k4b5cd029') }}
-        </div>
-        <div
-          v-for="(_, idx) in formState.warnings"
-          :key="'w-' + idx"
-          class="flex items-center gap-2 mb-2"
-        >
-          <a-input
-            v-model:value="formState.warnings[idx]"
-            :placeholder="t('appUi.k32afe8ea')"
-            class="flex-1"
-          />
-          <a-button danger type="text" @click="formState.warnings.splice(idx, 1)">{{ t('appUi.kfc81e222') }}</a-button>
-        </div>
-        <a-button type="dashed" size="small" @click="formState.warnings.push('')">
-          {{ t('appUi.k0faedc11') }}
-        </a-button>
-      </div>
-
-      <div>
-        <div class="font-semibold text-xs text-gray-700 mb-2">{{ t('appUi.kae2ce921') }}</div>
-        <div
-          v-for="(fq, idx) in formState.faq"
-          :key="'q-' + idx"
-          class="flex items-center gap-2 mb-2"
-        >
-          <a-input v-model:value="fq.q" :placeholder="t('appUi.ke1aca374')" class="w-2/5" />
-          <a-input v-model:value="fq.a" :placeholder="t('appUi.k3655d2fc')" class="flex-1" />
-          <a-button danger type="text" @click="formState.faq.splice(idx, 1)">{{ t('appUi.kfc81e222') }}</a-button>
-        </div>
-        <a-button type="dashed" size="small" @click="formState.faq.push({ q: '', a: '' })">
-          {{ t('appUi.k3d353fcc') }}
-        </a-button>
-      </div>
-    </div>
   </div>
 </template>
 
 <script lang="ts" setup>
-  import { computed, ref } from 'vue';
+  import { computed } from 'vue';
+  import type {
+    HelpGuideType,
+    LineageDestinationItem,
+    LineageSourceItem,
+    MetricFormulaItem,
+    PageFaqItem,
+    PageFeatureItem,
+    PageStepItem,
+    RelatedScreenItem,
+  } from '../help.api';
   import { useI18n } from '/@/hooks/web/useI18n';
   const { t } = useI18n();
 
-  const props = defineProps<{
-    formState: Record<string, any>;
-    helpType?: string;
-  }>();
+  interface HelpBuilderFormState {
+    helpType?: HelpGuideType | string;
+    features: PageFeatureItem[];
+    steps: PageStepItem[];
+    relatedScreens: RelatedScreenItem[];
+    lineageSources: LineageSourceItem[];
+    lineageDestinations: LineageDestinationItem[];
+    formulas: MetricFormulaItem[];
+    tips: string[];
+    warnings: string[];
+    faq: PageFaqItem[];
+  }
 
-  const activeTab = ref<'features' | 'steps' | 'lineage' | 'tips'>('features');
+  const props = withDefaults(
+    defineProps<{
+      formState: HelpBuilderFormState;
+      helpType?: string;
+      section?: 'core' | 'guide';
+    }>(),
+    {
+      section: 'core',
+    },
+  );
+
   const isSystem = computed(() => String(props.helpType || props.formState.helpType || '').toUpperCase() === 'SYSTEM');
-
-  const builderTabs = computed(() => [
-    {
-      key: 'features' as const,
-      label: `${isSystem.value ? t('appUi.kf64aaffd') : t('appUi.k5c1f3414')} (${props.formState.features?.length || 0})`,
-    },
-    {
-      key: 'steps' as const,
-      label: `${isSystem.value ? t('appUi.k3d39ef19') : t('appUi.k0fc371eb')} (${props.formState.steps?.length || 0})`,
-    },
-    {
-      key: 'lineage' as const,
-      label: isSystem.value ? t('appUi.kd5027593') : t('appUi.k07570959'),
-    },
-    {
-      key: 'tips' as const,
-      label: isSystem.value ? t('appUi.kf54b19a6') : t('appUi.kcf9c5a47'),
-    },
-  ]);
 </script>

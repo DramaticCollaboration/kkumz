@@ -1,6 +1,8 @@
 <template>
   <BasicModal v-bind="$attrs" @register="registerModal" :title="getTitle" @ok="handleSubmit" width="700px" destroyOnClose>
-    <BasicForm @register="registerForm" />
+    <div class="p-2">
+      <BasicForm @register="registerForm" />
+    </div>
   </BasicModal>
 </template>
 <script lang="ts" setup>

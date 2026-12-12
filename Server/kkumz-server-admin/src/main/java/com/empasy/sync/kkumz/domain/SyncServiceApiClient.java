@@ -56,7 +56,7 @@ public class SyncServiceApiClient {
     private String defaultShopSecretKey;
 
     private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofMillis(1500))
+            .connectTimeout(Duration.ofMillis(500))
             .build();
 
     private final Map<String, Long> unreachableUntilEpochMs = new ConcurrentHashMap<>();
@@ -137,7 +137,11 @@ public class SyncServiceApiClient {
     }
 
     private long resolveCircuitCooldownMs() {
-        return SystemConfigHolder.getLong("kkumz.integration.circuit-cooldown-ms", 60_000L);
+        return SystemConfigHolder.getLong("kkumz.integration.circuit-cooldown-ms", 300_000L);
+    }
+
+    public boolean isServiceCircuitOpen(String serviceCode) {
+        return isCircuitOpen(serviceCode);
     }
 
     private boolean isCircuitOpen(String serviceCode) {
@@ -177,7 +181,37 @@ public class SyncServiceApiClient {
         private final String secretKey;
     }
 
+    private record ServiceEndpointProfile(
+            String serviceCode,
+            java.util.function.Supplier<String> baseUrlSupplier,
+            java.util.function.Supplier<String> accessKeySupplier,
+            java.util.function.Supplier<String> secretKeySupplier,
+            String verifyPath
+    ) {}
+
+    private ServiceEndpointProfile resolveServiceProfile(String serviceCode) {
+        String normalized = StringUtils.hasText(serviceCode) ? serviceCode.trim().toUpperCase(java.util.Locale.ROOT) : "";
+        Map<String, ServiceEndpointProfile> registry = Map.of(
+                "SYNC_CMS", new ServiceEndpointProfile(
+                        "SYNC_CMS",
+                        this::resolveCmsBaseUrl,
+                        this::resolveCmsAccessKey,
+                        this::resolveCmsSecretKey,
+                        "/api/v1/cms/multisite/auth-verify"
+                ),
+                "SYNC_SHOP", new ServiceEndpointProfile(
+                        "SYNC_SHOP",
+                        this::resolveShopBaseUrl,
+                        this::resolveShopAccessKey,
+                        this::resolveShopSecretKey,
+                        "/api/v1/shop/portal/site/auth-verify"
+                )
+        );
+        return registry.getOrDefault(normalized, registry.get("SYNC_SHOP"));
+    }
+
     public ServiceEndpointCredentials resolveCredentials(String serviceCode) {
+        ServiceEndpointProfile profile = resolveServiceProfile(serviceCode);
         try {
             List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                     """
@@ -194,7 +228,7 @@ public class SyncServiceApiClient {
             if (!rows.isEmpty()) {
                 Map<String, Object> row = rows.get(0);
                 String dbBaseUrl = row.get("base_url") != null ? String.valueOf(row.get("base_url")).trim() : "";
-                String fallbackBaseUrl = "SYNC_CMS".equalsIgnoreCase(serviceCode) ? resolveCmsBaseUrl() : resolveShopBaseUrl();
+                String fallbackBaseUrl = profile.baseUrlSupplier().get();
                 String effectiveBaseUrl = resolveEffectiveBaseUrl(dbBaseUrl, fallbackBaseUrl);
                 return ServiceEndpointCredentials.builder()
                         .keyId(String.valueOf(row.get("id")))
@@ -208,21 +242,12 @@ public class SyncServiceApiClient {
             log.debug("kkumz_api_access_key 조회 생략 또는 폴백 사용 ({}): {}", serviceCode, e.getMessage());
         }
 
-        if ("SYNC_CMS".equalsIgnoreCase(serviceCode)) {
-            return ServiceEndpointCredentials.builder()
-                    .keyId(null)
-                    .serviceCode("SYNC_CMS")
-                    .baseUrl(trimTrailingSlash(resolveCmsBaseUrl()))
-                    .accessKey(resolveCmsAccessKey())
-                    .secretKey(resolveCmsSecretKey())
-                    .build();
-        }
         return ServiceEndpointCredentials.builder()
                 .keyId(null)
-                .serviceCode("SYNC_SHOP")
-                .baseUrl(trimTrailingSlash(resolveShopBaseUrl()))
-                .accessKey(resolveShopAccessKey())
-                .secretKey(resolveShopSecretKey())
+                .serviceCode(profile.serviceCode())
+                .baseUrl(trimTrailingSlash(profile.baseUrlSupplier().get()))
+                .accessKey(profile.accessKeySupplier().get())
+                .secretKey(profile.secretKeySupplier().get())
                 .build();
     }
 
@@ -254,9 +279,7 @@ public class SyncServiceApiClient {
         String accessKey = StringUtils.hasText(accessKeyOverride) ? accessKeyOverride.trim() : creds.getAccessKey();
         String secretKey = StringUtils.hasText(secretKeyOverride) ? secretKeyOverride.trim() : creds.getSecretKey();
 
-        String verifyPath = "SYNC_CMS".equalsIgnoreCase(serviceCode)
-                ? "/api/v1/cms/multisite/auth-verify"
-                : "/api/v1/shop/portal/site/auth-verify";
+        String verifyPath = resolveServiceProfile(serviceCode).verifyPath();
 
         long startMs = System.currentTimeMillis();
         Map<String, Object> result = new LinkedHashMap<>();
@@ -310,7 +333,7 @@ public class SyncServiceApiClient {
         String identifier = StringUtils.hasText(siteSlug)
                 ? encodeSegment(siteSlug)
                 : (shopSiteId != null ? String.valueOf(shopSiteId) : "default");
-        return callGet("SYNC_SHOP", "/api/v1/shop/portal/site/" + identifier + "/bootstrap", shopSiteId, siteSlug);
+        return callGetOrEmptyWhenCircuitOpen("SYNC_SHOP", "/api/v1/shop/portal/site/" + identifier + "/bootstrap", shopSiteId, siteSlug);
     }
 
     /**
@@ -351,7 +374,7 @@ public class SyncServiceApiClient {
         String identifier = cmsSiteId != null
                 ? String.valueOf(cmsSiteId)
                 : (StringUtils.hasText(siteSlug) ? encodeSegment(siteSlug) : "default");
-        return callGet("SYNC_CMS", "/api/v1/cms/multisite/" + identifier + "/bootstrap", cmsSiteId, siteSlug);
+        return callGetOrEmptyWhenCircuitOpen("SYNC_CMS", "/api/v1/cms/multisite/" + identifier + "/bootstrap", cmsSiteId, siteSlug);
     }
 
     /**
@@ -381,6 +404,13 @@ public class SyncServiceApiClient {
         return callPost("SYNC_CMS", "/api/v1/cms/multisite/" + identifier + "/form-submit", cmsSiteId, siteSlug, formPayload);
     }
 
+    private Map<String, Object> callGetOrEmptyWhenCircuitOpen(String serviceCode, String path, Long siteId, String siteSlug) {
+        if (isCircuitOpen(serviceCode)) {
+            return Map.of();
+        }
+        return callGet(serviceCode, path, siteId, siteSlug);
+    }
+
     @SuppressWarnings("unchecked")
     private Map<String, Object> callGet(String serviceCode, String path, Long siteId, String siteSlug) {
         if (isCircuitOpen(serviceCode)) {
@@ -391,7 +421,7 @@ public class SyncServiceApiClient {
         try {
             HttpRequest.Builder builder = HttpRequest.newBuilder()
                     .uri(URI.create(url))
-                    .timeout(Duration.ofSeconds(3))
+                    .timeout(Duration.ofMillis(1000))
                     .header("Accept", "application/json")
                     .header("X-Sync-Access-Key", creds.getAccessKey())
                     .header("X-Sync-Secret-Key", creds.getSecretKey());
@@ -436,7 +466,7 @@ public class SyncServiceApiClient {
             String jsonBody = objectMapper.writeValueAsString(payload != null ? payload : Map.of());
             HttpRequest.Builder builder = HttpRequest.newBuilder()
                     .uri(URI.create(url))
-                    .timeout(Duration.ofSeconds(3))
+                    .timeout(Duration.ofMillis(1000))
                     .header("Accept", "application/json")
                     .header("Content-Type", "application/json;charset=UTF-8")
                     .header("X-Sync-Access-Key", creds.getAccessKey())

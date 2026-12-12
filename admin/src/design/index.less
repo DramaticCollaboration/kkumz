@@ -609,7 +609,7 @@ html:not([data-theme='dark']) {
   box-shadow: none !important;
 }
 
-/* Tags - Preserve Semantic Colors while Styling Default Tags */
+/* Tags - 90-8-2 Neutrality for non-status metadata tags, preserving semantic colors */
 .ant-tag {
   border-radius: 20px !important;
   padding: 2px 10px !important;
@@ -617,10 +617,11 @@ html:not([data-theme='dark']) {
   font-size: 12px !important;
 }
 
-.ant-tag:not([class*='ant-tag-']) {
-  border: 1px solid rgba(37, 99, 235, 0.25) !important;
-  background: rgba(37, 99, 235, 0.08) !important;
-  color: #2563EB !important;
+.ant-tag:not([class*='ant-tag-']),
+.ant-tag.ant-tag-default {
+  border: 1px solid #E2E8F0 !important;
+  background: #F1F5F9 !important;
+  color: #334155 !important;
 }
 
 /* =========================================
@@ -704,6 +705,29 @@ html[data-theme='dark'] {
 
 .ant-table-wrapper {
   overflow-x: auto !important;
+}
+
+.ant-select-dropdown {
+  width: auto !important;
+  min-width: 120px;
+  max-width: min(460px, 92vw);
+
+  .ant-select-item-option-content {
+    white-space: nowrap;
+    overflow: visible;
+    text-overflow: clip;
+  }
+}
+
+.sync-basic-table-form-container {
+  .ant-form-item-label > label {
+    white-space: nowrap;
+  }
+
+  .ant-select,
+  .ant-picker {
+    width: 100%;
+  }
 }
 
 /* PageHelp Spotlight Highlight Animation */

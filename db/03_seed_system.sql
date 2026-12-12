@@ -28,21 +28,21 @@ INSERT INTO sys_user_role (id, user_id, role_id) VALUES
 -- 시스템 기본 메뉴 (대시보드 및 시스템 설정)
 INSERT INTO sys_permission (
     id, parent_id, name, url, component, is_route, component_name, redirect,
-    menu_type, perms, perms_type, sort_no, always_show, icon, is_leaf, keep_alive, hidden, hide_tab, description
+    menu_type, perms, perms_type, sort_no, always_show, icon, is_leaf, keep_alive, hidden, hide_tab, rule_flag, description
 , name_i18n, description_i18n) VALUES
-('perm-kkumz-sys-001', NULL, '대시보드', '/dashboard/analysis', 'dashboard/analysis/index', TRUE, 'KkumzDashboardAnalysis', NULL, 1, 'dashboard:analysis:view', '1', 1.0, FALSE, 'ant-design:dashboard-outlined', TRUE, TRUE, FALSE, FALSE, '아이디어 생성, AI 응답성, 사이트 배포 및 커뮤니티 핵심 지표', '{"ko-KR":"대시보드","en-US":"Dashboard"}'::jsonb, '{"ko-KR":"아이디어 생성, AI 응답성, 사이트 배포 및 커뮤니티 핵심 지표","en-US":"Core KPIs for idea generation, AI responsiveness, site deployment, and community activity"}'::jsonb),
-('perm-kkumz-sys-010', NULL, '환경 설정', '/system', 'layouts/default/index', TRUE, 'SystemLayout', '/system/user', 0, NULL, '1', 50.0, TRUE, 'ant-design:setting-outlined', FALSE, FALSE, FALSE, FALSE, '사용자, 역할, 메뉴 권한 및 공통 사전 관리', '{"ko-KR":"환경 설정","en-US":"Settings"}'::jsonb, '{"ko-KR":"사용자, 역할, 메뉴 권한 및 공통 사전 관리","en-US":"Manage users, roles, menu permissions, and common dictionaries"}'::jsonb),
-('perm-kkumz-sys-011', 'perm-kkumz-sys-010', '사용자', '/system/user', 'system/user/index', TRUE, 'KkumzSystemUserView', NULL, 1, 'system:user:view', '1', 50.1, FALSE, 'ant-design:user-outlined', TRUE, TRUE, FALSE, FALSE, '창업가·모더레이터·관리자 계정 관리', '{"ko-KR":"사용자","en-US":"User"}'::jsonb, '{"ko-KR":"창업가·모더레이터·관리자 계정 관리","en-US":"Manage founder, moderator, and administrator accounts"}'::jsonb),
-('perm-kkumz-sys-012', 'perm-kkumz-sys-010', '권한', '/system/role', 'system/role/index', TRUE, 'KkumzSystemRoleView', NULL, 1, 'system:role:view', '1', 50.2, FALSE, 'ant-design:team-outlined', TRUE, TRUE, FALSE, FALSE, 'RBAC 역할 및 권한 매핑 관리', '{"ko-KR":"권한","en-US":"Permission"}'::jsonb, '{"ko-KR":"RBAC 역할 및 권한 매핑 관리","en-US":"Manage RBAC roles and permission mappings"}'::jsonb),
-('perm-kkumz-sys-013', 'perm-kkumz-sys-010', '메뉴', '/system/menu', 'system/menu/index', TRUE, 'KkumzSystemMenuView', NULL, 1, 'system:menu:view', '1', 50.3, FALSE, 'ant-design:menu-outlined', TRUE, TRUE, FALSE, FALSE, 'DB 단일 원천 동적 메뉴 트리 관리', '{"ko-KR":"메뉴","en-US":"Menu"}'::jsonb, '{"ko-KR":"DB 단일 원천 동적 메뉴 트리 관리","en-US":"Manage dynamic menu tree from a single DB source of truth"}'::jsonb),
-('perm-kkumz-sys-014', 'perm-kkumz-sys-010', '공통 코드', '/system/dict', 'system/dict/index', TRUE, 'KkumzSystemDictView', NULL, 1, 'system:dict:view', '1', 50.4, FALSE, 'ant-design:book-outlined', TRUE, TRUE, FALSE, FALSE, '사이트 유형, 직군, 신고 사유 등 공통 코드 관리', '{"ko-KR":"공통 코드","en-US":"Common Codes"}'::jsonb, '{"ko-KR":"사이트 유형, 직군, 신고 사유 등 공통 코드 관리","en-US":"Manage common codes including site types, job roles, and report reasons"}'::jsonb),
-('perm-kkumz-sys-015', 'perm-kkumz-sys-010', '프롬프트', '/system/prompt', 'system/prompt/index', TRUE, 'SysPromptView', NULL, 1, 'system:prompt:view', '1', 50.5, FALSE, 'ant-design:code-outlined', TRUE, TRUE, FALSE, FALSE, '전사 AI 시스템 및 유저 프롬프트 템플릿 관리', '{"ko-KR":"프롬프트","en-US":"Prompt"}'::jsonb, '{"ko-KR":"전사 AI 시스템 및 유저 프롬프트 템플릿 관리","en-US":"Manage enterprise AI system and user prompt templates"}'::jsonb),
-('perm-kkumz-sys-016', 'perm-kkumz-sys-010', '부서', '/system/depart', 'system/depart/index', TRUE, 'KkumzSystemDepartView', NULL, 1, 'system:depart:view', '1', 50.6, FALSE, 'ant-design:apartment-outlined', TRUE, TRUE, FALSE, FALSE, '조직 및 크리에이터 운영 부서 트리 관리', '{"ko-KR":"부서","en-US":"Department"}'::jsonb, '{"ko-KR":"조직 및 크리에이터 운영 부서 트리 관리","en-US":"Manage organization and creator operations department tree"}'::jsonb),
-('perm-kkumz-sys-017', 'perm-kkumz-sys-010', '알림 발송', '/system/message', 'system/message/index', TRUE, 'KkumzSystemMessageView', NULL, 1, 'system:message:view', '1', 50.7, FALSE, 'ant-design:bell-outlined', TRUE, TRUE, FALSE, FALSE, '시스템 알림 메시지 및 발송 템플릿 관리', '{"ko-KR":"알림 발송","en-US":"Send Notification"}'::jsonb, '{"ko-KR":"시스템 알림 메시지 및 발송 템플릿 관리","en-US":"Manage system notification messages and delivery templates"}'::jsonb),
-('perm-kkumz-sys-018', 'perm-kkumz-sys-010', '작업 로그', '/monitor/log', 'monitor/log/index', TRUE, 'KkumzMonitorLogView', NULL, 1, 'monitor:log:view', '1', 50.8, FALSE, 'ant-design:file-search-outlined', TRUE, TRUE, FALSE, FALSE, '관리자 및 시스템 작업 감사 로그 조회', '{"ko-KR":"작업 로그","en-US":"Operation Logs"}'::jsonb, '{"ko-KR":"관리자 및 시스템 작업 감사 로그 조회","en-US":"Query administrator and system operation audit logs"}'::jsonb),
-('perm-kkumz-sys-019', 'perm-kkumz-sys-010', '도움말 설정', '/system/help-guide', 'system/help/index', TRUE, 'KkumzHelpGuideMaster', NULL, 1, 'system:help:view', '1', 50.9, FALSE, 'ant-design:question-circle-outlined', TRUE, TRUE, FALSE, FALSE, '화면별 인앱 운영 가이드 및 매뉴얼 관리', '{"ko-KR":"도움말 설정","en-US":"Help Settings"}'::jsonb, '{"ko-KR":"화면별 인앱 운영 가이드 및 매뉴얼 관리","en-US":"Manage per-screen in-app operations guides and manuals"}'::jsonb),
-('perm-kkumz-sys-020', 'perm-kkumz-sys-010', '사용 설명서', '/help', 'system/help/HelpViewer', TRUE, 'HelpViewer', NULL, 1, 'system:help:viewer', '1', 51.0, FALSE, 'ant-design:read-outlined', TRUE, TRUE, FALSE, FALSE, '시스템 개요 및 전체화면 운영 매뉴얼 탐색기', '{"ko-KR":"사용 설명서","en-US":"User Manual"}'::jsonb, '{"ko-KR":"시스템 개요 및 전체화면 운영 매뉴얼 탐색기","en-US":"System overview and fullscreen operations manual explorer"}'::jsonb),
-('perm-kkumz-sys-config', 'perm-kkumz-sys-010', '시스템 환경설정', '/system/config', 'system/config/index', TRUE, 'KkumzSystemConfigView', NULL, 1, 'system:config:view', '1', 50.55, FALSE, 'ant-design:control-outlined', TRUE, TRUE, FALSE, FALSE, 'AI 엔진, 외부 서비스 연동, 보안, 스토리지 및 비즈니스 정책 동적 설정', '{"ko-KR":"시스템 환경설정","en-US":"System Configuration"}'::jsonb, '{"ko-KR":"AI 엔진, 외부 서비스 연동, 보안, 스토리지 및 비즈니스 정책 동적 설정","en-US":"Dynamic configuration for AI engines, external integrations, security, storage, and business policies"}'::jsonb);
+('perm-kkumz-sys-001', NULL, '대시보드', '/dashboard/analysis', 'dashboard/analysis/index', TRUE, 'KkumzDashboardAnalysis', NULL, 1, 'dashboard:analysis:view', '1', 1.0, FALSE, 'ant-design:dashboard-outlined', TRUE, TRUE, FALSE, FALSE, 1, '아이디어 생성, AI 응답성, 사이트 배포 및 커뮤니티 핵심 지표', '{"ko-KR":"대시보드","en-US":"Dashboard"}'::jsonb, '{"ko-KR":"아이디어 생성, AI 응답성, 사이트 배포 및 커뮤니티 핵심 지표","en-US":"Core KPIs for idea generation, AI responsiveness, site deployment, and community activity"}'::jsonb),
+('perm-kkumz-sys-010', NULL, '환경 설정', '/system', 'layouts/default/index', TRUE, 'SystemLayout', '/system/user', 0, NULL, '1', 50.0, TRUE, 'ant-design:setting-outlined', FALSE, FALSE, FALSE, FALSE, 0, '사용자, 역할, 메뉴 권한 및 공통 사전 관리', '{"ko-KR":"환경 설정","en-US":"Settings"}'::jsonb, '{"ko-KR":"사용자, 역할, 메뉴 권한 및 공통 사전 관리","en-US":"Manage users, roles, menu permissions, and common dictionaries"}'::jsonb),
+('perm-kkumz-sys-011', 'perm-kkumz-sys-010', '사용자', '/system/user', 'system/user/index', TRUE, 'KkumzSystemUserView', NULL, 1, 'system:user:view', '1', 50.1, FALSE, 'ant-design:user-outlined', TRUE, TRUE, FALSE, FALSE, 0, '창업가·모더레이터·관리자 계정 관리', '{"ko-KR":"사용자","en-US":"User"}'::jsonb, '{"ko-KR":"창업가·모더레이터·관리자 계정 관리","en-US":"Manage founder, moderator, and administrator accounts"}'::jsonb),
+('perm-kkumz-sys-012', 'perm-kkumz-sys-010', '권한', '/system/role', 'system/role/index', TRUE, 'KkumzSystemRoleView', NULL, 1, 'system:role:view', '1', 50.2, FALSE, 'ant-design:team-outlined', TRUE, TRUE, FALSE, FALSE, 0, 'RBAC 역할 및 권한 매핑 관리', '{"ko-KR":"권한","en-US":"Permission"}'::jsonb, '{"ko-KR":"RBAC 역할 및 권한 매핑 관리","en-US":"Manage RBAC roles and permission mappings"}'::jsonb),
+('perm-kkumz-sys-013', 'perm-kkumz-sys-010', '메뉴', '/system/menu', 'system/menu/index', TRUE, 'KkumzSystemMenuView', NULL, 1, 'system:menu:view', '1', 50.3, FALSE, 'ant-design:menu-outlined', TRUE, TRUE, FALSE, FALSE, 0, 'DB 단일 원천 동적 메뉴 트리 관리', '{"ko-KR":"메뉴","en-US":"Menu"}'::jsonb, '{"ko-KR":"DB 단일 원천 동적 메뉴 트리 관리","en-US":"Manage dynamic menu tree from a single DB source of truth"}'::jsonb),
+('perm-kkumz-sys-014', 'perm-kkumz-sys-010', '공통 코드', '/system/dict', 'system/dict/index', TRUE, 'KkumzSystemDictView', NULL, 1, 'system:dict:view', '1', 50.4, FALSE, 'ant-design:book-outlined', TRUE, TRUE, FALSE, FALSE, 0, '사이트 유형, 직군, 신고 사유 등 공통 코드 관리', '{"ko-KR":"공통 코드","en-US":"Common Codes"}'::jsonb, '{"ko-KR":"사이트 유형, 직군, 신고 사유 등 공통 코드 관리","en-US":"Manage common codes including site types, job roles, and report reasons"}'::jsonb),
+('perm-kkumz-sys-015', 'perm-kkumz-sys-010', '프롬프트', '/system/prompt', 'system/prompt/index', TRUE, 'SysPromptView', NULL, 1, 'system:prompt:view', '1', 50.5, FALSE, 'ant-design:code-outlined', TRUE, TRUE, FALSE, FALSE, 0, '전사 AI 시스템 및 유저 프롬프트 템플릿 관리', '{"ko-KR":"프롬프트","en-US":"Prompt"}'::jsonb, '{"ko-KR":"전사 AI 시스템 및 유저 프롬프트 템플릿 관리","en-US":"Manage enterprise AI system and user prompt templates"}'::jsonb),
+('perm-kkumz-sys-016', 'perm-kkumz-sys-010', '부서', '/system/depart', 'system/depart/index', TRUE, 'KkumzSystemDepartView', NULL, 1, 'system:depart:view', '1', 50.6, FALSE, 'ant-design:apartment-outlined', TRUE, TRUE, FALSE, FALSE, 0, '조직 및 크리에이터 운영 부서 트리 관리', '{"ko-KR":"부서","en-US":"Department"}'::jsonb, '{"ko-KR":"조직 및 크리에이터 운영 부서 트리 관리","en-US":"Manage organization and creator operations department tree"}'::jsonb),
+('perm-kkumz-sys-017', 'perm-kkumz-sys-010', '알림 발송', '/system/message', 'system/message/index', TRUE, 'KkumzSystemMessageView', NULL, 1, 'system:message:view', '1', 50.7, FALSE, 'ant-design:bell-outlined', TRUE, TRUE, FALSE, FALSE, 0, '시스템 알림 메시지 및 발송 템플릿 관리', '{"ko-KR":"알림 발송","en-US":"Send Notification"}'::jsonb, '{"ko-KR":"시스템 알림 메시지 및 발송 템플릿 관리","en-US":"Manage system notification messages and delivery templates"}'::jsonb),
+('perm-kkumz-sys-018', 'perm-kkumz-sys-010', '작업 로그', '/monitor/log', 'monitor/log/index', TRUE, 'KkumzMonitorLogView', NULL, 1, 'monitor:log:view', '1', 50.8, FALSE, 'ant-design:file-search-outlined', TRUE, TRUE, FALSE, FALSE, 0, '관리자 및 시스템 작업 감사 로그 조회', '{"ko-KR":"작업 로그","en-US":"Operation Logs"}'::jsonb, '{"ko-KR":"관리자 및 시스템 작업 감사 로그 조회","en-US":"Query administrator and system operation audit logs"}'::jsonb),
+('perm-kkumz-sys-019', 'perm-kkumz-sys-010', '도움말 설정', '/system/help-guide', 'system/help/index', TRUE, 'KkumzHelpGuideMaster', NULL, 1, 'system:help:view', '1', 50.9, FALSE, 'ant-design:question-circle-outlined', TRUE, TRUE, FALSE, FALSE, 0, '화면별 인앱 운영 가이드 및 매뉴얼 관리', '{"ko-KR":"도움말 설정","en-US":"Help Settings"}'::jsonb, '{"ko-KR":"화면별 인앱 운영 가이드 및 매뉴얼 관리","en-US":"Manage per-screen in-app operations guides and manuals"}'::jsonb),
+('perm-kkumz-sys-020', 'perm-kkumz-sys-010', '사용 설명서', '/help', 'system/help/HelpViewer', TRUE, 'HelpViewer', NULL, 1, 'system:help:viewer', '1', 51.0, FALSE, 'ant-design:read-outlined', TRUE, TRUE, FALSE, FALSE, 0, '시스템 개요 및 전체화면 운영 매뉴얼 탐색기', '{"ko-KR":"사용 설명서","en-US":"User Manual"}'::jsonb, '{"ko-KR":"시스템 개요 및 전체화면 운영 매뉴얼 탐색기","en-US":"System overview and fullscreen operations manual explorer"}'::jsonb),
+('perm-kkumz-sys-config', 'perm-kkumz-sys-010', '시스템 환경설정', '/system/config', 'system/config/index', TRUE, 'KkumzSystemConfigView', NULL, 1, 'system:config:view', '1', 50.55, FALSE, 'ant-design:control-outlined', TRUE, TRUE, FALSE, FALSE, 0, 'AI 엔진, 외부 서비스 연동, 보안, 스토리지 및 비즈니스 정책 동적 설정', '{"ko-KR":"시스템 환경설정","en-US":"System Configuration"}'::jsonb, '{"ko-KR":"AI 엔진, 외부 서비스 연동, 보안, 스토리지 및 비즈니스 정책 동적 설정","en-US":"Dynamic configuration for AI engines, external integrations, security, storage, and business policies"}'::jsonb);
 
 INSERT INTO sys_role_permission (id, role_id, permission_id) VALUES
 ('srp_kkumz_sys_001', 'role_admin', 'perm-kkumz-sys-001'),
@@ -189,7 +189,15 @@ INSERT INTO sys_dict (id, dict_name, dict_code, description, create_by, dict_nam
 ('dict-kkumz-022', '공통 활성 상태', 'kkumz_active_status', '템플릿 및 정책 활성/비활성 상태', 'admin', '{"ko-KR":"공통 활성 상태","en-US":"Common Active Status"}'::jsonb),
 ('dict-kkumz-023', '멀티사이트 디자인 아키타입', 'kkumz_theme_archetype', '업종 및 브랜드 무드별 멀티사이트 비주얼·레이아웃 아키타입', 'admin', '{"ko-KR":"멀티사이트 디자인 아키타입","en-US":"Multi-Site Design Archetype"}'::jsonb),
 ('dict-kkumz-024', '멀티사이트 타이포그래피 프리셋', 'kkumz_font_preset', '브랜드 사이트 헤딩·본문 웹폰트 페어링 프리셋', 'admin', '{"ko-KR":"멀티사이트 타이포그래피 프리셋","en-US":"Multi-Site Typography Preset"}'::jsonb),
-('dict-kkumz-025', '업종별 큐레이션 스튜디오 미디어', 'kkumz_curated_media', '미업로드 신규 사이트의 업종별 대표 스튜디오 이미지 카탈로그', 'admin', '{"ko-KR":"업종별 큐레이션 스튜디오 미디어","en-US":"Industry-Curated Studio Media"}'::jsonb);
+('dict-kkumz-025', '업종별 큐레이션 스튜디오 미디어', 'kkumz_curated_media', '미업로드 신규 사이트의 업종별 대표 스튜디오 이미지 카탈로그', 'admin', '{"ko-KR":"업종별 큐레이션 스튜디오 미디어","en-US":"Industry-Curated Studio Media"}'::jsonb),
+('dict-kkumz-026', '워크스페이스 공유 대상 유형', 'kkumz_workspace_grantee_type', '크리에이터 템플릿 워크스페이스 ACL 부여 대상 구분', 'admin', '{"ko-KR":"워크스페이스 공유 대상 유형","en-US":"Workspace Grantee Type"}'::jsonb),
+('dict-kkumz-027', '워크스페이스 공유 권한', 'kkumz_workspace_permission', '크리에이터 템플릿 워크스페이스 공유 권한 등급', 'admin', '{"ko-KR":"워크스페이스 공유 권한","en-US":"Workspace Share Permission"}'::jsonb),
+('dict-kkumz-028', '데이터 권한 규칙 조건', 'rule_conditions', '메뉴 데이터 권한 규칙 비교 연산자 조건 코드', 'admin', '{"ko-KR":"데이터 권한 규칙 조건","en-US":"Data Rule Condition"}'::jsonb),
+('dict-kkumz-029', '메시지 템플릿 유형', 'msgType', '시스템 메시지 알림 템플릿 전송 채널 유형', 'admin', '{"ko-KR":"메시지 템플릿 유형","en-US":"Message Template Type"}'::jsonb),
+('dict-kkumz-030', '메시지 발송 채널', 'messageType', '테스트 알림 발송 대상 채널 코드', 'admin', '{"ko-KR":"메시지 발송 채널","en-US":"Message Delivery Channel"}'::jsonb),
+('dict-kkumz-031', '사용자 계정 상태', 'user_status', '시스템 사용자 계정 정상/비활성 상태 코드', 'admin', '{"ko-KR":"사용자 계정 상태","en-US":"User Account Status"}'::jsonb),
+('dict-kkumz-032', '성별 구분', 'sex', '사용자 성별 분류 코드', 'admin', '{"ko-KR":"성별 구분","en-US":"Gender"}'::jsonb),
+('dict-kkumz-033', '유효 상태', 'valid_status', '공통 유효/비활성 상태 구분 코드', 'admin', '{"ko-KR":"유효 상태","en-US":"Valid Status"}'::jsonb);
 
 INSERT INTO sys_dict_item (id, dict_id, item_text, item_value, description, sort_order, status, item_text_i18n) VALUES
 ('ditem-kkumz-1101', 'dict-kkumz-011', 'AI & LLM 엔진', 'AI_LLM', 'AI 모델 및 추론 타임아웃 설정', 1, 1, '{"ko-KR":"AI & LLM 엔진","en-US":"AI & LLM Engine"}'::jsonb),
@@ -246,7 +254,34 @@ INSERT INTO sys_dict_item (id, dict_id, item_text, item_value, description, sort
 ('ditem-kkumz-2502', 'dict-kkumz-025', '테크·하드웨어 큐레이션', 'TECH_HARDWARE', '{"hero":"/images/studio/banner-ai-workstation.jpg","items":["/images/studio/prod-qi2-station.jpg","/images/studio/prod-walnut-shelf.jpg","/images/studio/prod-monitor-lightbar.jpg","/images/studio/prod-macropad.jpg"],"keywords":["테크","하드웨어","데스크","키보드","워크스페이스","가젯","오디오"]}', 2, 1, '{"ko-KR":"테크·하드웨어 큐레이션","en-US":"Tech & Hardware Curation"}'::jsonb),
 ('ditem-kkumz-2503', 'dict-kkumz-025', '커뮤니티·스포츠 큐레이션', 'COMMUNITY_MEDIA', '{"hero":"/images/studio/banner-seoul-night-run.jpg","items":["/images/studio/run-course-banpo.jpg","/images/studio/run-course-seongsu.jpg","/images/studio/run-training-track.jpg"],"keywords":["러닝","마라톤","스포츠","크루","트레일","러닝크루"]}', 3, 1, '{"ko-KR":"커뮤니티·스포츠 큐레이션","en-US":"Community & Sports Curation"}'::jsonb),
 ('ditem-kkumz-2504', 'dict-kkumz-025', '로스터리·라이프스타일 복합', 'LIFESTYLE_HYBRID', '{"hero":"/images/studio/banner-geisha-coffee.jpg","items":["/images/studio/prod-geisha-beans.jpg","/images/studio/prod-dripbag-gift.jpg","/images/studio/prod-pourover-kettle.jpg","/images/studio/prod-coffee-sampler.jpg"],"keywords":["로스터리","스페셜티 커피","원두","드립커피","에스프레소","커피바"]}', 4, 1, '{"ko-KR":"로스터리·라이프스타일 복합","en-US":"Roastery & Lifestyle Complex"}'::jsonb),
-('ditem-kkumz-2505', 'dict-kkumz-025', '숙박·스테이·공간대여', 'HOSPITALITY_STAY', '{"hero":"/images/studio/banner-minbak-creek.jpg","items":["/images/studio/minbak-room-ondol.jpg","/images/studio/minbak-pyeongsang.jpg","/images/studio/minbak-dining-bbq.jpg","/images/studio/minbak-autumn-yard.jpg","/images/studio/minbak-winter-snow.jpg"],"keywords":["ACCOMMODATION","숙박","민박","스테이","펜션","캠핑","글램핑","리조트","호텔","공간대여"]}', 5, 1, '{"ko-KR":"숙박·스테이·공간대여","en-US":"Stay, Lodging & Space Rental"}'::jsonb);
+('ditem-kkumz-2505', 'dict-kkumz-025', '숙박·스테이·공간대여', 'HOSPITALITY_STAY', '{"hero":"/images/studio/banner-minbak-creek.jpg","items":["/images/studio/minbak-room-ondol.jpg","/images/studio/minbak-pyeongsang.jpg","/images/studio/minbak-dining-bbq.jpg","/images/studio/minbak-autumn-yard.jpg","/images/studio/minbak-winter-snow.jpg"],"keywords":["ACCOMMODATION","숙박","민박","스테이","펜션","캠핑","글램핑","리조트","호텔","공간대여"]}', 5, 1, '{"ko-KR":"숙박·스테이·공간대여","en-US":"Stay, Lodging & Space Rental"}'::jsonb),
+('ditem-kkumz-2601', 'dict-kkumz-026', '사용자 (USER)', 'USER', '개별 사용자 계정 단위 권한 부여', 1, 1, '{"ko-KR":"사용자 (USER)","en-US":"User (USER)"}'::jsonb),
+('ditem-kkumz-2602', 'dict-kkumz-026', '역할 (ROLE)', 'ROLE', 'RBAC 역할 단위 권한 부여', 2, 1, '{"ko-KR":"역할 (ROLE)","en-US":"Role (ROLE)"}'::jsonb),
+('ditem-kkumz-2603', 'dict-kkumz-026', '조직 (ORG)', 'ORG', '부서/조직 코드 단위 권한 부여', 3, 1, '{"ko-KR":"조직 (ORG)","en-US":"Organization (ORG)"}'::jsonb),
+('ditem-kkumz-2701', 'dict-kkumz-027', '포크 (FORK)', 'FORK', '템플릿 복제 및 파생 생성 권한', 1, 1, '{"ko-KR":"포크 (FORK)","en-US":"Fork (FORK)"}'::jsonb),
+('ditem-kkumz-2702', 'dict-kkumz-027', '편집 (EDIT)', 'EDIT', '워크스페이스 메타 및 콘텐츠 공동 편집 권한', 2, 1, '{"ko-KR":"편집 (EDIT)","en-US":"Edit (EDIT)"}'::jsonb),
+('ditem-kkumz-2703', 'dict-kkumz-027', '실행 (RUN)', 'RUN', '워크스페이스 실행 및 프리뷰 열람 권한', 3, 1, '{"ko-KR":"실행 (RUN)","en-US":"Run (RUN)"}'::jsonb),
+('ditem-kkumz-2801', 'dict-kkumz-028', '같음 (=)', '=', '컬럼 값이 지정 값과 일치', 1, 1, '{"ko-KR":"같음 (=)","en-US":"Equals (=)"}'::jsonb),
+('ditem-kkumz-2802', 'dict-kkumz-028', '다름 (!=)', '!=', '컬럼 값이 지정 값과 불일치', 2, 1, '{"ko-KR":"다름 (!=)","en-US":"Not Equals (!=)"}'::jsonb),
+('ditem-kkumz-2803', 'dict-kkumz-028', '초과 (>)', '>', '컬럼 값이 지정 값보다 큼', 3, 1, '{"ko-KR":"초과 (>)","en-US":"Greater Than (>)"}'::jsonb),
+('ditem-kkumz-2804', 'dict-kkumz-028', '미만 (<)', '<', '컬럼 값이 지정 값보다 작음', 4, 1, '{"ko-KR":"미만 (<)","en-US":"Less Than (<)"}'::jsonb),
+('ditem-kkumz-2805', 'dict-kkumz-028', '포함 (LIKE)', 'LIKE', '부분 문자열 포함 조건', 5, 1, '{"ko-KR":"포함 (LIKE)","en-US":"Contains (LIKE)"}'::jsonb),
+('ditem-kkumz-2806', 'dict-kkumz-028', '목록 포함 (IN)', 'IN', '지정 목록에 포함되는 행 허용', 6, 1, '{"ko-KR":"목록 포함 (IN)","en-US":"In List (IN)"}'::jsonb),
+('ditem-kkumz-2807', 'dict-kkumz-028', '사용자 정의 SQL', 'USE_SQL_RULES', '직접 SQL 조건식 필터링 적용', 7, 1, '{"ko-KR":"사용자 정의 SQL","en-US":"Custom SQL Rule"}'::jsonb),
+('ditem-kkumz-2901', 'dict-kkumz-029', '문자(SMS)', '1', '단문/장문 문자 메시지 템플릿', 1, 1, '{"ko-KR":"문자(SMS)","en-US":"SMS"}'::jsonb),
+('ditem-kkumz-2902', 'dict-kkumz-029', '이메일', '2', 'HTML 이메일 알림 템플릿', 2, 1, '{"ko-KR":"이메일","en-US":"Email"}'::jsonb),
+('ditem-kkumz-2903', 'dict-kkumz-029', '메신저', '3', '외부 메신저 알림 템플릿', 3, 1, '{"ko-KR":"메신저","en-US":"Messenger"}'::jsonb),
+('ditem-kkumz-2904', 'dict-kkumz-029', '시스템 알림', '4', '관리자·크리에이터 인앱 시스템 알림 템플릿', 4, 1, '{"ko-KR":"시스템 알림","en-US":"System Notice"}'::jsonb),
+('ditem-kkumz-2905', 'dict-kkumz-029', '마크다운 알림', '5', '마크다운 서식 공지·안내 템플릿', 5, 1, '{"ko-KR":"마크다운 알림","en-US":"Markdown Notice"}'::jsonb),
+('ditem-kkumz-3001', 'dict-kkumz-030', '시스템 알림', 'system', '인앱 시스템 알림 발송', 1, 1, '{"ko-KR":"시스템 알림","en-US":"System Notice"}'::jsonb),
+('ditem-kkumz-3002', 'dict-kkumz-030', '이메일', 'email', '이메일 발송', 2, 1, '{"ko-KR":"이메일","en-US":"Email"}'::jsonb),
+('ditem-kkumz-3003', 'dict-kkumz-030', '문자(SMS)', 'sms', '문자 메시지 발송', 3, 1, '{"ko-KR":"문자(SMS)","en-US":"SMS"}'::jsonb),
+('ditem-kkumz-3101', 'dict-kkumz-031', '정상', '1', '정상 사용 가능 계정', 1, 1, '{"ko-KR":"정상","en-US":"Active"}'::jsonb),
+('ditem-kkumz-3102', 'dict-kkumz-031', '비활성', '2', '동결 또는 비활성 계정', 2, 1, '{"ko-KR":"비활성","en-US":"Disabled"}'::jsonb),
+('ditem-kkumz-3201', 'dict-kkumz-032', '남성', '1', '남성', 1, 1, '{"ko-KR":"남성","en-US":"Male"}'::jsonb),
+('ditem-kkumz-3202', 'dict-kkumz-032', '여성', '2', '여성', 2, 1, '{"ko-KR":"여성","en-US":"Female"}'::jsonb),
+('ditem-kkumz-3301', 'dict-kkumz-033', '활성', '1', '활성', 1, 1, '{"ko-KR":"활성","en-US":"Active"}'::jsonb),
+('ditem-kkumz-3302', 'dict-kkumz-033', '비활성', '0', '비활성', 2, 1, '{"ko-KR":"비활성","en-US":"Inactive"}'::jsonb);
 
 -- ============================================================================
 -- 시스템 통합 동적 환경설정 초기 시드 (sys_config)
@@ -263,7 +298,7 @@ INSERT INTO sys_config (
 ('cfg-kkumz-006', 'INTEGRATION', 'kkumz.integration.shop.secret-key', 'SyncShop 연동 Secret Key', 'sk_shop_kkumz_secret_2026_prod_88', 'sk_shop_kkumz_secret_2026_prod_88', 'SECRET', TRUE, TRUE, 1, 60, 'SyncShop 멀티사이트 API 호출용 기본 Secret Key (AES-256-GCM 암호화 저장)', 'admin'),
 ('cfg-kkumz-007', 'INTEGRATION', 'kkumz.integration.verse.base-url', 'SyncVerse 오케스트레이터 Base URL', 'http://localhost:18081', 'http://localhost:18081', 'STRING', FALSE, TRUE, 1, 70, 'SyncVerse 중앙 오케스트레이터 연동 기본 엔드포인트', 'admin'),
 ('cfg-kkumz-008', 'INTEGRATION', 'kkumz.server.public-base-url', 'Kkumz 공개 API Base URL', 'http://localhost:9580', 'http://localhost:9580', 'STRING', FALSE, TRUE, 1, 80, 'WebIDE 번들 및 외부 사이트에서 Kkumz 런타임 API 호출 시 사용하는 공개 URL', 'admin'),
-('cfg-kkumz-009', 'INTEGRATION', 'kkumz.integration.circuit-cooldown-ms', '외부 연동 서킷브레이커 쿨다운 (ms)', '60000', '60000', 'NUMBER', FALSE, TRUE, 1, 90, '원격 서비스 장애 감지 시 로컬 DB 어댑터 폴백 유지 시간(밀리초)', 'admin'),
+('cfg-kkumz-009', 'INTEGRATION', 'kkumz.integration.circuit-cooldown-ms', '외부 연동 서킷브레이커 쿨다운 (ms)', '300000', '300000', 'NUMBER', FALSE, TRUE, 1, 90, '원격 서비스 장애 감지 시 로컬 DB 어댑터 폴백 유지 시간(밀리초)', 'admin'),
 ('cfg-kkumz-010', 'AI_LLM', 'kkumz.ai.default-model', 'AI 스튜디오 기본 LLM 모델명', 'morph-glm53flash', 'morph-glm53flash', 'STRING', FALSE, TRUE, 1, 10, '단계별 프롬프트에 모델이 지정되지 않았을 때 사용할 기본 LLM 모델 식별자', 'admin'),
 ('cfg-kkumz-011', 'AI_LLM', 'kkumz.ai.timeout-seconds', 'AI 추론 요청 타임아웃 (초)', '120', '120', 'NUMBER', FALSE, TRUE, 1, 20, 'AI 게이트웨이 단일 추론 호출 최대 대기 시간(초)', 'admin'),
 ('cfg-kkumz-012', 'SECURITY', 'kkumz.security.jwt-expire-ms', 'JWT 인증 세션 유효기간 (ms)', '86400000', '86400000', 'NUMBER', FALSE, TRUE, 1, 10, '로그인 액세스 토큰 기본 만료 시간(밀리초)', 'admin'),
@@ -271,7 +306,8 @@ INSERT INTO sys_config (
 ('cfg-kkumz-014', 'STORAGE', 'kkumz.storage.public-prefix', '정적 자산 공개 URL Prefix', '/api/v1/kkumz/assets/files', '/api/v1/kkumz/assets/files', 'STRING', FALSE, TRUE, 1, 20, '업로드된 미디어 파일 서빙을 위한 공개 URL 접두사', 'admin'),
 ('cfg-kkumz-015', 'BIZ_POLICY', 'kkumz.policy.default-rate-limit-rpm', 'API 키 기본 분당 호출 한도 (RPM)', '600', '600', 'NUMBER', FALSE, TRUE, 1, 10, '신규 API 액세스 키 발급 시 기본 분당 호출 허용 횟수', 'admin'),
 ('cfg-kkumz-016', 'STORAGE', 'kkumz.storage.media-base-url', '공유 미디어 허브 공개 Base URL', '/media', '/media', 'STRING', FALSE, TRUE, 1, 30, 'MinIO/S3 공유 오브젝트 스토리지 프록시 미디어 기본 경로', 'admin'),
-('cfg-kkumz-017', 'AI_LLM', 'kkumz.ai.image-model', 'AI 스튜디오 기본 이미지 생성 모델명', 'gemini-2.5-flash-image', 'gemini-2.5-flash-image', 'STRING', FALSE, TRUE, 1, 30, 'SyncLLM /v1/images/generations 호출 시 사용하는 기본 도메인 이미지 생성 모델', 'admin');
+('cfg-kkumz-017', 'AI_LLM', 'kkumz.ai.image-model', 'AI 스튜디오 기본 이미지 생성 모델명', 'gemini-2.5-flash-image', 'gemini-2.5-flash-image', 'STRING', FALSE, TRUE, 1, 30, 'SyncLLM /v1/images/generations 호출 시 사용하는 기본 도메인 이미지 생성 모델', 'admin'),
+('cfg-kkumz-018', 'BIZ_POLICY', 'kkumz.policy.feature-flags', '플랫폼 기능 플래그 정책', '{"enableCustomBundle":true,"enableCommunityLounge":true,"enableAiConcierge":true}', '{"enableCustomBundle":true,"enableCommunityLounge":true,"enableAiConcierge":true}', 'JSON', FALSE, TRUE, 1, 20, '멀티사이트 커스텀 번들·커뮤니티 라운지·AI 컨시어지 기능 활성 정책 JSON', 'admin');
 
 -- ============================================================================
 -- 기본 홈 라우트, 조직 부서 트리, 알림 템플릿 및 초기 감사 로그 시드
@@ -292,7 +328,7 @@ INSERT INTO sys_message_template (
 ) VALUES
 ('msgtpl-kkumz-001', '사이트 배포 완료 알림', 'KKUMZ_SITE_DEPLOYED', '4', '${creatorName}님의 ${siteTitle} 사이트가 정상 배포되었습니다.', '{"creatorName":"메이커","siteTitle":"브랜드 스토어"}', '1', 'admin'),
 ('msgtpl-kkumz-002', '커뮤니티 신고 심사 안내', 'KKUMZ_MODERATION_RESULT', '4', '접수된 신고(${reportId})의 처리 상태가 ${status}(으)로 업데이트되었습니다.', '{"reportId":"RPT-001","status":"조치 완료"}', '1', 'admin'),
-('msgtpl-kkumz-003', '팀빌딩 합류 요청 알림', 'KKUMZ_TEAM_INVITE', '4', '${projectName} 프로젝트의 ${roleName} 포지션 합류 요청이 도착했습니다.', '{"projectName":"꿈즈 프로젝트","roleName":"프론트엔드"}', '1', 'admin');
+('msgtpl-kkumz-003', '팀빌딩 합류 요청 알림', 'KKUMZ_TEAM_INVITE', '4', '${projectName} 프로젝트의 ${roleName} 포지션 합류 요청이 도착했습니다.', '{"projectName":"꿈즈 프로젝트","roleName":"프론트엔드"}', '0', 'admin');
 
 INSERT INTO sys_log (
     id, log_type, log_content, operate_type, userid, username, ip, method, request_url, request_param, client_type, cost_time
@@ -300,3 +336,8 @@ INSERT INTO sys_log (
 ('log-kkumz-001', 1, '관리자 계정 시스템 로그인 성공', 1, 'usr-kkumz-001', 'admin', '127.0.0.1', 'POST', '/api/v1/kkumz/sys/login', '{}', 'WEB', 24),
 ('log-kkumz-002', 2, '시스템 동적 메뉴 권한 트리 초기화 및 검증', 1, 'usr-kkumz-001', 'admin', '127.0.0.1', 'GET', '/api/v1/kkumz/sys/permission/getUserPermissionByToken', '{}', 'WEB', 15),
 ('log-kkumz-003', 2, '멀티사이트 운영 환경설정 상태 점검 완료', 1, 'usr-kkumz-001', 'admin', '127.0.0.1', 'GET', '/api/v1/kkumz/sys/config/list', '{}', 'WEB', 18);
+
+INSERT INTO sys_permission_data_rule (
+    id, permission_id, rule_name, rule_column, rule_conditions, rule_value, status, create_by
+) VALUES
+('pdr-kkumz-001', 'perm-kkumz-sys-001', '본인 생성 데이터만 조회', 'create_by', '=', '#{sys_user_code}', '1', 'admin');

@@ -1417,26 +1417,26 @@ import {
   formatSiteTypeLabel,
   formatDeployModeLabel,
 } from '@/api/kkumzApi';
-import StudioTopbar from './studio/StudioTopbar.vue';
-import StudioAccessDeniedSection from './studio/StudioAccessDeniedSection.vue';
-import StudioSidebar from './studio/StudioSidebar.vue';
-import StudioStatusBanners from './studio/StudioStatusBanners.vue';
-import StudioStep1AssetUploadPanel from './studio/StudioStep1AssetUploadPanel.vue';
-import StudioStep1FeatureCatalogPanel from './studio/StudioStep1FeatureCatalogPanel.vue';
-import StudioStep2BrandPanel from './studio/StudioStep2BrandPanel.vue';
-import StudioStep3SpecPanel from './studio/StudioStep3SpecPanel.vue';
-import StudioStep4LivePreviewStage from './studio/StudioStep4LivePreviewStage.vue';
-import StudioStep5WebIdePanel from './studio/StudioStep5WebIdePanel.vue';
-import StudioStep6DeployPanel from './studio/StudioStep6DeployPanel.vue';
+import StudioTopbar from './StudioTopbar.vue';
+import StudioAccessDeniedSection from './StudioAccessDeniedSection.vue';
+import StudioSidebar from './StudioSidebar.vue';
+import StudioStatusBanners from './StudioStatusBanners.vue';
+import StudioStep1AssetUploadPanel from './StudioStep1AssetUploadPanel.vue';
+import StudioStep1FeatureCatalogPanel from './StudioStep1FeatureCatalogPanel.vue';
+import StudioStep2BrandPanel from './StudioStep2BrandPanel.vue';
+import StudioStep3SpecPanel from './StudioStep3SpecPanel.vue';
+import StudioStep4LivePreviewStage from './StudioStep4LivePreviewStage.vue';
+import StudioStep5WebIdePanel from './StudioStep5WebIdePanel.vue';
+import StudioStep6DeployPanel from './StudioStep6DeployPanel.vue';
 import {
   formatCatalogHeadingLabel,
   formatHeroStyleLabel,
   formatWorkVersionLabel,
-} from './studio/studioFormatters';
-import { useStudioState } from './studio/useStudioState';
-import { useStudioIdeAndDeploy } from './studio/useStudioIdeAndDeploy';
-import { useStudioRefineAndAssets } from './studio/useStudioRefineAndAssets';
-import { useStudioWorkflow } from './studio/useStudioWorkflow';
+} from './studioFormatters';
+import { useStudioState } from './useStudioState';
+import { useStudioIdeAndDeploy } from './useStudioIdeAndDeploy';
+import { useStudioRefineAndAssets } from './useStudioRefineAndAssets';
+import { useStudioWorkflow } from './useStudioWorkflow';
 
 const router = useRouter();
 const sidebarCompact = ref(false);
@@ -1651,4 +1651,4 @@ onMounted(() => {
 });
 </script>
 
-<style scoped src="./studio/studio-view.css"></style>
+<style scoped src="./studio-view.css"></style>

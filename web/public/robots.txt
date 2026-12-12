@@ -3,4 +3,4 @@ Allow: /
 Disallow: /workspace
 Disallow: /studio
 
-Sitemap: https://kkumz.empasy.io/sitemap.xml
+Sitemap: /sitemap.xml

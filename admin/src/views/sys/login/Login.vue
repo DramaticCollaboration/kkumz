@@ -44,18 +44,20 @@
             <LoginForm />
 
             <!-- 하단 약관 & 공식 기업 안내 푸터 -->
-            <div class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 text-center text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-center gap-2.5">
+            <div v-if="termsUrl || privacyUrl" class="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 text-center text-[11px] text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-center gap-2.5">
               <a
-                href="https://empasy.io/ko/pages/terms.html"
+                v-if="termsUrl"
+                :href="termsUrl"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="hover:text-blue-600 dark:hover:text-blue-400"
               >
                 {{ t('appUi.k3b9e30dd') }}
               </a>
-              <span>·</span>
+              <span v-if="termsUrl && privacyUrl">·</span>
               <a
-                href="https://empasy.io/ko/pages/privacy.html"
+                v-if="privacyUrl"
+                :href="privacyUrl"
                 target="_blank"
                 rel="noopener noreferrer"
                 class="hover:text-blue-600 dark:hover:text-blue-400 font-medium"
@@ -99,6 +101,9 @@
   const title = computed(() => globSetting?.title ?? '');
   const { handleBackLogin } = useLoginState();
   handleBackLogin();
+
+  const termsUrl = ((import.meta as any).env?.VITE_TERMS_URL as string | undefined)?.trim() || '';
+  const privacyUrl = ((import.meta as any).env?.VITE_PRIVACY_URL as string | undefined)?.trim() || '';
 </script>
 <style lang="less">
   @prefix-cls: ~'@{namespace}-login';

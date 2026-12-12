@@ -1,11 +1,13 @@
 <template>
   <BasicModal v-bind="$attrs" @register="registerModal" :title="t('appUi.k296368a8')" :showOkBtn="false" width="1000px" destroyOnClose>
-    <BasicTable @register="registerTable">
+    <div class="p-2">
+      <BasicTable @register="registerTable">
       <!--액션바-->
       <template #action="{ record }">
         <TableAction :actions="getTableAction(record)" />
       </template>
     </BasicTable>
+    </div>
   </BasicModal>
 </template>
 <script lang="ts" setup>

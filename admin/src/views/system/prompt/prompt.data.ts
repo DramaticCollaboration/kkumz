@@ -32,7 +32,7 @@ export const columns: BasicColumn[] = [
   {
     title: $t('appUi.k5bef10a7'),
     dataIndex: 'promptCode',
-    width: 230,
+    width: 205,
     align: 'left',
     customRender: ({ text }) =>
       h('span', { class: 'font-mono text-xs font-semibold text-blue-700' }, text),
@@ -40,13 +40,14 @@ export const columns: BasicColumn[] = [
   {
     title: $t('appUi.kef80204d'),
     dataIndex: 'promptName',
-    width: 220,
+    width: 205,
     align: 'left',
+    ellipsis: true,
   },
   {
     title: $t('appUi.k8b1d74f0'),
     dataIndex: 'category',
-    width: 140,
+    width: 135,
     customRender: ({ text }) => {
       const color = CATEGORY_COLOR_MAP[text] || 'default';
       const label = CATEGORY_LABEL_MAP[text] || text || $t('appUi.kaef1a1e7');
@@ -58,6 +59,7 @@ export const columns: BasicColumn[] = [
     dataIndex: 'callerClass',
     width: 220,
     align: 'left',
+    defaultHidden: true,
     customRender: ({ text }) =>
       h('span', { class: 'font-mono text-xs text-gray-600' }, text || '-'),
   },
@@ -87,19 +89,20 @@ export const columns: BasicColumn[] = [
   {
     title: $t('appUi.k593f8a81'),
     dataIndex: 'version',
-    width: 80,
-    customRender: ({ text }) => h(Tag, { color: 'blue' }, () => `v${text || 1}`),
+    width: 72,
+    customRender: ({ text }) => h(Tag, { color: 'default' }, () => `v${text || 1}`),
   },
   {
     title: $t('appUi.k83b47117'),
     dataIndex: 'temperature',
     width: 85,
+    defaultHidden: true,
     customRender: ({ text }) => (text !== undefined && text !== null ? Number(text).toFixed(2) : '0.20'),
   },
   {
     title: $t('appUi.k2926977b'),
     dataIndex: 'status',
-    width: 90,
+    width: 88,
     customRender: ({ text }) => {
       const active = text === 'ACTIVE';
       return h(Tag, { color: active ? 'success' : 'default' }, () => (active ? $t('appUi.k6a2123a3') : $t('appUi.kfae2014b')));
@@ -109,6 +112,7 @@ export const columns: BasicColumn[] = [
     title: $t('appUi.kdf300f61'),
     dataIndex: 'updateTime',
     width: 165,
+    defaultHidden: true,
   },
 ];
 

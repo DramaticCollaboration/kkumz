@@ -1,6 +1,7 @@
 package com.empasy.sync.kkumz.system;
 
 import cn.hutool.crypto.digest.BCrypt;
+import com.empasy.sync.core.common.config.SystemConfigHolder;
 import com.empasy.sync.core.common.util.JwtUtil;
 import com.empasy.sync.core.i18n.I18nJsonResolver;
 import com.empasy.sync.core.i18n.SyncLocaleConstants;
@@ -9,15 +10,22 @@ import com.empasy.sync.kkumz.config.AuthCaptchaPolicy;
 import com.empasy.sync.kkumz.system.KkumzSystemDTO.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -28,9 +36,12 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class KkumzSystemService {
 
+    private static final String REDIS_SESSION_PREFIX = "kkumz:auth:session:";
+
     private final JdbcTemplate jdbcTemplate;
     private final AuthCaptchaPolicy authCaptchaPolicy;
     private final KkumzCaptchaService captchaService;
+    private final Optional<StringRedisTemplate> stringRedisTemplate;
 
     private String normalizeUsername(String raw) {
         if (raw == null || raw.isBlank()) {
@@ -49,7 +60,7 @@ public class KkumzSystemService {
         return JwtUtil.generateToken(username.trim(), null, JwtUtil.EXPIRE_TIME, claims);
     }
 
-    public static String extractUsernameFromToken(String xAccessToken, String authorization) {
+    public static String extractRawToken(String xAccessToken, String authorization) {
         String rawToken = (xAccessToken != null && !xAccessToken.isBlank()) ? xAccessToken.trim() : authorization;
         if (rawToken == null || rawToken.isBlank()) {
             return null;
@@ -61,8 +72,62 @@ public class KkumzSystemService {
         if (rawToken.isEmpty() || rawToken.chars().filter(ch -> ch == '.').count() != 2) {
             return null;
         }
+        return rawToken;
+    }
+
+    public static String extractUsernameFromToken(String xAccessToken, String authorization) {
+        String rawToken = extractRawToken(xAccessToken, authorization);
+        if (rawToken == null) {
+            return null;
+        }
         String verifiedSubject = JwtUtil.getUsername(rawToken, null);
         return (verifiedSubject != null && !verifiedSubject.isBlank()) ? verifiedSubject.trim() : null;
+    }
+
+    public static String computeTokenHash(String rawToken) {
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            byte[] digest = md.digest(rawToken.getBytes(StandardCharsets.UTF_8));
+            return HexFormat.of().formatHex(digest);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
+    private String sessionKey(String rawToken) {
+        return REDIS_SESSION_PREFIX + computeTokenHash(rawToken);
+    }
+
+    private long resolveJwtExpireMs() {
+        long configured = SystemConfigHolder.getLong("kkumz.security.jwt-expire-ms", JwtUtil.EXPIRE_TIME);
+        return configured > 0 ? configured : JwtUtil.EXPIRE_TIME;
+    }
+
+    private void persistRedisSession(String rawToken, String username) {
+        if (stringRedisTemplate == null || stringRedisTemplate.isEmpty() || rawToken == null || rawToken.isBlank()) {
+            return;
+        }
+        stringRedisTemplate.get().opsForValue()
+                .set(sessionKey(rawToken), username, Duration.ofMillis(resolveJwtExpireMs()));
+    }
+
+    public void logout(String xAccessToken, String authorization) {
+        String rawToken = extractRawToken(xAccessToken, authorization);
+        if (rawToken == null || stringRedisTemplate == null || stringRedisTemplate.isEmpty()) {
+            return;
+        }
+        stringRedisTemplate.get().delete(sessionKey(rawToken));
+    }
+
+    public boolean isSessionRevoked(String xAccessToken, String authorization) {
+        String rawToken = extractRawToken(xAccessToken, authorization);
+        if (rawToken == null) {
+            return true;
+        }
+        if (stringRedisTemplate == null || stringRedisTemplate.isEmpty()) {
+            return false;
+        }
+        return !Boolean.TRUE.equals(stringRedisTemplate.get().hasKey(sessionKey(rawToken)));
     }
 
     public boolean isAdminUser(String username) {
@@ -216,6 +281,7 @@ public class KkumzSystemService {
                 .filter(s -> !s.isBlank())
                 .toList();
         String token = issueSignedToken(String.valueOf(user.get("username")), roleCodes);
+        persistRedisSession(token, String.valueOf(user.get("username")));
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("token", token);
         res.put("userInfo", user);
@@ -380,7 +446,10 @@ public class KkumzSystemService {
     public Map<String, Object> listUsers(String keyword, Integer status, int pageNo, int pageSize) {
         StringBuilder sql = new StringBuilder(
                 "SELECT u.id, u.username, u.realname, u.avatar, u.email, u.phone, u.org_code AS \"orgCode\", " +
-                "u.status, u.preferred_locale AS \"preferredLocale\", u.create_time AS \"createTime\" FROM sys_user u WHERE u.del_flag = 0 "
+                "COALESCE(d.depart_name, u.org_code) AS \"orgCodeTxt\", " +
+                "u.status, u.preferred_locale AS \"preferredLocale\", u.create_time AS \"createTime\" " +
+                "FROM sys_user u LEFT JOIN sys_depart d ON d.org_code = u.org_code AND d.del_flag = 0 " +
+                "WHERE u.del_flag = 0 "
         );
         List<Object> params = new ArrayList<>();
         if (keyword != null && !keyword.isBlank()) {
@@ -398,6 +467,7 @@ public class KkumzSystemService {
         List<Map<String, Object>> records = jdbcTemplate.queryForList(sql.toString(), params.toArray());
         for (Map<String, Object> rec : records) {
             rec.put("preferredLocale", SyncLocaleConstants.normalizeLocaleTag(toStr(rec.get("preferredLocale"))));
+            rec.put("status_dictText", Integer.valueOf(2).equals(rec.get("status")) ? "비활성" : "정상");
             rec.put("roles", getUserRoles(String.valueOf(rec.get("id"))));
         }
         return toPageResult(records, pageNo, pageSize);
@@ -466,6 +536,160 @@ public class KkumzSystemService {
         jdbcTemplate.update("UPDATE sys_user SET del_flag = 1, update_time = CURRENT_TIMESTAMP WHERE id = ?", id);
     }
 
+    public byte[] exportUsersCsv(String keyword, Integer status) {
+        Map<String, Object> page = listUsers(keyword, status, 1, 10000);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> records = (List<Map<String, Object>>) page.getOrDefault("records", List.of());
+        List<List<Object>> rows = new ArrayList<>();
+        for (Map<String, Object> r : records) {
+            rows.add(List.of(
+                    safeCell(r.get("id")),
+                    safeCell(r.get("username")),
+                    safeCell(r.get("realname")),
+                    safeCell(r.get("email")),
+                    safeCell(r.get("phone")),
+                    safeCell(r.get("orgCode")),
+                    Integer.valueOf(2).equals(r.get("status")) ? "비활성" : "정상"
+            ));
+        }
+        return toCsvBytes(List.of("id", "username", "realname", "email", "phone", "orgCode", "status"), rows);
+    }
+
+    public Map<String, Object> listUserRecycleBin(int pageNo, int pageSize) {
+        List<Map<String, Object>> records = jdbcTemplate.queryForList(
+                "SELECT u.id, u.username, u.realname, u.avatar, u.email, u.phone, u.org_code AS \"orgCode\", " +
+                "u.status, u.update_time AS \"updateTime\", u.create_time AS \"createTime\" " +
+                "FROM sys_user u WHERE u.del_flag = 1 ORDER BY u.update_time DESC"
+        );
+        return toPageResult(records, pageNo, pageSize);
+    }
+
+    @Transactional
+    public void restoreUsersFromRecycleBin(String userIds) {
+        for (String id : splitCsvIds(userIds)) {
+            jdbcTemplate.update("UPDATE sys_user SET del_flag = 0, update_time = CURRENT_TIMESTAMP WHERE id = ?", id);
+        }
+    }
+
+    @Transactional
+    public void deleteUsersPermanently(String userIds) {
+        for (String id : splitCsvIds(userIds)) {
+            jdbcTemplate.update("DELETE FROM sys_user_role WHERE user_id = ?", id);
+            jdbcTemplate.update("DELETE FROM sys_user WHERE id = ? AND del_flag = 1", id);
+        }
+    }
+
+    @Transactional
+    public void frozenUsersBatch(String ids, Integer status) {
+        int targetStatus = (status != null && status == 2) ? 2 : 1;
+        for (String id : splitCsvIds(ids)) {
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList("SELECT username FROM sys_user WHERE id = ?", id);
+            if (!rows.isEmpty() && "admin".equalsIgnoreCase(String.valueOf(rows.get(0).get("username")))) {
+                throw new IllegalArgumentException("최고관리자(admin) 계정은 비활성화할 수 없습니다.");
+            }
+            jdbcTemplate.update("UPDATE sys_user SET status = ?, update_time = CURRENT_TIMESTAMP WHERE id = ?", targetStatus, id);
+        }
+    }
+
+    @Transactional
+    public void changeUserPassword(String username, String newPassword) {
+        if (username == null || username.isBlank() || newPassword == null || newPassword.trim().length() < 4) {
+            throw new IllegalArgumentException("사용자명과 4자 이상의 새 비밀번호는 필수입니다.");
+        }
+        String hashed = BCrypt.hashpw(newPassword.trim(), BCrypt.gensalt(10));
+        int updated = jdbcTemplate.update(
+                "UPDATE sys_user SET password = ?, update_time = CURRENT_TIMESTAMP WHERE LOWER(username) = LOWER(?) AND del_flag = 0",
+                hashed, username.trim()
+        );
+        if (updated == 0) {
+            throw new IllegalArgumentException(SyncMessageResolver.resolve("user.not.found"));
+        }
+    }
+
+    public Map<String, Object> listUsersByRole(String roleId, String username, int pageNo, int pageSize) {
+        if (roleId == null || roleId.isBlank()) {
+            return toPageResult(List.of(), pageNo, pageSize);
+        }
+        StringBuilder sql = new StringBuilder(
+                "SELECT u.id, u.username, u.realname, u.avatar, u.email, u.phone, u.org_code AS \"orgCode\", " +
+                "u.status, u.create_time AS \"createTime\" " +
+                "FROM sys_user u JOIN sys_user_role ur ON ur.user_id = u.id " +
+                "WHERE ur.role_id = ? AND u.del_flag = 0 "
+        );
+        List<Object> params = new ArrayList<>();
+        params.add(roleId.trim());
+        if (username != null && !username.isBlank()) {
+            sql.append(" AND (u.username ILIKE ? OR u.realname ILIKE ?) ");
+            String kw = "%" + username.trim() + "%";
+            params.add(kw);
+            params.add(kw);
+        }
+        sql.append(" ORDER BY u.create_time DESC ");
+        List<Map<String, Object>> records = jdbcTemplate.queryForList(sql.toString(), params.toArray());
+        for (Map<String, Object> rec : records) {
+            int st = rec.get("status") instanceof Number n ? n.intValue() : 1;
+            rec.put("status_dictText", st == 2 ? "비활성" : "정상");
+        }
+        return toPageResult(records, pageNo, pageSize);
+    }
+
+    @Transactional
+    public void addUsersToRole(String roleId, List<String> userIdList) {
+        if (roleId == null || roleId.isBlank()) {
+            throw new IllegalArgumentException("역할 식별자(roleId)는 필수입니다.");
+        }
+        if (userIdList == null || userIdList.isEmpty()) {
+            return;
+        }
+        String cleanRoleId = roleId.trim();
+        for (String rawUid : userIdList) {
+            if (rawUid == null || rawUid.isBlank()) {
+                continue;
+            }
+            String uid = rawUid.trim();
+            Integer exists = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM sys_user_role WHERE user_id = ? AND role_id = ?",
+                    Integer.class, uid, cleanRoleId
+            );
+            if (exists == null || exists == 0) {
+                jdbcTemplate.update(
+                        "INSERT INTO sys_user_role (id, user_id, role_id) VALUES (?, ?, ?)",
+                        "sur_" + UUID.randomUUID().toString().substring(0, 8), uid, cleanRoleId
+                );
+            }
+        }
+    }
+
+    @Transactional
+    public void deleteUserRole(String roleId, String userId) {
+        if (roleId == null || roleId.isBlank() || userId == null || userId.isBlank()) {
+            return;
+        }
+        jdbcTemplate.update("DELETE FROM sys_user_role WHERE role_id = ? AND user_id = ?", roleId.trim(), userId.trim());
+    }
+
+    @Transactional
+    public void deleteUserRoleBatch(String roleId, String userIds) {
+        if (roleId == null || roleId.isBlank()) {
+            return;
+        }
+        for (String uid : splitCsvIds(userIds)) {
+            jdbcTemplate.update("DELETE FROM sys_user_role WHERE role_id = ? AND user_id = ?", roleId.trim(), uid);
+        }
+    }
+
+    public List<Map<String, Object>> listUserDeparts(String userId) {
+        if (userId == null || userId.isBlank()) {
+            return List.of();
+        }
+        return jdbcTemplate.queryForList(
+                "SELECT d.id AS \"value\", d.depart_name AS \"title\", d.org_code AS \"orgCode\" " +
+                "FROM sys_depart d JOIN sys_user u ON u.org_code = d.org_code " +
+                "WHERE u.id = ? AND d.del_flag = 0",
+                userId.trim()
+        );
+    }
+
     // =========================================================================
     // 역할(sys_role) CRUD
     // =========================================================================
@@ -496,24 +720,40 @@ public class KkumzSystemService {
 
     @Transactional
     public Map<String, Object> saveRole(SaveRoleRequest req) {
-        if (req.getRoleName() == null || req.getRoleName().isBlank()) {
-            throw new IllegalArgumentException("역할명(roleName)은 필수입니다.");
-        }
         String roleId = (req.getId() != null && !req.getId().isBlank())
                 ? req.getId().trim()
                 : "role_" + UUID.randomUUID().toString().substring(0, 8);
-        Integer exists = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM sys_role WHERE id = ?", Integer.class, roleId);
-        if (exists != null && exists > 0) {
+        List<Map<String, Object>> existingRows = jdbcTemplate.queryForList(
+                "SELECT id, role_name AS \"roleName\", role_code AS \"roleCode\", description FROM sys_role WHERE id = ?",
+                roleId
+        );
+        boolean exists = !existingRows.isEmpty();
+        String resolvedRoleName;
+        if (exists) {
+            Map<String, Object> cur = existingRows.get(0);
+            resolvedRoleName = (req.getRoleName() != null && !req.getRoleName().isBlank())
+                    ? req.getRoleName().trim()
+                    : String.valueOf(cur.get("roleName"));
+            String resolvedRoleCode = (req.getRoleCode() != null && !req.getRoleCode().isBlank())
+                    ? req.getRoleCode().trim()
+                    : toStr(cur.get("roleCode"));
+            String resolvedDesc = req.getDescription() != null
+                    ? req.getDescription()
+                    : toStr(cur.get("description"));
             jdbcTemplate.update(
                     "UPDATE sys_role SET role_name = ?, role_code = ?, description = ?, update_time = CURRENT_TIMESTAMP WHERE id = ?",
-                    req.getRoleName().trim(), req.getRoleCode(), req.getDescription(), roleId
+                    resolvedRoleName, resolvedRoleCode, resolvedDesc, roleId
             );
         } else {
+            if (req.getRoleName() == null || req.getRoleName().isBlank()) {
+                throw new IllegalArgumentException("역할명(roleName)은 필수입니다.");
+            }
+            resolvedRoleName = req.getRoleName().trim();
             jdbcTemplate.update(
                     "INSERT INTO sys_role (id, role_name, role_code, description, create_by, create_time) " +
                     "VALUES (?, ?, ?, ?, 'admin', CURRENT_TIMESTAMP)",
-                    roleId, req.getRoleName().trim(),
-                    req.getRoleCode() != null ? req.getRoleCode().trim() : roleId.toUpperCase(),
+                    roleId, resolvedRoleName,
+                    req.getRoleCode() != null && !req.getRoleCode().isBlank() ? req.getRoleCode().trim() : roleId.toUpperCase(),
                     req.getDescription()
             );
         }
@@ -521,13 +761,81 @@ public class KkumzSystemService {
         if (req.getPermissionIds() != null) {
             jdbcTemplate.update("DELETE FROM sys_role_permission WHERE role_id = ?", roleId);
             for (String permId : req.getPermissionIds()) {
+                if (permId == null || permId.isBlank()) {
+                    continue;
+                }
+                Integer permExists = jdbcTemplate.queryForObject(
+                        "SELECT COUNT(*) FROM sys_permission WHERE id = ?",
+                        Integer.class, permId.trim()
+                );
+                if (permExists != null && permExists > 0) {
+                    jdbcTemplate.update(
+                            "INSERT INTO sys_role_permission (id, role_id, permission_id) VALUES (?, ?, ?)",
+                            "srp_" + UUID.randomUUID().toString().substring(0, 8), roleId, permId.trim()
+                    );
+                }
+            }
+        }
+        return Map.of("id", roleId, "roleName", resolvedRoleName);
+    }
+
+    public byte[] exportRolesCsv(String keyword) {
+        Map<String, Object> page = listRoles(keyword, 1, 10000);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> records = (List<Map<String, Object>>) page.getOrDefault("records", List.of());
+        List<List<Object>> rows = new ArrayList<>();
+        for (Map<String, Object> r : records) {
+            rows.add(List.of(
+                    safeCell(r.get("id")),
+                    safeCell(r.get("roleName")),
+                    safeCell(r.get("roleCode")),
+                    safeCell(r.get("description")),
+                    safeCell(r.get("createTime"))
+            ));
+        }
+        return toCsvBytes(List.of("id", "roleName", "roleCode", "description", "createTime"), rows);
+    }
+
+    public Map<String, Object> queryRoleDataRule(String functionId, String roleId) {
+        List<Map<String, Object>> rules = jdbcTemplate.queryForList(
+                "SELECT id, permission_id AS \"permissionId\", rule_name AS \"ruleName\", rule_column AS \"ruleColumn\", " +
+                "rule_conditions AS \"ruleConditions\", rule_value AS \"ruleValue\", status " +
+                "FROM sys_permission_data_rule WHERE permission_id = ? AND status = '1' ORDER BY create_time ASC",
+                functionId
+        );
+        List<String> checkedRows = jdbcTemplate.queryForList(
+                "SELECT COALESCE(data_rule_ids, '') FROM sys_role_permission WHERE role_id = ? AND permission_id = ? LIMIT 1",
+                String.class, roleId, functionId
+        );
+        String drChecked = checkedRows.isEmpty() ? "" : checkedRows.get(0);
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("datarule", rules);
+        res.put("drChecked", drChecked);
+        return res;
+    }
+
+    @Transactional
+    public void saveRoleDataRule(String roleId, String permissionId, String dataRuleIds) {
+        if (roleId == null || roleId.isBlank() || permissionId == null || permissionId.isBlank()) {
+            throw new IllegalArgumentException("역할 식별자(roleId)와 권한 식별자(permissionId)는 필수입니다.");
+        }
+        int updated = jdbcTemplate.update(
+                "UPDATE sys_role_permission SET data_rule_ids = ? WHERE role_id = ? AND permission_id = ?",
+                dataRuleIds != null ? dataRuleIds.trim() : "", roleId.trim(), permissionId.trim()
+        );
+        if (updated == 0) {
+            Integer permExists = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM sys_permission WHERE id = ?",
+                    Integer.class, permissionId.trim()
+            );
+            if (permExists != null && permExists > 0) {
                 jdbcTemplate.update(
-                        "INSERT INTO sys_role_permission (id, role_id, permission_id) VALUES (?, ?, ?)",
-                        "srp_" + UUID.randomUUID().toString().substring(0, 8), roleId, permId
+                        "INSERT INTO sys_role_permission (id, role_id, permission_id, data_rule_ids) VALUES (?, ?, ?, ?)",
+                        "srp_" + UUID.randomUUID().toString().substring(0, 8),
+                        roleId.trim(), permissionId.trim(), dataRuleIds != null ? dataRuleIds.trim() : ""
                 );
             }
         }
-        return Map.of("id", roleId, "roleName", req.getRoleName());
     }
 
     @Transactional
@@ -545,7 +853,7 @@ public class KkumzSystemService {
                 "SELECT id, parent_id AS \"parentId\", name, name_i18n AS \"nameI18n\", description_i18n AS \"descriptionI18n\", " +
                 "url, component, component_name AS \"componentName\", " +
                 "redirect, menu_type AS \"menuType\", perms, sort_no AS \"sortNo\", icon, " +
-                "is_route AS \"isRoute\", is_leaf AS \"isLeaf\", hidden, status, create_time AS \"createTime\" " +
+                "is_route AS \"isRoute\", is_leaf AS \"isLeaf\", hidden, rule_flag AS \"ruleFlag\", status, create_time AS \"createTime\" " +
                 "FROM sys_permission WHERE del_flag = 0 ORDER BY sort_no ASC, id ASC"
         );
         return buildPermissionManageTree(rows, null);
@@ -561,14 +869,17 @@ public class KkumzSystemService {
                 continue;
             }
             Map<String, Object> item = new LinkedHashMap<>(row);
+            String id = String.valueOf(row.get("id"));
             String nameI18n = toStr(row.get("nameI18n"));
             String descriptionI18n = toStr(row.get("descriptionI18n"));
             String localizedName = I18nJsonResolver.resolveCurrent(nameI18n, toStr(row.get("name")));
+            item.put("key", id);
+            item.put("value", id);
             item.put("name", localizedName);
             item.put("title", localizedName);
+            item.put("slotTitle", localizedName);
             item.put("nameI18n", nameI18n);
             item.put("descriptionI18n", descriptionI18n);
-            String id = String.valueOf(row.get("id"));
             List<Map<String, Object>> children = buildPermissionManageTree(rows, id);
             if (!children.isEmpty()) {
                 item.put("children", children);
@@ -576,6 +887,81 @@ public class KkumzSystemService {
             tree.add(item);
         }
         return tree;
+    }
+
+    public List<Map<String, Object>> listPermissionDataRules(String permissionId, String ruleName, String ruleValue) {
+        StringBuilder sql = new StringBuilder(
+                "SELECT id, permission_id AS \"permissionId\", rule_name AS \"ruleName\", rule_column AS \"ruleColumn\", " +
+                "rule_conditions AS \"ruleConditions\", rule_value AS \"ruleValue\", status, create_time AS \"createTime\" " +
+                "FROM sys_permission_data_rule WHERE 1=1 "
+        );
+        List<Object> params = new ArrayList<>();
+        if (permissionId != null && !permissionId.isBlank()) {
+            sql.append(" AND permission_id = ? ");
+            params.add(permissionId.trim());
+        }
+        if (ruleName != null && !ruleName.isBlank()) {
+            sql.append(" AND rule_name ILIKE ? ");
+            params.add("%" + ruleName.trim() + "%");
+        }
+        if (ruleValue != null && !ruleValue.isBlank()) {
+            sql.append(" AND rule_value ILIKE ? ");
+            params.add("%" + ruleValue.trim() + "%");
+        }
+        sql.append(" ORDER BY create_time ASC ");
+        return jdbcTemplate.queryForList(sql.toString(), params.toArray());
+    }
+
+    @Transactional
+    public Map<String, Object> savePermissionDataRule(SaveDataRuleRequest req, boolean isUpdate) {
+        if (req == null || req.getPermissionId() == null || req.getPermissionId().isBlank()) {
+            throw new IllegalArgumentException("메뉴 권한 식별자(permissionId)는 필수입니다.");
+        }
+        if (req.getRuleName() == null || req.getRuleName().isBlank()) {
+            throw new IllegalArgumentException("규칙 이름은 필수입니다.");
+        }
+        String id = (req.getId() != null && !req.getId().isBlank())
+                ? req.getId().trim()
+                : "pdr-" + UUID.randomUUID().toString().substring(0, 8);
+        String cond = (req.getRuleConditions() != null && !req.getRuleConditions().isBlank()) ? req.getRuleConditions().trim() : "=";
+        String val = req.getRuleValue() != null ? req.getRuleValue().trim() : "";
+        String status = (req.getStatus() != null && !req.getStatus().isBlank()) ? req.getStatus().trim() : "1";
+        if (isUpdate) {
+            jdbcTemplate.update(
+                    "UPDATE sys_permission_data_rule SET rule_name = ?, rule_column = ?, rule_conditions = ?, rule_value = ?, status = ?, update_time = CURRENT_TIMESTAMP WHERE id = ?",
+                    req.getRuleName().trim(), req.getRuleColumn(), cond, val, status, id
+            );
+        } else {
+            jdbcTemplate.update(
+                    "INSERT INTO sys_permission_data_rule (id, permission_id, rule_name, rule_column, rule_conditions, rule_value, status, create_by) " +
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, 'admin')",
+                    id, req.getPermissionId().trim(), req.getRuleName().trim(), req.getRuleColumn(), cond, val, status
+            );
+        }
+        jdbcTemplate.update("UPDATE sys_permission SET rule_flag = 1 WHERE id = ?", req.getPermissionId().trim());
+        return Map.of("id", id, "permissionId", req.getPermissionId().trim(), "ruleName", req.getRuleName().trim());
+    }
+
+    @Transactional
+    public void deletePermissionDataRule(String id) {
+        if (id == null || id.isBlank()) {
+            return;
+        }
+        List<String> permIds = jdbcTemplate.queryForList(
+                "SELECT permission_id FROM sys_permission_data_rule WHERE id = ?",
+                String.class, id.trim()
+        );
+        jdbcTemplate.update("DELETE FROM sys_permission_data_rule WHERE id = ?", id.trim());
+        if (!permIds.isEmpty()) {
+            String permId = permIds.get(0);
+            Integer rem = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM sys_permission_data_rule WHERE permission_id = ?",
+                    Integer.class, permId
+            );
+            if (rem == null || rem == 0) {
+                jdbcTemplate.update("UPDATE sys_permission SET rule_flag = 0 WHERE id = ?", permId);
+            }
+        }
     }
 
     @Transactional
@@ -856,6 +1242,93 @@ public class KkumzSystemService {
     @Transactional
     public void deleteDictItem(String id) {
         jdbcTemplate.update("DELETE FROM sys_dict_item WHERE id = ?", id);
+    }
+
+    public List<Map<String, Object>> listDictRecycleBin() {
+        List<Map<String, Object>> dicts = jdbcTemplate.queryForList(
+                "SELECT id, dict_name AS \"dictName\", dict_name_i18n AS \"dictNameI18n\", dict_code AS \"dictCode\", " +
+                "description, type, update_time AS \"updateTime\" FROM sys_dict WHERE del_flag = 1 ORDER BY update_time DESC"
+        );
+        for (Map<String, Object> d : dicts) {
+            String dictNameI18n = toStr(d.get("dictNameI18n"));
+            d.put("dictName", I18nJsonResolver.resolveCurrent(dictNameI18n, toStr(d.get("dictName"))));
+        }
+        return dicts;
+    }
+
+    @Transactional
+    public void restoreDict(String id) {
+        for (String cleanId : splitCsvIds(id)) {
+            jdbcTemplate.update("UPDATE sys_dict SET del_flag = 0, update_time = CURRENT_TIMESTAMP WHERE id = ?", cleanId);
+        }
+    }
+
+    @Transactional
+    public void deleteDictPhysic(String id) {
+        for (String cleanId : splitCsvIds(id)) {
+            jdbcTemplate.update("DELETE FROM sys_dict_item WHERE dict_id = ?", cleanId);
+            jdbcTemplate.update("DELETE FROM sys_dict WHERE id = ? AND del_flag = 1", cleanId);
+        }
+    }
+
+    public byte[] exportDictsCsv(String keyword) {
+        Map<String, Object> page = listDicts(keyword, 1, 10000);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> records = (List<Map<String, Object>>) page.getOrDefault("records", List.of());
+        List<List<Object>> rows = new ArrayList<>();
+        for (Map<String, Object> d : records) {
+            rows.add(List.of(
+                    safeCell(d.get("id")),
+                    safeCell(d.get("dictName")),
+                    safeCell(d.get("dictCode")),
+                    safeCell(d.get("description"))
+            ));
+        }
+        return toCsvBytes(List.of("id", "dictName", "dictCode", "description"), rows);
+    }
+
+    private List<String> splitCsvIds(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return List.of();
+        }
+        List<String> out = new ArrayList<>();
+        for (String part : raw.split(",")) {
+            String t = part.trim();
+            if (!t.isEmpty()) {
+                out.add(t);
+            }
+        }
+        return out;
+    }
+
+    private String safeCell(Object val) {
+        return val != null ? String.valueOf(val) : "";
+    }
+
+    public static byte[] toCsvBytes(List<String> headers, List<List<Object>> rows) {
+        StringBuilder sb = new StringBuilder();
+        sb.append('\uFEFF');
+        appendCsvLine(sb, headers);
+        for (List<Object> row : rows) {
+            appendCsvLine(sb, row);
+        }
+        return sb.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static void appendCsvLine(StringBuilder sb, List<?> values) {
+        for (int i = 0; i < values.size(); i++) {
+            if (i > 0) {
+                sb.append(',');
+            }
+            String s = values.get(i) != null ? String.valueOf(values.get(i)) : "";
+            boolean needQuote = s.contains(",") || s.contains("\"") || s.contains("\n") || s.contains("\r");
+            if (needQuote) {
+                sb.append('"').append(s.replace("\"", "\"\"")).append('"');
+            } else {
+                sb.append(s);
+            }
+        }
+        sb.append("\r\n");
     }
 
     private Map<String, Object> toPageResult(List<Map<String, Object>> allRecords, int pageNo, int pageSize) {
