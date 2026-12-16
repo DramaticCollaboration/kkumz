@@ -150,6 +150,27 @@ public class KkumzSystemService {
         }
     }
 
+    public boolean isModeratorOrAdminUser(String username) {
+        if (username == null || username.isBlank()) {
+            return false;
+        }
+        try {
+            Integer cnt = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM sys_user_role ur
+                    JOIN sys_user u ON u.id = ur.user_id
+                    JOIN sys_role r ON r.id = ur.role_id
+                    WHERE LOWER(u.username) = LOWER(?) AND u.del_flag = 0
+                      AND (r.id IN ('role_admin', 'role_moderator')
+                           OR UPPER(r.role_code) IN ('ROLE_ADMIN', 'ADMIN', 'ROLE_MODERATOR', 'MODERATOR'))
+                    """, Integer.class, username.trim());
+            return cnt != null && cnt > 0;
+        } catch (Exception e) {
+            log.warn("심사자/관리자 역할 검증 조회 실패: username={}, err={}", username, e.getMessage());
+            return false;
+        }
+    }
+
     @Transactional
     public Map<String, Object> register(RegisterRequest req) {
         if (req == null || req.getUsername() == null || req.getUsername().isBlank()) {

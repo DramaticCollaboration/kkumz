@@ -76,4 +76,24 @@ class KkumzAuthInterceptorTest {
         assertEquals(401, res.getStatus());
         assertTrue(res.getContentAsString().contains("\"code\":401"));
     }
+
+    @Test
+    @DisplayName("모더레이터 역할은 신고 심사 경로(/admin/moderation/**)에 접근 가능하나 일반 관리자 경로는 403 차단된다")
+    void moderatorCanAccessModerationRoutesOnly() throws Exception {
+        String modToken = KkumzSystemService.issueSignedToken("moderator.kim", java.util.List.of("ROLE_MODERATOR"));
+        when(systemService.isSessionRevoked(modToken, null)).thenReturn(false);
+        when(systemService.isModeratorOrAdminUser("moderator.kim")).thenReturn(true);
+        when(systemService.isAdminUser("moderator.kim")).thenReturn(false);
+
+        MockHttpServletRequest modReq = new MockHttpServletRequest("PUT", "/api/v1/kkumz/admin/moderation/reports/rep-1/resolve");
+        modReq.addHeader("X-Access-Token", modToken);
+        MockHttpServletResponse modRes = new MockHttpServletResponse();
+        assertTrue(interceptor.preHandle(modReq, modRes, new Object()));
+
+        MockHttpServletRequest adminReq = new MockHttpServletRequest("GET", "/api/v1/kkumz/admin/api-keys");
+        adminReq.addHeader("X-Access-Token", modToken);
+        MockHttpServletResponse adminRes = new MockHttpServletResponse();
+        assertFalse(interceptor.preHandle(adminReq, adminRes, new Object()));
+        assertEquals(403, adminRes.getStatus());
+    }
 }

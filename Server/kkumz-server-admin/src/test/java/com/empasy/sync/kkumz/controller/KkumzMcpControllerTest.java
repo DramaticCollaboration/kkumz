@@ -1,0 +1,66 @@
+package com.empasy.sync.kkumz.controller;
+
+import com.empasy.sync.kkumz.system.KkumzSystemService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class KkumzMcpControllerTest {
+
+    @Mock
+    private JdbcTemplate jdbcTemplate;
+
+    @Mock
+    private KkumzSystemService systemService;
+
+    private KkumzMcpController controller;
+
+    @BeforeEach
+    void setUp() {
+        controller = new KkumzMcpController(jdbcTemplate, systemService);
+        ReflectionTestUtils.setField(controller, "a2aMasterSecretKey", "test-a2a-secret-key");
+    }
+
+    @Test
+    void rejectsUnauthenticatedRequestWith401() {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/kkumz/mcp/tools");
+        ResponseEntity<Map<String, Object>> resp = controller.listTools(req);
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(resp.getBody()).containsEntry("code", 401);
+    }
+
+    @Test
+    void listsToolsAndExecutesHealthWithValidA2aSecret() {
+        MockHttpServletRequest req = new MockHttpServletRequest("GET", "/api/v1/kkumz/mcp/tools");
+        req.addHeader("X-Agent-Secret-Key", "test-a2a-secret-key");
+
+        ResponseEntity<Map<String, Object>> toolsResp = controller.listTools(req);
+        assertThat(toolsResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(toolsResp.getBody()).containsEntry("agent", "KKUMZ");
+        assertThat((List<?>) toolsResp.getBody().get("tools")).hasSize(4);
+
+        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class))).thenReturn(3, 5);
+        ResponseEntity<Map<String, Object>> callResp = controller.callTool(
+                Map.of("taskId", "t-1", "toolName", "kkumz_inspect_health"), req);
+        assertThat(callResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(callResp.getBody()).containsEntry("status", "SUCCESS");
+    }
+}

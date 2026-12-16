@@ -97,6 +97,16 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
             return false;
         }
 
+        // [SECURITY_BOUNDARY_ALLOWLIST] Deterministic RBAC boundary permitting ROLE_MODERATOR or ADMIN on moderation endpoints
+        if (uri != null && uri.startsWith("/api/v1/kkumz/admin/moderation/")) {
+            if (!systemService.isModeratorOrAdminUser(verifiedUser)) {
+                log.warn("심사자/관리자 권한 없는 접근 차단 (403): user={}, method={}, uri={}", verifiedUser, method, uri);
+                writeError(response, HttpServletResponse.SC_FORBIDDEN, 403, "심사자 또는 관리자 권한이 필요한 요청입니다.");
+                return false;
+            }
+            return true;
+        }
+
         if (requiresAdminRole(uri)) {
             if (!systemService.isAdminUser(verifiedUser)) {
                 log.warn("관리자 권한 없는 접근 차단 (403): user={}, method={}, uri={}", verifiedUser, method, uri);
@@ -141,6 +151,10 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
             return false;
         }
         if (uri.startsWith("/actuator/health") || uri.equals("/error")) {
+            return true;
+        }
+        // [SECURITY_BOUNDARY_ALLOWLIST] Deterministic MCP transport boundary authenticated by dedicated MCP A2A token check in KkumzMcpController
+        if (uri.startsWith("/api/v1/kkumz/mcp/")) {
             return true;
         }
         if (isReadMethod(method) && matchesAnyPrefix(uri, PUBLIC_READ_PREFIXES)) {
