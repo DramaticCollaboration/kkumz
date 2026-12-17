@@ -20,6 +20,8 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
     activeStep,
     aiIntentAnalysis,
     analyzingIntent,
+    clarificationAnswers,
+    preferredRenderTrack,
     assetTypeLabels,
     assetTypes,
     busy,
@@ -79,7 +81,7 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       let targetId = selectedIdeaId.value;
       if (!targetId) {
         const created = (await kkumzApi.createIdea({
-          title: formStep1.value.title || formStep1.value.promptText.slice(0, 40),
+          title: formStep1.value.title || '',
           promptText: formStep1.value.promptText,
           siteType: formStep1.value.siteType,
           category: formStep1.value.category,
@@ -95,15 +97,21 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       }
 
       const updated = (await kkumzApi.analyzeIdeaIntent(targetId, {
-        title: formStep1.value.title,
+        title: formStep1.value.title || undefined,
         promptText: formStep1.value.promptText,
         category: formStep1.value.category,
         tags: formStep1.value.tags,
         applyExpandedPrompt: applyExpandedAndAssets,
         applyRecommendedFeatures: true,
+        clarificationAnswers:
+          Object.keys(clarificationAnswers.value).length > 0 ? { ...clarificationAnswers.value } : undefined,
+        preferredRenderTrack: preferredRenderTrack.value || undefined,
       })) as StudioEntity;
 
       currentIdea.value = updated;
+      if (updated.title) {
+        formStep1.value.title = updated.title;
+      }
       formStep1.value.siteType = updated.siteType || formStep1.value.siteType;
       formStep1.value.category = updated.category || formStep1.value.category;
       if (Array.isArray(updated.tags) && updated.tags.length > 0) {
@@ -120,10 +128,27 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       }
       syncStep3FromIdea(updated);
       ideas.value = ((await kkumzApi.listIdeas({ mineOnly: true })) || []) as StudioEntity[];
-      showToast(
-        `AI 분석 완료! 추천 아키텍처 ${formatSiteTypeLabel(formStep1.value.siteType)}와 맞춤 기능 ${enabledFeatures.value.length}종이 자동 구성되었습니다.`,
-        'success',
-      );
+      const action = String(aiIntentAnalysis.value?.action || 'PROCEED').toUpperCase();
+      if (action === 'ASK_CLARIFICATION') {
+        showToast(
+          String(aiIntentAnalysis.value?.actionMessage || 'AI가 더 정확한 사이트 제작을 위해 확인 질문을 준비했습니다.'),
+          'info',
+        );
+      } else if (action === 'CONSULT_ONLY') {
+        showToast('AI 컨설팅 답변이 준비되었습니다. 아래 제안을 확인해 주세요.', 'info');
+      } else if (action === 'REJECT') {
+        showToast(String(aiIntentAnalysis.value?.actionMessage || '입력 내용을 다시 확인해 주세요.'), 'error');
+      } else {
+        clarificationAnswers.value = {};
+        const trackLabel =
+          String(aiIntentAnalysis.value?.renderTrack || '').toUpperCase() === 'BESPOKE_CODE_RUNTIME'
+            ? 'AI 맞춤 디자인 · HTML 런타임'
+            : formatSiteTypeLabel(formStep1.value.siteType);
+        showToast(
+          `AI 분석 완료! ${trackLabel} 구성과 맞춤 기능 ${enabledFeatures.value.length}종이 준비되었습니다.`,
+          'success',
+        );
+      }
     } catch (err) {
       reportError(
         err,
@@ -289,6 +314,31 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
 
     const tasks: Promise<void>[] = [];
 
+    if (needNames && needLogos && !previewBrandName.value) {
+      // 확정 브랜드명이 없는 초기 상태에서는 네이밍을 먼저 완료해 원문 프롬프트가 로고 텍스트로 오염되는 현상을 원천 차단
+      if (busySteps.value[nameStepIndex]) busySteps.value[nameStepIndex].status = 'active';
+      busyMessage.value = 'AI가 분석 결과를 바탕으로 새 브랜드 이름 8종을 먼저 짓고 있습니다...';
+      try {
+        await performGenerateNames(forceRegenerate);
+        if (busySteps.value[nameStepIndex]) busySteps.value[nameStepIndex].status = 'done';
+      } catch (err) {
+        nameErr = err;
+        return { nameErr, logoErr };
+      }
+      if (busySteps.value[logoStepIndex]) busySteps.value[logoStepIndex].status = 'active';
+      busyMessage.value = '확정된 브랜드 이름과 컬러 무드에 맞춰 고화질 로고 6종을 디자인하고 있습니다...';
+      try {
+        await performGenerateLogos(forceRegenerate);
+        if (busySteps.value[logoStepIndex]) busySteps.value[logoStepIndex].status = 'done';
+      } catch (err) {
+        logoErr = err;
+      }
+      if (currentIdea.value) {
+        syncCustomBrandFromSelection(currentIdea.value);
+      }
+      return { nameErr, logoErr };
+    }
+
     if (needNames && needLogos) {
       if (busySteps.value[nameStepIndex]) busySteps.value[nameStepIndex].status = 'active';
       if (busySteps.value[logoStepIndex]) busySteps.value[logoStepIndex].status = 'active';
@@ -440,14 +490,22 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
         tags: [],
       };
       enabledFeatures.value = [];
+      aiIntentAnalysis.value = {};
+      clarificationAnswers.value = {};
+      preferredRenderTrack.value = '';
       if (route.params.ideaId) {
         router.replace({ name: 'StudioView' }).catch(() => {});
       }
       return;
     }
+    const isSwitchingIdea = selectedIdeaId.value !== ideaId;
     selectedIdeaId.value = ideaId;
     errorBanner.value = null;
     accessDenied.value = false;
+    if (isSwitchingIdea && !allowWhenBusy) {
+      clarificationAnswers.value = {};
+      preferredRenderTrack.value = '';
+    }
     if (String(route.params.ideaId || '') !== ideaId) {
       router.replace({ name: 'StudioView', params: { ideaId }, query: route.query }).catch(() => {});
     }
@@ -673,9 +731,6 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       showToast('만들고 싶은 사이트에 대한 설명을 입력해 주세요.', 'error');
       return;
     }
-    if (!formStep1.value.title.trim()) {
-      formStep1.value.title = formStep1.value.promptText.split(/\r?\n/)[0].trim().slice(0, 48);
-    }
     errorBanner.value = null;
     busy.value = true;
     busyMessage.value = '새 브랜드 프로젝트를 생성하고 있습니다...';
@@ -686,7 +741,7 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
     ];
     try {
       const created = (await kkumzApi.createIdea({
-        title: formStep1.value.title,
+        title: formStep1.value.title || '',
         promptText: formStep1.value.promptText,
         siteType: formStep1.value.siteType,
         category: formStep1.value.category,
@@ -696,8 +751,42 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
         visibility: 'PRIVATE',
       })) as StudioEntity;
       ideas.value = ((await kkumzApi.listIdeas({ mineOnly: true })) || []) as StudioEntity[];
-      await onSelectIdea(String(created.id || ''), true);
+      const createdId = String(created.id || '');
+      await onSelectIdea(createdId, true);
+
+      busyMessage.value = 'AI 에이전트가 입력 프롬프트·URL·첨부 자료를 자율 분석하고 있습니다...';
+      const analyzed = (await kkumzApi.analyzeIdeaIntent(createdId, {
+        title: formStep1.value.title || undefined,
+        promptText: formStep1.value.promptText,
+        category: formStep1.value.category,
+        tags: formStep1.value.tags,
+        applyExpandedPrompt: false,
+        applyRecommendedFeatures: enabledFeatures.value.length === 0,
+        clarificationAnswers:
+          Object.keys(clarificationAnswers.value).length > 0 ? { ...clarificationAnswers.value } : undefined,
+        preferredRenderTrack: preferredRenderTrack.value || undefined,
+      })) as StudioEntity;
+      currentIdea.value = analyzed;
+      if (analyzed.title) formStep1.value.title = analyzed.title;
+      if (analyzed.siteType) formStep1.value.siteType = analyzed.siteType;
+      if (analyzed.category) formStep1.value.category = analyzed.category;
+      if (Array.isArray(analyzed.enabledFeatures)) enabledFeatures.value = [...analyzed.enabledFeatures];
+      if (analyzed.aiIntentAnalysis && typeof analyzed.aiIntentAnalysis === 'object') {
+        aiIntentAnalysis.value = { ...analyzed.aiIntentAnalysis };
+      }
+      ideas.value = ((await kkumzApi.listIdeas({ mineOnly: true })) || []) as StudioEntity[];
       if (busySteps.value[0]) busySteps.value[0].status = 'done';
+
+      const intakeAct = String(aiIntentAnalysis.value?.action || 'PROCEED').toUpperCase();
+      if (intakeAct !== 'PROCEED') {
+        activeStep.value = 1;
+        showToast(
+          String(aiIntentAnalysis.value?.actionMessage || 'AI 에이전트가 확인 질문을 생성했습니다. 1단계에서 확인해 주세요.'),
+          intakeAct === 'REJECT' ? 'error' : 'info',
+        );
+        return;
+      }
+      clarificationAnswers.value = {};
 
       activeStep.value = 2;
 
@@ -739,9 +828,6 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       showToast('만들고 싶은 사이트에 대한 설명을 한 줄 이상 입력해 주세요.', 'error');
       return;
     }
-    if (!formStep1.value.title.trim()) {
-      formStep1.value.title = formStep1.value.promptText.split(/\r?\n/)[0].trim().slice(0, 48);
-    }
     if (!selectedIdeaId.value) {
       await createNewIdeaFromStep1();
       return;
@@ -777,25 +863,50 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
 
     try {
       try {
-        if (enabledFeatures.value.length === 0) {
+        const needsIntake =
+          promptChanged ||
+          enabledFeatures.value.length === 0 ||
+          !aiIntentAnalysis.value?.action ||
+          Object.keys(clarificationAnswers.value).length > 0;
+        if (needsIntake) {
+          busyMessage.value = 'AI 에이전트가 프롬프트·URL·첨부 자료를 자율 분석하고 있습니다...';
           currentIdea.value = (await kkumzApi.analyzeIdeaIntent(selectedIdeaId.value, {
-            title: formStep1.value.title,
+            title: formStep1.value.title || undefined,
             promptText: formStep1.value.promptText,
             category: formStep1.value.category,
             tags: formStep1.value.tags,
             applyExpandedPrompt: false,
-            applyRecommendedFeatures: true,
+            applyRecommendedFeatures: enabledFeatures.value.length === 0 || promptChanged,
+            clarificationAnswers:
+              Object.keys(clarificationAnswers.value).length > 0 ? { ...clarificationAnswers.value } : undefined,
+            preferredRenderTrack: preferredRenderTrack.value || undefined,
           })) as StudioEntity;
+          if (currentIdea.value?.title) {
+            formStep1.value.title = currentIdea.value.title;
+          }
           if (Array.isArray(currentIdea.value?.enabledFeatures)) {
             enabledFeatures.value = [...currentIdea.value.enabledFeatures];
           }
           if (currentIdea.value?.siteType) {
             formStep1.value.siteType = currentIdea.value.siteType;
           }
+          if (currentIdea.value?.category) {
+            formStep1.value.category = currentIdea.value.category;
+          }
           if (currentIdea.value?.aiIntentAnalysis) {
             aiIntentAnalysis.value = { ...currentIdea.value.aiIntentAnalysis };
           }
           ideas.value = ((await kkumzApi.listIdeas({ mineOnly: true })) || []) as StudioEntity[];
+          const intakeAct = String(aiIntentAnalysis.value?.action || 'PROCEED').toUpperCase();
+          if (intakeAct !== 'PROCEED') {
+            activeStep.value = 1;
+            showToast(
+              String(aiIntentAnalysis.value?.actionMessage || 'AI 에이전트의 확인 질문에 답변해 주세요.'),
+              intakeAct === 'REJECT' ? 'error' : 'info',
+            );
+            return;
+          }
+          clarificationAnswers.value = {};
         } else if (step1Changed) {
           currentIdea.value = (await kkumzApi.updateSpec(selectedIdeaId.value, {
             title: formStep1.value.title,
@@ -868,9 +979,6 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       showToast('만들고 싶은 사이트에 대한 설명을 한 줄 이상 입력해 주세요.', 'error');
       return;
     }
-    if (!formStep1.value.title.trim()) {
-      formStep1.value.title = formStep1.value.promptText.split(/\r?\n/)[0].trim().slice(0, 48);
-    }
     errorBanner.value = null;
     busy.value = true;
     busyMessage.value = 'AI가 아이디어를 분석해 이름·로고·기능을 자동 구성하고 완성된 사이트 화면을 만들고 있습니다...';
@@ -902,14 +1010,20 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       }
 
       const analyzed = (await kkumzApi.analyzeIdeaIntent(targetId, {
-        title: formStep1.value.title,
+        title: formStep1.value.title || undefined,
         promptText: formStep1.value.promptText,
         category: formStep1.value.category,
         tags: formStep1.value.tags,
         applyExpandedPrompt: false,
         applyRecommendedFeatures: enabledFeatures.value.length === 0,
+        clarificationAnswers:
+          Object.keys(clarificationAnswers.value).length > 0 ? { ...clarificationAnswers.value } : undefined,
+        preferredRenderTrack: preferredRenderTrack.value || undefined,
       })) as StudioEntity;
       currentIdea.value = analyzed;
+      if (analyzed?.title) {
+        formStep1.value.title = analyzed.title;
+      }
       if (Array.isArray(analyzed?.enabledFeatures)) {
         enabledFeatures.value = [...analyzed.enabledFeatures];
       }
@@ -920,6 +1034,16 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
         aiIntentAnalysis.value = { ...analyzed.aiIntentAnalysis };
       }
       if (busySteps.value[0]) busySteps.value[0].status = 'done';
+
+      const intakeAct = String(aiIntentAnalysis.value?.action || 'PROCEED').toUpperCase();
+      if (intakeAct !== 'PROCEED') {
+        activeStep.value = 1;
+        showToast(
+          String(aiIntentAnalysis.value?.actionMessage || '더 정확한 사이트 제작을 위해 아래 확인 질문에 답해 주세요.'),
+          intakeAct === 'REJECT' ? 'error' : 'info',
+        );
+        return;
+      }
 
       const needNames = promptChanged || nameSuggestions.value.length === 0;
       const needLogos = promptChanged || logoSuggestions.value.length === 0;

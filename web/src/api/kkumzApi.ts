@@ -197,7 +197,11 @@ export function formatSiteTypeLabel(siteType?: string): string {
  * 사이트 공개 방식 친근한 한국어 라벨 변환
  */
 export function formatDeployModeLabel(deployMode?: string): string {
-  if ((deployMode || '').toUpperCase() === 'CUSTOM_BUNDLE') {
+  const normalized = (deployMode || '').toUpperCase();
+  if (normalized === 'BESPOKE_CODE_RUNTIME') {
+    return 'AI 맞춤 디자인 · HTML 런타임';
+  }
+  if (normalized === 'CUSTOM_BUNDLE') {
     return '맞춤 코드 번들';
   }
   return '표준 런타임';
@@ -366,6 +370,8 @@ export const kkumzApi = {
       tags?: string[];
       applyExpandedPrompt?: boolean;
       applyRecommendedFeatures?: boolean;
+      clarificationAnswers?: KkumzRecord;
+      preferredRenderTrack?: string;
     },
   ) {
     const res = await http.post(

@@ -7,6 +7,7 @@ import com.empasy.sync.ai.harness.compaction.HarnessCompactionAdapter;
 import com.empasy.sync.ai.middleware.SyncAgentGuardrailMiddleware;
 import io.agentscope.core.agent.RuntimeContext;
 import io.agentscope.core.model.Model;
+import io.agentscope.core.tool.Toolkit;
 import io.agentscope.harness.agent.HarnessAgent;
 import io.agentscope.harness.agent.memory.compaction.CompactionConfig;
 import io.agentscope.harness.agent.workspace.WorkspaceManager;
@@ -44,11 +45,26 @@ public class KkumzHarnessRuntimeService {
             String stageType,
             String systemPrompt,
             Path workspaceDir) {
+        return createToolEnabledStudioAgent(siteId, stageType, systemPrompt, workspaceDir, null, 0);
+    }
+
+    /**
+     * Kkumz AI 스튜디오 단계용 도구(Toolkit) 장착 {@link HarnessAgent}를 생성합니다.
+     *
+     * <p>파일시스템/쉘 기본 도구를 차단하고 도메인 전용 원자적 {@link Toolkit}과 보안 가드레일만 장착합니다.</p>
+     */
+    public HarnessAgent createToolEnabledStudioAgent(
+            String siteId,
+            String stageType,
+            String systemPrompt,
+            Path workspaceDir,
+            @Nullable Toolkit toolkit,
+            int maxIters) {
         if (!StringUtils.hasText(siteId) || workspaceDir == null) {
             throw new IllegalArgumentException("siteId와 workspaceDir은 필수입니다.");
         }
         String safeStage = StringUtils.hasText(stageType) ? stageType.trim() : "GENERAL";
-        return harnessAgentFactory.createAgent(SyncHarnessProfile.builder()
+        SyncHarnessProfile.SyncHarnessProfileBuilder profileBuilder = SyncHarnessProfile.builder()
                 .agentId("kkumz-" + siteId.trim() + "-" + safeStage.toLowerCase())
                 .name("KkumzStudioHarnessAgent")
                 .sysPrompt(StringUtils.hasText(systemPrompt)
@@ -59,8 +75,16 @@ public class KkumzHarnessRuntimeService {
                 .enableToolResultEviction(true)
                 .enableTracing(true)
                 .enableGuardrail(true)
-                .disableShellTool(true)
-                .build());
+                .disableShellTool(true);
+        if (toolkit != null) {
+            profileBuilder.toolkit(toolkit)
+                    .disableFilesystemTools(true)
+                    .useRemoteFilesystem(false);
+        }
+        if (maxIters > 0) {
+            profileBuilder.maxIters(maxIters);
+        }
+        return harnessAgentFactory.createAgent(profileBuilder.build());
     }
 
     /**

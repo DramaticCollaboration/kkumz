@@ -109,11 +109,19 @@
           </div>
           <div
             class="track-card"
+            :class="{ selected: deployForm.deployMode === 'BESPOKE_CODE_RUNTIME' }"
+            @click="deployForm.deployMode = 'BESPOKE_CODE_RUNTIME'"
+          >
+            <strong>AI 맞춤 디자인 · HTML 런타임</strong>
+            <p>상세 디자인 명세, 디자인 시안 이미지 또는 직접 업로드한 HTML/CSS/ZIP 디자인을 보안 샌드박스 런타임과 실전 백엔드 브릿지로 즉시 서비스합니다.</p>
+          </div>
+          <div
+            class="track-card"
             :class="{ selected: deployForm.deployMode === 'CUSTOM_BUNDLE' }"
             @click="deployForm.deployMode = 'CUSTOM_BUNDLE'"
           >
             <strong>개발자 코드 맞춤 배포</strong>
-            <p>5단계 WebIDE에서 직접 수정한 Vue 컴포넌트 코드를 번들로 빌드하여 배포합니다.</p>
+            <p>5단계 WebIDE에서 직접 수정한 코드를 번들로 배포합니다.</p>
           </div>
         </div>
 

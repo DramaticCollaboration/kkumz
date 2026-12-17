@@ -80,7 +80,15 @@
         </div>
       </div>
 
+      <SandboxedCustomSiteFrame
+        v-if="bespokeMode"
+        :runtime="runtime"
+        :preview-mode="false"
+        @form-submitted="loadRuntime"
+        @order-created="loadRuntime"
+      />
       <StorefrontRenderer
+        v-else
         :runtime="runtime"
         :preview-mode="false"
         :placing-order="placingOrder"
@@ -104,6 +112,8 @@ import { ref, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { kkumzApi, kkumzAuth, openAuthModal } from '@/api/kkumzApi';
 import StorefrontRenderer from '@/components/storefront/StorefrontRenderer.vue';
+import SandboxedCustomSiteFrame from '@/components/storefront/SandboxedCustomSiteFrame.vue';
+import { isBespokeRuntime } from '@/components/storefront/kkumzRuntimeBridge';
 import type { StorefrontCartItem } from '@/components/storefront/storefrontTypes';
 import type { ConciergeMessage } from '@/components/storefront/modals/FloatingConciergeWidget.vue';
 
@@ -114,6 +124,7 @@ const resolvedFallbackSlug = ref('');
 const currentSlug = computed(() => (route.params.siteSlug as string) || resolvedFallbackSlug.value || '');
 const loading = ref(false);
 const runtime = ref<Record<string, any> | null>(null);
+const bespokeMode = computed(() => isBespokeRuntime(runtime.value));
 const accessBlocked = ref(false);
 
 const placingOrder = ref(false);

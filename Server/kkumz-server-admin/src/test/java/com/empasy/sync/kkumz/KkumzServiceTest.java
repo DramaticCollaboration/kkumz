@@ -1157,8 +1157,37 @@ class KkumzServiceTest {
     }
 
     @Test
-    @DisplayName("21. [프롬프트 기반 의도 분석] 내부 시스템 코드(HYBRID 등) 미노출, 맞춤 추천 정선 및 사용자 직접 요청(customRequests) 보존 검증")
+    @DisplayName("21. [프롬프트 기반 의도 분석] AI 자율 인테이크 에이전트 결과의 카탈로그 검증, 시스템 코드 미노출 및 사용자 직접 요청(customRequests) 보존 검증")
+    @SuppressWarnings("unchecked")
     void testAnalyzeIdeaIntentSanitizesSystemEnumsAndPreservesCustomRequests() {
+        com.empasy.sync.kkumz.domain.KkumzAiGatewayService mockAiGateway =
+                Mockito.mock(com.empasy.sync.kkumz.domain.KkumzAiGatewayService.class);
+        org.springframework.beans.factory.ObjectProvider<com.empasy.sync.kkumz.domain.KkumzAiGatewayService> aiProvider =
+                Mockito.mock(org.springframework.beans.factory.ObjectProvider.class);
+        when(aiProvider.getIfAvailable()).thenReturn(mockAiGateway);
+        when(mockAiGateway.executeAutonomousAgentWithTools(eq("INTAKE_ORCHESTRATOR"), anyString(), anyMap(), any(), any(), any(), anyInt()))
+                .thenReturn("""
+                        {
+                          "action": "PROCEED",
+                          "renderTrack": "DYNAMIC_SDUI",
+                          "brandPolicy": "KEEP_EXPLICIT",
+                          "explicitBrandName": "엠파시 디자인 스튜디오",
+                          "projectTitle": "엠파시 디자인 스튜디오 포트폴리오",
+                          "siteType": "CMS_SITE",
+                          "category": "디자인 스튜디오",
+                          "summary": "디자인 스튜디오 포트폴리오 및 견적 문의 웹사이트 구성안",
+                          "themeArchetype": "MODERN_EDITORIAL",
+                          "recommendedFeatures": ["CMS_HERO_SHOWCASE", "CMS_SPACE_TOUR", "CMS_DYNAMIC_BOOKING_FORM", "SHOP_PRICING_MATRIX"],
+                          "recommendedReasons": {
+                            "CMS_HERO_SHOWCASE": "스튜디오의 대표 작업과 철학을 첫 화면에 강조합니다.",
+                            "CMS_SPACE_TOUR": "포트폴리오 작업물을 시각적 갤러리로 탐색할 수 있습니다.",
+                            "CMS_DYNAMIC_BOOKING_FORM": "프로젝트 견적과 상담 문의를 즉시 접수합니다."
+                          },
+                          "tags": ["디자인스튜디오", "포트폴리오", "견적문의"]
+                        }
+                        """);
+        KkumzService aiEnabledService = new KkumzService(jdbcTemplate, new ObjectMapper(), aiProvider);
+
         Map<String, Object> ideaRow = new LinkedHashMap<>();
         ideaRow.put("id", "idea-corp-001");
         ideaRow.put("authorUsername", "admin");
@@ -1223,14 +1252,14 @@ class KkumzServiceTest {
                 .applyRecommendedFeatures(true)
                 .build();
 
-        kkumzService.analyzeIdeaIntent("idea-corp-001", req);
+        aiEnabledService.analyzeIdeaIntent("idea-corp-001", req);
 
         String savedIntentJson = intentJsonCaptor.getValue();
         assertNotNull(savedIntentJson);
         assertFalse(savedIntentJson.contains("'HYBRID' 맥락에 최적화된"), "내부 시스템 코드 HYBRID가 추천 사유에 노출되어서는 안 됩니다.");
         assertTrue(savedIntentJson.contains("포트폴리오 필터 갤러리"), "사용자가 직접 추가한 요청(customRequests)이 분석 후에도 보존되어야 합니다.");
         assertTrue(savedIntentJson.contains("카카오톡 상담 버튼"), "사용자가 직접 추가한 요청(customRequests)이 분석 후에도 보존되어야 합니다.");
-        assertFalse(savedIntentJson.contains("SHOP_PRICING_MATRIX"), "포트폴리오 스튜디오에 무관한 요금표 기능이 강제 주입되어서는 안 됩니다.");
+        assertFalse(savedIntentJson.contains("SHOP_PRICING_MATRIX"), "카탈로그에 없거나 미등록된 요금표 기능이 필터링 없이 저장되어서는 안 됩니다.");
     }
 
     @Test
@@ -1276,7 +1305,7 @@ class KkumzServiceTest {
         when(jdbcTemplate.queryForList(contains("FROM kkumz_site_release"), eq("site-clean-01"), eq(1)))
                 .thenReturn(List.of(releaseV1));
         when(jdbcTemplate.update(contains("INSERT INTO kkumz_site_release"),
-                anyString(), eq("site-clean-01"), eq(2), anyString(), anyString(), savedLayoutCaptor.capture(), anyString(), anyString(), anyString(), anyString()))
+                anyString(), eq("site-clean-01"), eq(2), anyString(), anyString(), anyString(), savedLayoutCaptor.capture(), anyString(), anyString(), anyString(), anyString()))
                 .thenReturn(1);
 
         // v2 런타임 조회 시 방금 저장된 layout_schema_json을 반환하도록 연결

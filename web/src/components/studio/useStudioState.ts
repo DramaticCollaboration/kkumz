@@ -40,6 +40,8 @@ export function useStudioState() {
 
   const enabledFeatures = ref<string[]>([]);
   const aiIntentAnalysis = ref<StudioEntity>({});
+  const clarificationAnswers = ref<Record<string, string>>({});
+  const preferredRenderTrack = ref<string>('');
   const featureSearchQuery = ref('');
   const activeFeatureCategoryTab = ref('ALL');
   const analyzingIntent = ref(false);
@@ -264,12 +266,64 @@ export function useStudioState() {
   const previewBrandName = computed(() => {
     const custom = customBrandForm.value.brandName?.trim();
     if (custom) return custom;
+    const explicit =
+      aiIntentAnalysis.value?.explicitBrandName &&
+      String(aiIntentAnalysis.value.explicitBrandName).trim() !== 'null'
+        ? String(aiIntentAnalysis.value.explicitBrandName).trim()
+        : '';
     return (
       selectedNameObj.value?.brandName ||
       currentIdea.value?.selectedBrandName ||
-      currentIdea.value?.title ||
-      '신규 브랜드'
+      explicit ||
+      ''
     );
+  });
+
+  const intakeAction = computed(() =>
+    String(aiIntentAnalysis.value?.action || 'PROCEED').toUpperCase(),
+  );
+  const intakeNeedsUserInput = computed(() =>
+    ['ASK_CLARIFICATION', 'CONSULT_ONLY', 'REJECT'].includes(intakeAction.value),
+  );
+  const intakeRenderTrack = computed(() =>
+    String(
+      preferredRenderTrack.value ||
+        aiIntentAnalysis.value?.renderTrack ||
+        'DYNAMIC_SDUI',
+    ).toUpperCase(),
+  );
+  const intakeClarificationQuestions = computed<
+    Array<{ key: string; question: string; options: string[]; allowFreeText: boolean }>
+  >(() => {
+    const raw = aiIntentAnalysis.value?.clarificationQuestions;
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .map((item, idx) => ({
+        key: String(item.key || `q_${idx + 1}`),
+        question: String(item.question || ''),
+        options: Array.isArray(item.options) ? item.options.map((o) => String(o)).filter(Boolean) : [],
+        allowFreeText: item.allowFreeText !== false,
+      }))
+      .filter((q) => q.question.length > 0);
+  });
+  const intakeReferenceBrief = computed<Record<string, unknown> | null>(() => {
+    const raw = aiIntentAnalysis.value?.referenceSiteBrief;
+    if (!raw || typeof raw !== 'object') return null;
+    const obj = raw as Record<string, unknown>;
+    const status = String(obj.fetchStatus || 'NONE').toUpperCase();
+    if (status === 'NONE' && !obj.referenceUrl) return null;
+    return obj;
+  });
+  const intakeDesignSpec = computed<Record<string, unknown> | null>(() => {
+    const raw = aiIntentAnalysis.value?.designSystemSpec;
+    if (!raw || typeof raw !== 'object') return null;
+    return raw as Record<string, unknown>;
+  });
+  const intakeNegativeConstraints = computed<string[]>(() => {
+    const raw = aiIntentAnalysis.value?.negativeConstraints;
+    if (!Array.isArray(raw)) return [];
+    return raw.map((item) => String(item || '').trim()).filter(Boolean);
   });
 
   function renderLogoWithBrand(svgCode: unknown, overrideBrandName?: string): string {
@@ -429,13 +483,7 @@ export function useStudioState() {
   }
 
   function onStep1PromptInput() {
-    if (!formStep1.value.title.trim()) {
-      const firstLine = formStep1.value.promptText
-        .split(/\r?\n/)[0]
-        .trim()
-        .slice(0, 48);
-      formStep1.value.title = firstLine;
-    }
+    // 원문 프롬프트나 URL이 프로젝트 제목·브랜드명으로 오염되지 않도록 AI Intake 분석 단계에서 정제 제목을 자동 생성합니다.
   }
 
   function showToast(msg: string, type: 'info' | 'success' | 'error' = 'info') {
@@ -598,11 +646,20 @@ export function useStudioState() {
       logoSuggestions.value[0] ||
       null;
 
-    const brandName = selName?.brandName || idea?.selectedBrandName || idea?.title || '';
+    const explicitFromAi =
+      idea?.aiIntentAnalysis?.explicitBrandName &&
+      String(idea.aiIntentAnalysis.explicitBrandName).trim() !== 'null'
+        ? String(idea.aiIntentAnalysis.explicitBrandName).trim()
+        : '';
+    const brandName = selName?.brandName || idea?.selectedBrandName || explicitFromAi || '';
     const siteSlug = selName?.siteSlug || idea?.selectedSiteSlug || idea?.site?.siteSlug || '';
     const pronunciation = selName?.pronunciation || '';
     const brandStory = sanitizeBrandStoryText(selName?.brandStory || '');
-    const palette = selLogo?.colorPalette || {};
+    const specPal =
+      ((idea?.aiIntentAnalysis?.designSystemSpec as Record<string, unknown> | undefined)?.colorPalette as
+        | Record<string, string>
+        | undefined) || {};
+    const palette = selLogo?.colorPalette || specPal || {};
     const rawSvg = selLogo?.svgCode || idea?.selectedLogoSvg || '';
 
     customBrandForm.value = {
@@ -817,6 +874,15 @@ export function useStudioState() {
     fontPresets,
     enabledFeatures,
     aiIntentAnalysis,
+    clarificationAnswers,
+    preferredRenderTrack,
+    intakeAction,
+    intakeNeedsUserInput,
+    intakeRenderTrack,
+    intakeClarificationQuestions,
+    intakeReferenceBrief,
+    intakeDesignSpec,
+    intakeNegativeConstraints,
     featureSearchQuery,
     activeFeatureCategoryTab,
     analyzingIntent,

@@ -97,6 +97,12 @@ public class KkumzService implements ApplicationContextAware {
     @Value("${kkumz.integration.shop-base-url:}")
     private String defaultShopBaseUrl;
 
+    @Value("${kkumz.integration.crawl-base-url:}")
+    private String defaultCrawlBaseUrl;
+
+    @Value("${kkumz.integration.crawl-internal-token:}")
+    private String defaultCrawlInternalToken;
+
     @Value("${kkumz.server.public-base-url:}")
     private String kkumzPublicBaseUrl;
 
@@ -113,6 +119,8 @@ public class KkumzService implements ApplicationContextAware {
     private volatile KkumzStorefrontRuntimeSupport runtimeSupport;
     private volatile KkumzCommunityAndAdminSupport communityAdminSupport;
     private volatile KkumzImageGenerationSupport imageGenSupport;
+    private volatile KkumzIntakeAgentSupport intakeAgentSupport;
+    private volatile KkumzBespokeSiteSupport bespokeSiteSupport;
 
     @PostConstruct
     public void initCrossDomainJdbcTemplates() {
@@ -175,6 +183,14 @@ public class KkumzService implements ApplicationContextAware {
 
     String resolveKkumzPublicBaseUrl() {
         return SystemConfigHolder.getValue("kkumz.server.public-base-url", kkumzPublicBaseUrl != null ? kkumzPublicBaseUrl : "");
+    }
+
+    String resolveCrawlBaseUrl() {
+        return SystemConfigHolder.getValue("kkumz.integration.crawl.base-url", defaultCrawlBaseUrl != null ? defaultCrawlBaseUrl : "");
+    }
+
+    String resolveCrawlInternalToken() {
+        return SystemConfigHolder.getValue("kkumz.integration.crawl.internal-token", defaultCrawlInternalToken != null ? defaultCrawlInternalToken : "");
     }
 
     KkumzAiGatewayService ensureAiGateway() {
@@ -338,6 +354,40 @@ public class KkumzService implements ApplicationContextAware {
         return local;
     }
 
+    KkumzIntakeAgentSupport intakeAgent() {
+        KkumzIntakeAgentSupport local = this.intakeAgentSupport;
+        if (local == null) {
+            collaboratorLock.lock();
+            try {
+                local = this.intakeAgentSupport;
+                if (local == null) {
+                    local = new KkumzIntakeAgentSupport(this);
+                    this.intakeAgentSupport = local;
+                }
+            } finally {
+                collaboratorLock.unlock();
+            }
+        }
+        return local;
+    }
+
+    KkumzBespokeSiteSupport bespokeSite() {
+        KkumzBespokeSiteSupport local = this.bespokeSiteSupport;
+        if (local == null) {
+            collaboratorLock.lock();
+            try {
+                local = this.bespokeSiteSupport;
+                if (local == null) {
+                    local = new KkumzBespokeSiteSupport(this);
+                    this.bespokeSiteSupport = local;
+                }
+            } finally {
+                collaboratorLock.unlock();
+            }
+        }
+        return local;
+    }
+
     public Map<String, Object> getStudioMetadata() {
         return accessMeta().getStudioMetadata();
     }
@@ -387,7 +437,6 @@ public class KkumzService implements ApplicationContextAware {
         return assets().listIdeaAssets(ideaId);
     }
 
-    @Transactional
     public Map<String, Object> uploadIdeaAssets(
             String ideaId,
             List<MultipartFile> files,

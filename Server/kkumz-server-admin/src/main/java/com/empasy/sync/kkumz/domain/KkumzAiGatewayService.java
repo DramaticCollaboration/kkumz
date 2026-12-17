@@ -12,13 +12,20 @@ import reactor.core.publisher.Mono;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import io.agentscope.core.message.Base64Source;
 import io.agentscope.core.message.ContentBlock;
+import io.agentscope.core.message.ImageBlock;
 import io.agentscope.core.message.Msg;
 import io.agentscope.core.message.MsgRole;
 import io.agentscope.core.message.TextBlock;
+import io.agentscope.core.message.ToolResultBlock;
+import io.agentscope.core.message.ToolUseBlock;
 import io.agentscope.core.model.ChatResponse;
 import io.agentscope.core.model.GenerateOptions;
 import io.agentscope.core.model.Model;
+import io.agentscope.core.model.ToolSchema;
+import io.agentscope.core.tool.ToolCallParam;
+import io.agentscope.core.tool.Toolkit;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -112,6 +119,9 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
     @Value("${kkumz.ai.llm.model:}")
     private String defaultModelName;
 
+    @Value("${kkumz.ai.llm.vision-model:}")
+    private String defaultVisionModelName;
+
     @Value("${kkumz.ai.llm.image-model:gemini-2.5-flash-image}")
     private String defaultImageModelName;
 
@@ -127,6 +137,14 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
         private final String revisedPrompt;
     }
 
+    @Getter
+    @Builder
+    public static class ImageInput {
+        private final byte[] bytes;
+        private final String mimeType;
+        private final String label;
+    }
+
     public boolean isGatewayConfigured() {
         return llmBaseUrl != null && !llmBaseUrl.isBlank() && llmApiKey != null && !llmApiKey.isBlank();
     }
@@ -134,6 +152,13 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
     private String resolveDefaultModelName() {
         String configured = (defaultModelName != null && !defaultModelName.isBlank()) ? defaultModelName.trim() : "morph-glm53flash";
         return SystemConfigHolder.getValue("kkumz.ai.default-model", configured);
+    }
+
+    public String resolveDefaultVisionModelName() {
+        String configured = (defaultVisionModelName != null && !defaultVisionModelName.isBlank())
+                ? defaultVisionModelName.trim()
+                : resolveDefaultModelName();
+        return SystemConfigHolder.getValue("kkumz.ai.vision-model", configured);
     }
 
     public String resolveDefaultImageModelName() {
@@ -242,6 +267,363 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
             return dispatchMessages(messages, modelName, temperature);
         }
         return dispatchMessages(messages, modelName, temperature, timeoutOverride, maxTokensOverride);
+    }
+
+    /**
+     * 멀티모달 Vision 이미지(ImageInput)와 DB 프롬프트 템플릿을 결합해 시각 분석 추론을 실행합니다.
+     */
+    public String executeStagePromptWithImages(
+            String stageType,
+            Map<String, String> variables,
+            List<ImageInput> images,
+            Duration timeoutOverride,
+            Integer maxTokensOverride
+    ) {
+        if (images == null || images.isEmpty()) {
+            return executeStagePrompt(stageType, variables, timeoutOverride, maxTokensOverride);
+        }
+        Map<String, Object> template = loadActiveTemplateByStage(stageType);
+        List<String> forbiddenWords = extractForbiddenWords(template);
+        for (String val : variables.values()) {
+            validateAgainstForbiddenWords(val, forbiddenWords);
+        }
+
+        String systemPrompt = SyncI18nPromptHelper.appendCurrentLocaleDirective(
+                String.valueOf(template.getOrDefault("systemPrompt", "")));
+        String userPrompt = interpolateTemplate(String.valueOf(template.getOrDefault("userPromptTemplate", "")), variables);
+
+        String modelName = String.valueOf(template.getOrDefault("modelName", ""));
+        if (modelName.isBlank()) {
+            modelName = resolveDefaultVisionModelName();
+        }
+        double temperature = template.get("temperature") instanceof Number num ? num.doubleValue() : 0.2;
+        Duration effectiveTimeout = (timeoutOverride != null && !timeoutOverride.isNegative() && !timeoutOverride.isZero())
+                ? timeoutOverride
+                : resolveDefaultTimeout();
+
+        Model registeredModel = agentScopeModelProvider != null ? agentScopeModelProvider.getIfAvailable() : null;
+        if (registeredModel != null) {
+            List<ContentBlock> userBlocks = new ArrayList<>();
+            userBlocks.add(TextBlock.builder().text(userPrompt).build());
+            for (ImageInput img : images) {
+                if (img == null || img.getBytes() == null || img.getBytes().length == 0) {
+                    continue;
+                }
+                String mime = (img.getMimeType() != null && !img.getMimeType().isBlank()) ? img.getMimeType().trim() : "image/png";
+                String b64 = java.util.Base64.getEncoder().encodeToString(img.getBytes());
+                userBlocks.add(ImageBlock.builder().source(new Base64Source(mime, b64)).build());
+            }
+            List<Msg> agentMsgs = List.of(
+                    createMsg(MsgRole.SYSTEM, systemPrompt),
+                    Msg.builder().role(MsgRole.USER).content(userBlocks).build()
+            );
+            ChatResponse response = registeredModel.stream(agentMsgs, List.of(), GenerateOptions.builder().build())
+                    .blockLast(effectiveTimeout);
+            if (response != null && response.getContent() != null) {
+                StringBuilder sb = new StringBuilder();
+                for (ContentBlock block : response.getContent()) {
+                    if (block instanceof TextBlock tb) {
+                        sb.append(tb.getText());
+                    }
+                }
+                String content = stripCodeFence(sb.toString());
+                if (!content.isBlank()) {
+                    return content;
+                }
+            }
+        }
+
+        List<Map<String, Object>> userContentParts = new ArrayList<>();
+        userContentParts.add(Map.of("type", "text", "text", userPrompt));
+        for (ImageInput img : images) {
+            if (img == null || img.getBytes() == null || img.getBytes().length == 0) {
+                continue;
+            }
+            String mime = (img.getMimeType() != null && !img.getMimeType().isBlank()) ? img.getMimeType().trim() : "image/png";
+            String b64 = java.util.Base64.getEncoder().encodeToString(img.getBytes());
+            userContentParts.add(Map.of(
+                    "type", "image_url",
+                    "image_url", Map.of("url", "data:" + mime + ";base64," + b64)
+            ));
+        }
+
+        List<Map<String, Object>> rawMessages = new ArrayList<>();
+        rawMessages.add(Map.of("role", "system", "content", systemPrompt));
+        rawMessages.add(Map.of("role", "user", "content", userContentParts));
+        return dispatchRawOpenAiChat(rawMessages, modelName, temperature, effectiveTimeout, maxTokensOverride, null);
+    }
+
+    /**
+     * AgentScope {@link Toolkit}을 장착해 AI 에이전트가 자율적으로 도구를 호출(ReAct Loop)하며 판단·실행하도록 구동합니다.
+     */
+    public String executeAutonomousAgentWithTools(
+            String stageType,
+            String sessionKey,
+            Map<String, String> variables,
+            Toolkit toolkit,
+            Duration timeoutOverride,
+            Integer maxTokensOverride,
+            int maxIterations
+    ) {
+        Map<String, Object> template = loadActiveTemplateByStage(stageType);
+        List<String> forbiddenWords = extractForbiddenWords(template);
+        for (String val : variables.values()) {
+            validateAgainstForbiddenWords(val, forbiddenWords);
+        }
+
+        String systemPrompt = SyncI18nPromptHelper.appendCurrentLocaleDirective(
+                String.valueOf(template.getOrDefault("systemPrompt", "")));
+        String userPrompt = interpolateTemplate(String.valueOf(template.getOrDefault("userPromptTemplate", "")), variables);
+
+        KkumzHarnessRuntimeService harnessSvc = this.harnessRuntimeService;
+        if (harnessSvc != null) {
+            String rawInput = variables.getOrDefault("promptText", userPrompt);
+            if (rawInput != null && !rawInput.isBlank()) {
+                harnessSvc.validatePromptInput(rawInput);
+            }
+        }
+
+        String modelName = String.valueOf(template.getOrDefault("modelName", ""));
+        if (modelName.isBlank()) {
+            modelName = resolveDefaultModelName();
+        }
+        double temperature = template.get("temperature") instanceof Number num ? num.doubleValue() : 0.25;
+        Duration effectiveTimeout = (timeoutOverride != null && !timeoutOverride.isNegative() && !timeoutOverride.isZero())
+                ? timeoutOverride
+                : resolveDefaultTimeout();
+        int safeMaxIters = Math.max(1, Math.min(maxIterations, 8));
+
+        // 1. AgentScope HarnessAgent가 완전히 구성된 환경에서는 HarnessAgent + Toolkit으로 직접 실행
+        Model registeredModel = agentScopeModelProvider != null ? agentScopeModelProvider.getIfAvailable() : null;
+        if (harnessSvc != null && registeredModel != null && toolkit != null) {
+            Path agentWorkspace = Path.of(System.getProperty("java.io.tmpdir"), "kkumz-agent-" + stageType.toLowerCase());
+            HarnessAgent agent = harnessSvc.createToolEnabledStudioAgent(
+                    sessionKey != null && !sessionKey.isBlank() ? sessionKey : "studio",
+                    stageType,
+                    systemPrompt,
+                    agentWorkspace,
+                    toolkit,
+                    safeMaxIters
+            );
+            try {
+                String reply = harnessSvc.runGuardedStudioTurn(
+                        agent,
+                        "kkumz-studio",
+                        (sessionKey != null && !sessionKey.isBlank() ? sessionKey : "studio") + "-" + stageType.toLowerCase(),
+                        userPrompt
+                ).block(effectiveTimeout);
+                if (reply != null && !reply.isBlank()) {
+                    return stripCodeFence(reply);
+                }
+            } finally {
+                agent.close();
+            }
+        }
+
+        // 2. SyncLLM 게이트웨이 직접 호출 환경: AgentScope Toolkit 스키마 기반 OpenAI-compatible ReAct Tool-Calling 루프 실행
+        if (toolkit == null || toolkit.getToolSchemas().isEmpty()) {
+            return executeStagePrompt(stageType, variables, effectiveTimeout, maxTokensOverride);
+        }
+
+        List<Map<String, Object>> openAiTools = buildOpenAiToolSchemas(toolkit);
+        List<Map<String, Object>> conversation = new ArrayList<>();
+        conversation.add(new LinkedHashMap<>(Map.of("role", "system", "content", systemPrompt)));
+        conversation.add(new LinkedHashMap<>(Map.of("role", "user", "content", userPrompt)));
+
+        for (int iter = 0; iter < safeMaxIters; iter++) {
+            JsonNode choiceMessage = dispatchRawOpenAiChatMessage(
+                    conversation, modelName, temperature, effectiveTimeout, maxTokensOverride, openAiTools
+            );
+            JsonNode toolCalls = choiceMessage.path("tool_calls");
+            if (toolCalls.isArray() && !toolCalls.isEmpty()) {
+                Map<String, Object> assistantMsg = new LinkedHashMap<>();
+                assistantMsg.put("role", "assistant");
+                String assistantContent = choiceMessage.path("content").asText("");
+                assistantMsg.put("content", assistantContent.isBlank() ? null : assistantContent);
+                assistantMsg.put("tool_calls", objectMapper.convertValue(toolCalls, new TypeReference<List<Map<String, Object>>>() {}));
+                conversation.add(assistantMsg);
+
+                for (JsonNode tc : toolCalls) {
+                    String callId = tc.path("id").asText("call_" + iter + "_" + System.nanoTime());
+                    String fnName = tc.path("function").path("name").asText("");
+                    String rawArgs = tc.path("function").path("arguments").asText("{}");
+                    Map<String, Object> argMap = parseToolArguments(rawArgs);
+                    String toolOutput = invokeToolkitTool(toolkit, callId, fnName, argMap);
+
+                    Map<String, Object> toolMsg = new LinkedHashMap<>();
+                    toolMsg.put("role", "tool");
+                    toolMsg.put("tool_call_id", callId);
+                    toolMsg.put("name", fnName);
+                    toolMsg.put("content", toolOutput);
+                    conversation.add(toolMsg);
+                }
+                continue;
+            }
+            String finalContent = choiceMessage.path("content").asText("");
+            if (!finalContent.isBlank()) {
+                return stripCodeFence(finalContent);
+            }
+            throw new IllegalStateException("AI 에이전트(" + stageType + ")가 최종 응답을 반환하지 않았습니다.");
+        }
+
+        // 최대 도구 호출 반복 도달 시 도구 결과 종합 최종 JSON 생성 1회 요청
+        conversation.add(new LinkedHashMap<>(Map.of(
+                "role", "user",
+                "content", "지금까지 수집한 모든 도구 실행 결과를 종합해 지정된 순수 JSON 객체만 즉시 출력하십시오."
+        )));
+        return dispatchRawOpenAiChat(conversation, modelName, temperature, effectiveTimeout, maxTokensOverride, null);
+    }
+
+    private String interpolateTemplate(String template, Map<String, String> variables) {
+        String rendered = template != null ? template : "";
+        if (variables != null) {
+            for (Map.Entry<String, String> entry : variables.entrySet()) {
+                String placeholder = "{{" + entry.getKey() + "}}";
+                String value = entry.getValue() != null ? entry.getValue() : "";
+                rendered = rendered.replace(placeholder, value);
+            }
+        }
+        return rendered;
+    }
+
+    private List<Map<String, Object>> buildOpenAiToolSchemas(Toolkit toolkit) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (ToolSchema schema : toolkit.getToolSchemas()) {
+            Map<String, Object> fn = new LinkedHashMap<>();
+            fn.put("name", schema.getName());
+            fn.put("description", schema.getDescription() != null ? schema.getDescription() : "");
+            fn.put("parameters", schema.getParameters() != null
+                    ? schema.getParameters()
+                    : Map.of("type", "object", "properties", Map.of()));
+            result.add(Map.of("type", "function", "function", fn));
+        }
+        return result;
+    }
+
+    private Map<String, Object> parseToolArguments(String rawArgs) {
+        if (rawArgs == null || rawArgs.isBlank()) {
+            return new LinkedHashMap<>();
+        }
+        try {
+            return objectMapper.readValue(rawArgs, new TypeReference<Map<String, Object>>() {});
+        } catch (Exception e) {
+            log.warn("[KkumzAiGateway] 도구 인자 JSON 파싱 경고: {}", e.getMessage());
+            return new LinkedHashMap<>();
+        }
+    }
+
+    private String invokeToolkitTool(Toolkit toolkit, String callId, String toolName, Map<String, Object> argMap) {
+        try {
+            ToolUseBlock useBlock = new ToolUseBlock(callId, toolName, argMap);
+            ToolCallParam param = ToolCallParam.builder()
+                    .toolUseBlock(useBlock)
+                    .input(argMap)
+                    .build();
+            ToolResultBlock res = toolkit.callTool(param).block(Duration.ofSeconds(45));
+            if (res == null || res.getOutput() == null || res.getOutput().isEmpty()) {
+                return "{}";
+            }
+            StringBuilder out = new StringBuilder();
+            for (ContentBlock block : res.getOutput()) {
+                if (block instanceof TextBlock tb && tb.getText() != null) {
+                    if (!out.isEmpty()) {
+                        out.append("\n");
+                    }
+                    out.append(tb.getText());
+                }
+            }
+            return out.isEmpty() ? "{}" : out.toString();
+        } catch (Exception e) {
+            log.warn("[KkumzAiGateway] 도구 실행 오류 ({}): {}", toolName, e.getMessage());
+            try {
+                return objectMapper.writeValueAsString(Map.of(
+                        "status", "TOOL_ERROR",
+                        "toolName", toolName,
+                        "error", e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName()
+                ));
+            } catch (Exception ignored) {
+                return "{\"status\":\"TOOL_ERROR\"}";
+            }
+        }
+    }
+
+    private String dispatchRawOpenAiChat(
+            List<Map<String, Object>> reqMessages,
+            String modelName,
+            double temperature,
+            Duration effectiveTimeout,
+            Integer maxTokensOverride,
+            List<Map<String, Object>> tools
+    ) {
+        JsonNode msg = dispatchRawOpenAiChatMessage(reqMessages, modelName, temperature, effectiveTimeout, maxTokensOverride, tools);
+        String content = msg.path("content").asText("");
+        if (!content.isBlank()) {
+            return stripCodeFence(content);
+        }
+        throw new IllegalStateException("LLM 게이트웨이 응답에 유효한 message.content가 없습니다.");
+    }
+
+    private JsonNode dispatchRawOpenAiChatMessage(
+            List<Map<String, Object>> reqMessages,
+            String modelName,
+            double temperature,
+            Duration effectiveTimeout,
+            Integer maxTokensOverride,
+            List<Map<String, Object>> tools
+    ) {
+        if (llmBaseUrl == null || llmBaseUrl.isBlank()) {
+            throw new IllegalStateException("LLM 게이트웨이 URL(kkumz.ai.llm.base-url)이 설정되지 않았습니다.");
+        }
+        if (llmApiKey == null || llmApiKey.isBlank()) {
+            throw new IllegalStateException("LLM API Key(kkumz.ai.llm.api-key)가 설정되지 않았습니다.");
+        }
+        String resolvedModel = (modelName != null && !modelName.isBlank()) ? modelName : resolveDefaultModelName();
+        String endpoint = llmBaseUrl.endsWith("/chat/completions")
+                ? llmBaseUrl
+                : (llmBaseUrl.endsWith("/") ? llmBaseUrl + "chat/completions" : llmBaseUrl + "/chat/completions");
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("model", resolvedModel);
+            payload.put("messages", reqMessages);
+            payload.put("temperature", temperature);
+            payload.put("enable_thinking", false);
+            if (maxTokensOverride != null && maxTokensOverride > 0) {
+                payload.put("max_tokens", maxTokensOverride);
+            }
+            if (tools != null && !tools.isEmpty()) {
+                payload.put("tools", tools);
+                payload.put("tool_choice", "auto");
+            }
+            String requestBody = objectMapper.writeValueAsString(payload);
+            long startMs = System.currentTimeMillis();
+            log.info("[KkumzAiGateway] 멀티모달/에이전트 LLM 호출 시작: model={}, tools={}, payloadChars={}",
+                    resolvedModel, tools != null ? tools.size() : 0, requestBody.length());
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(endpoint))
+                    .header("Content-Type", "application/json")
+                    .header("Authorization", "Bearer " + llmApiKey.trim())
+                    .header("X-Agent-Id", "KKUMZ_STUDIO")
+                    .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                    .timeout(effectiveTimeout)
+                    .build();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            long elapsedMs = System.currentTimeMillis() - startMs;
+            if (response.statusCode() >= 200 && response.statusCode() < 300) {
+                JsonNode root = objectMapper.readTree(response.body());
+                JsonNode choices = root.path("choices");
+                if (choices.isArray() && !choices.isEmpty()) {
+                    log.info("[KkumzAiGateway] 멀티모달/에이전트 LLM 응답 완료: model={}, elapsedMs={}", resolvedModel, elapsedMs);
+                    return choices.get(0).path("message");
+                }
+                throw new IllegalStateException("LLM 게이트웨이 응답에 유효한 choices가 없습니다.");
+            }
+            throw new IllegalStateException("LLM 게이트웨이 호출 실패 (HTTP " + response.statusCode() + "): " + response.body());
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            String reason = (e.getMessage() != null && !e.getMessage().isBlank()) ? e.getMessage() : e.getClass().getSimpleName();
+            throw new IllegalStateException("LLM 게이트웨이 통신 중 오류가 발생했습니다 (" + endpoint + "): " + reason, e);
+        }
     }
 
     public String dispatchMessages(List<Msg> messages, String modelName, double temperature) {

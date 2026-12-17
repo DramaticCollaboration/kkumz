@@ -162,6 +162,8 @@ INSERT INTO sys_dict_item (id, dict_id, item_text, item_value, description, sort
 ('ditem-kkumz-095', 'dict-kkumz-008', '현장 포토 갤러리', 'GALLERY', '라이브 사이트의 브랜드 포토 갤러리 섹션에 노출됩니다.', 5, 1, '{"ko-KR":"현장 포토 갤러리","en-US":"On-Site Photo Gallery"}'::jsonb),
 ('ditem-kkumz-096', 'dict-kkumz-008', '보유 브랜드 로고', 'LOGO', '기존에 보유한 로고(SVG/PNG/JPG)를 사이트 헤더 로고로 등록합니다.', 6, 1, '{"ko-KR":"보유 브랜드 로고","en-US":"Brand Logo Assets"}'::jsonb),
 ('ditem-kkumz-097', 'dict-kkumz-008', '안내문·요금표 문서', 'DOC', '요금표·이용안내·브로셔 문서에서 텍스트를 추출해 AI 기획서와 컨시어지에 반영합니다.', 7, 1, '{"ko-KR":"안내문·요금표 문서","en-US":"Guides & Rate Sheet Documents"}'::jsonb),
+('ditem-kkumz-098', 'dict-kkumz-008', '디자인 시안 이미지', 'DESIGN_MOCKUP', '직접 제작한 웹사이트 디자인 시안·와이어프레임·레퍼런스 캡처 이미지를 AI Vision으로 분석해 레이아웃과 컬러에 반영합니다.', 8, 1, '{"ko-KR":"디자인 시안 이미지","en-US":"Design Mockup Image"}'::jsonb),
+('ditem-kkumz-099', 'dict-kkumz-008', 'HTML·CSS 디자인 코드', 'HTML_TEMPLATE', '직접 만든 HTML·CSS·ZIP 디자인 파일을 원본 디자인을 유지한 채 라이브 사이트로 변환합니다.', 9, 1, '{"ko-KR":"HTML·CSS 디자인 코드","en-US":"HTML & CSS Design Code"}'::jsonb),
 ('ditem-kkumz-901', 'dict-kkumz-009', '판매 · 가격', 'SELL_BOOK', '상품·서비스 소개, 요금표, 사양 비교, 정기구독, 할인 쿠폰 배너', 1, 1, '{"ko-KR":"판매 · 가격","en-US":"Sales & Pricing"}'::jsonb),
 ('ditem-kkumz-902', 'dict-kkumz-009', '소개 · 갤러리', 'STORY_VISUAL', '첫 화면 대표 배너, 핵심 실적, 사진 갤러리, 이용 방법, 소식 게시판', 2, 1, '{"ko-KR":"소개 · 갤러리","en-US":"Story & Gallery"}'::jsonb),
 ('ditem-kkumz-903', 'dict-kkumz-009', '예약 · 소통', 'FORM_SCHEDULE', '예약·문의 신청서, 일정표, 고객 후기, 방문자 투표', 3, 1, '{"ko-KR":"예약 · 소통","en-US":"Booking & Engagement"}'::jsonb),
@@ -239,6 +241,11 @@ INSERT INTO sys_dict_item (id, dict_id, item_text, item_value, description, sort
 ('ditem-kkumz-2106', 'dict-kkumz-021', 'WebIDE 빌드 패치', 'BUILD_FIX', '샌드박스 빌드 오류 자동 코드 패치', 6, 1, '{"ko-KR":"WebIDE 빌드 패치","en-US":"WebIDE Build Patch"}'::jsonb),
 ('ditem-kkumz-2107', 'dict-kkumz-021', '아키텍처·기능 진단', 'INTENT_ADVISOR', '프롬프트 기반 사이트 구성 및 18종 핵심 기능 추천', 7, 1, '{"ko-KR":"아키텍처·기능 진단","en-US":"Architecture & Feature Audit"}'::jsonb),
 ('ditem-kkumz-2108', 'dict-kkumz-021', '초기 사이트 콘텐츠 생성', 'SITE_CONTENT_PROVISION', '업종 맞춤 초기 상품·요금표·예약폼 생성', 8, 1, '{"ko-KR":"초기 사이트 콘텐츠 생성","en-US":"Initial Site Content Generation"}'::jsonb),
+('ditem-kkumz-2109', 'dict-kkumz-021', '입력 자율 오케스트레이터', 'INTAKE_ORCHESTRATOR', '프롬프트·URL·시안 이미지·HTML 자율 판단 및 도구 실행', 9, 1, '{"ko-KR":"입력 자율 오케스트레이터","en-US":"Autonomous Intake Orchestrator"}'::jsonb),
+('ditem-kkumz-2110', 'dict-kkumz-021', 'Vision 디자인 시안 분석', 'VISION_DESIGN_ANALYZER', '업로드 이미지의 시각 역할 판별 및 디자인 시스템 추출', 10, 1, '{"ko-KR":"Vision 디자인 시안 분석","en-US":"Vision Design Analyzer"}'::jsonb),
+('ditem-kkumz-2111', 'dict-kkumz-021', '맞춤 코드 사이트 생성', 'BESPOKE_CODE_BUILDER', '정교한 디자인 명세·시안 기반 반응형 HTML/CSS/JS 생성', 11, 1, '{"ko-KR":"맞춤 코드 사이트 생성","en-US":"Bespoke Code Site Builder"}'::jsonb),
+('ditem-kkumz-2112', 'dict-kkumz-021', 'HTML 업로드 변환·연동', 'HTML_IMPORT_ADAPTER', '직접 업로드한 HTML/CSS/ZIP 디자인 보존 및 런타임 브릿지 연동', 12, 1, '{"ko-KR":"HTML 업로드 변환·연동","en-US":"HTML Import & Runtime Adapter"}'::jsonb),
+('ditem-kkumz-2113', 'dict-kkumz-021', '맞춤 코드 대화형 수정', 'BESPOKE_CHAT_REFINE', '맞춤 코드 사이트(HTML/CSS/JS) 대화형 AI 코드 패치', 13, 1, '{"ko-KR":"맞춤 코드 대화형 수정","en-US":"Bespoke Code Chat Refine"}'::jsonb),
 ('ditem-kkumz-2201', 'dict-kkumz-022', '활성', 'ACTIVE', '활성 상태', 1, 1, '{"ko-KR":"활성","en-US":"Active"}'::jsonb),
 ('ditem-kkumz-2202', 'dict-kkumz-022', '비활성', 'INACTIVE', '비활성 상태', 2, 1, '{"ko-KR":"비활성","en-US":"Inactive"}'::jsonb),
 ('ditem-kkumz-2301', 'dict-kkumz-023', '에디토리얼 보태니컬', 'EDITORIAL_BOTANICAL', '{"surfaceMode":"WARM","fontPreset":"SERIF_EDITORIAL","heroStyle":"EDITORIAL_STORY","radius":"6px","desc":"웜 아이보리 페이퍼 배경과 세리프 타이포, 넓은 여백이 돋보이는 공예·티·뷰티 D2C 아키타입"}', 1, 1, '{"ko-KR":"에디토리얼 보태니컬","en-US":"Editorial Botanical"}'::jsonb),
@@ -307,7 +314,9 @@ INSERT INTO sys_config (
 ('cfg-kkumz-015', 'BIZ_POLICY', 'kkumz.policy.default-rate-limit-rpm', 'API 키 기본 분당 호출 한도 (RPM)', '600', '600', 'NUMBER', FALSE, TRUE, 1, 10, '신규 API 액세스 키 발급 시 기본 분당 호출 허용 횟수', 'admin'),
 ('cfg-kkumz-016', 'STORAGE', 'kkumz.storage.media-base-url', '공유 미디어 허브 공개 Base URL', '/media', '/media', 'STRING', FALSE, TRUE, 1, 30, 'MinIO/S3 공유 오브젝트 스토리지 프록시 미디어 기본 경로', 'admin'),
 ('cfg-kkumz-017', 'AI_LLM', 'kkumz.ai.image-model', 'AI 스튜디오 기본 이미지 생성 모델명', 'gemini-2.5-flash-image', 'gemini-2.5-flash-image', 'STRING', FALSE, TRUE, 1, 30, 'SyncLLM /v1/images/generations 호출 시 사용하는 기본 도메인 이미지 생성 모델', 'admin'),
-('cfg-kkumz-018', 'BIZ_POLICY', 'kkumz.policy.feature-flags', '플랫폼 기능 플래그 정책', '{"enableCustomBundle":true,"enableCommunityLounge":true,"enableAiConcierge":true}', '{"enableCustomBundle":true,"enableCommunityLounge":true,"enableAiConcierge":true}', 'JSON', FALSE, TRUE, 1, 20, '멀티사이트 커스텀 번들·커뮤니티 라운지·AI 컨시어지 기능 활성 정책 JSON', 'admin');
+('cfg-kkumz-018', 'BIZ_POLICY', 'kkumz.policy.feature-flags', '플랫폼 기능 플래그 정책', '{"enableCustomBundle":true,"enableCommunityLounge":true,"enableAiConcierge":true}', '{"enableCustomBundle":true,"enableCommunityLounge":true,"enableAiConcierge":true}', 'JSON', FALSE, TRUE, 1, 20, '멀티사이트 커스텀 번들·커뮤니티 라운지·AI 컨시어지 기능 활성 정책 JSON', 'admin'),
+('cfg-kkumz-019', 'INTEGRATION', 'kkumz.integration.crawl.base-url', 'SyncCrawl 레퍼런스 분석 Base URL', 'http://localhost:8095', 'http://localhost:8095', 'STRING', FALSE, TRUE, 1, 85, '외부 레퍼런스 사이트 구조·스타일 분석 시 SyncCrawl MCP 호출 기본 엔드포인트', 'admin'),
+('cfg-kkumz-020', 'AI_LLM', 'kkumz.ai.vision-model', 'AI 스튜디오 멀티모달 Vision 모델명', 'morph-glm53flash', 'morph-glm53flash', 'STRING', FALSE, TRUE, 1, 35, '디자인 시안 이미지 및 업로드 사진의 시각 분석에 사용하는 멀티모달 Vision 모델명', 'admin');
 
 -- ============================================================================
 -- 기본 홈 라우트, 조직 부서 트리, 알림 템플릿 및 초기 감사 로그 시드

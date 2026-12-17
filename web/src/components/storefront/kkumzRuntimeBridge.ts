@@ -1,0 +1,228 @@
+import type { KkumzEntity } from '@/types/kkumz';
+
+export interface WebIdeSourceFile {
+  path: string;
+  language?: string;
+  content: string;
+}
+
+export const KKUMZ_BRIDGE_CHANNEL = 'KKUMZ_RUNTIME_BRIDGE';
+export const KKUMZ_BRIDGE_REPLY_CHANNEL = 'KKUMZ_RUNTIME_BRIDGE_REPLY';
+
+/**
+ * 런타임 페이로드가 맞춤형 HTML/CSS/JS 샌드박스 실행 트랙(BESPOKE_CODE_RUNTIME)인지 판별합니다.
+ */
+export function isBespokeRuntime(runtime: KkumzEntity | null | undefined): boolean {
+  if (!runtime) return false;
+  const renderTrack = String(runtime.renderTrack || runtime.layoutSchema?.renderTrack || '').toUpperCase();
+  const deployMode = String(runtime.deployMode || '').toUpperCase();
+  if (renderTrack === 'BESPOKE_CODE_RUNTIME' || deployMode === 'BESPOKE_CODE_RUNTIME') {
+    return true;
+  }
+  const files = extractWebIdeFiles(runtime);
+  return files.some((f) => {
+    const p = String(f.path || '').toLowerCase();
+    return p.endsWith('.html') || p.endsWith('.htm');
+  });
+}
+
+export function extractWebIdeFiles(runtime: KkumzEntity | null | undefined): WebIdeSourceFile[] {
+  if (!runtime) return [];
+  const raw = runtime.webideFiles || runtime.files;
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((item): item is WebIdeSourceFile => Boolean(item && typeof item === 'object' && 'path' in item && 'content' in item))
+    .map((item) => ({
+      path: String(item.path || ''),
+      language: item.language ? String(item.language) : undefined,
+      content: String(item.content || ''),
+    }));
+}
+
+function escapeJsonForInlineScript(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+function resolveOriginPrefix(): string {
+  if (typeof window !== 'undefined' && window.location?.origin) {
+    return window.location.origin;
+  }
+  return '';
+}
+
+function absolutizeKkumzAssetUrls(source: string, origin: string): string {
+  if (!origin || !source) return source;
+  return source
+    .replace(/(["'(\s])(\/api\/v1\/kkumz\/assets\/files\/[^\s"'()<>]+)/g, `$1${origin}$2`)
+    .replace(/(["'(\s])(\/images\/[^\s"'()<>]+)/g, `$1${origin}$2`)
+    .replace(/(["'(\s])(\/media\/[^\s"'()<>]+)/g, `$1${origin}$2`);
+}
+
+function buildRuntimeBridgeScript(runtimeSnapshot: Record<string, unknown>): string {
+  const serializedSnapshot = escapeJsonForInlineScript(runtimeSnapshot);
+  return `<script data-kkumz-runtime-bridge="true">
+(function () {
+  var SNAPSHOT = ${serializedSnapshot};
+  var CHANNEL = '${KKUMZ_BRIDGE_CHANNEL}';
+  var REPLY_CHANNEL = '${KKUMZ_BRIDGE_REPLY_CHANNEL}';
+  var pending = {};
+  var seq = 0;
+
+  window.addEventListener('message', function (ev) {
+    var data = ev && ev.data;
+    if (!data || data.channel !== REPLY_CHANNEL || !data.requestId) return;
+    var waiter = pending[data.requestId];
+    if (!waiter) return;
+    delete pending[data.requestId];
+    if (data.ok) {
+      waiter.resolve(data.data);
+    } else {
+      waiter.reject(new Error(data.error || '요청 처리 중 오류가 발생했습니다.'));
+    }
+  });
+
+  function dispatch(action, payload) {
+    return new Promise(function (resolve, reject) {
+      var requestId = 'kb-' + (++seq) + '-' + Date.now();
+      pending[requestId] = { resolve: resolve, reject: reject };
+      window.parent.postMessage({
+        channel: CHANNEL,
+        requestId: requestId,
+        action: action,
+        payload: payload || {}
+      }, '*');
+      setTimeout(function () {
+        if (pending[requestId]) {
+          delete pending[requestId];
+          reject(new Error('응답 대기 시간이 초과되었습니다.'));
+        }
+      }, 30000);
+    });
+  }
+
+  window.KkumzRuntime = {
+    getRuntime: function () { return SNAPSHOT; },
+    getProducts: function () { return SNAPSHOT.products || []; },
+    getArticles: function () { return SNAPSHOT.articles || []; },
+    getGalleryImages: function () { return SNAPSHOT.galleryImages || []; },
+    submitForm: function (payload) { return dispatch('SUBMIT_FORM', payload); },
+    createOrder: function (payload) { return dispatch('CREATE_ORDER', payload); },
+    askConcierge: function (question) { return dispatch('ASK_CONCIERGE', { question: question }); }
+  };
+})();
+</script>`;
+}
+
+/**
+ * WebIDE 멀티파일(index.html, styles.css, app.js)을 보안 샌드박스 iframe에서
+ * 독립 실행 가능한 단일 HTML srcdoc 문서로 조립하고 KkumzRuntime 브릿지를 주입합니다.
+ */
+const RELATIVE_ASSET_PREFIXES = ['/api/v1/kkumz/assets/files/', '/images/', '/media/'] as const;
+
+function absolutizeAssetUrlsDeep(value: unknown, origin: string): unknown {
+  if (!origin || value == null) return value;
+  if (typeof value === 'string') {
+    if (RELATIVE_ASSET_PREFIXES.some((prefix) => value.startsWith(prefix))) {
+      return `${origin}${value}`;
+    }
+    return absolutizeKkumzAssetUrls(value, origin);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => absolutizeAssetUrlsDeep(item, origin));
+  }
+  if (typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = absolutizeAssetUrlsDeep(v, origin);
+    }
+    return out;
+  }
+  return value;
+}
+
+export function assembleSandboxedHtmlDocument(
+  runtime: KkumzEntity,
+  files: WebIdeSourceFile[],
+  originOverride?: string,
+): string {
+  const origin = originOverride !== undefined ? originOverride : resolveOriginPrefix();
+  const htmlFile =
+    files.find((f) => f.path.toLowerCase() === 'index.html') ||
+    files.find((f) => f.path.toLowerCase().endsWith('.html') || f.path.toLowerCase().endsWith('.htm'));
+
+  const cssFiles = files.filter((f) => f.path.toLowerCase().endsWith('.css'));
+  const jsFiles = files.filter((f) => f.path.toLowerCase().endsWith('.js'));
+
+  const combinedCss = cssFiles
+    .map((f) => `/* ${f.path} */\n${absolutizeKkumzAssetUrls(f.content, origin)}`)
+    .join('\n\n');
+  const combinedJs = jsFiles
+    .map((f) => `/* ${f.path} */\n${absolutizeKkumzAssetUrls(f.content, origin)}`)
+    .join('\n\n');
+
+  const safeSnapshot = absolutizeAssetUrlsDeep(
+    {
+      siteSlug: runtime.siteSlug || '',
+      siteName: runtime.siteName || runtime.brandName || '',
+      brandName: runtime.brandName || runtime.siteName || '',
+      brandSlogan: runtime.brandSlogan || runtime.tagline || '',
+      logoSvg: runtime.logoSvg || '',
+      designTokens: runtime.designTokens || {},
+      products: runtime.products || [],
+      articles: runtime.articles || [],
+      galleryImages: runtime.galleryImages || [],
+      cmsForm: runtime.cmsForm || runtime.layoutSchema?.customCmsForm || null,
+    },
+    origin,
+  ) as Record<string, unknown>;
+  const bridgeScript = buildRuntimeBridgeScript(safeSnapshot);
+
+  let html = htmlFile?.content ? absolutizeKkumzAssetUrls(htmlFile.content, origin) : '';
+  if (!html.trim()) {
+    return `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8" />${bridgeScript}</head><body><main style="padding:32px;font-family:sans-serif;">맞춤형 HTML 진입 파일이 아직 준비되지 않았습니다.</main></body></html>`;
+  }
+
+  // 외부 상대 참조(<link href="styles.css">, <script src="app.js">)를 인라인 번들로 안전 치환
+  for (const css of cssFiles) {
+    const base = css.path.split('/').pop() || css.path;
+    const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    html = html.replace(
+      new RegExp(`<link\\b[^>]*href=["'](?:\\.?\\/)?[^"']*${escaped}["'][^>]*>`, 'gi'),
+      '',
+    );
+  }
+  for (const js of jsFiles) {
+    const base = js.path.split('/').pop() || js.path;
+    const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    html = html.replace(
+      new RegExp(`<script\\b[^>]*src=["'](?:\\.?\\/)?[^"']*${escaped}["'][^>]*>\\s*</script>`, 'gi'),
+      '',
+    );
+  }
+
+  const styleBlock = combinedCss ? `<style data-kkumz-bespoke-css="true">\n${combinedCss}\n</style>` : '';
+  const headInjection = `${bridgeScript}\n${styleBlock}`;
+  if (/<\/head>/i.test(html)) {
+    html = html.replace(/<\/head>/i, `${headInjection}\n</head>`);
+  } else if (/<html\b[^>]*>/i.test(html)) {
+    html = html.replace(/<html\b[^>]*>/i, (m) => `${m}\n<head><meta charset="UTF-8" />${headInjection}</head>`);
+  } else {
+    html = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />${headInjection}</head><body>${html}</body></html>`;
+  }
+
+  if (combinedJs) {
+    const scriptBlock = `<script data-kkumz-bespoke-js="true">\n${combinedJs}\n</script>`;
+    if (/<\/body>/i.test(html)) {
+      html = html.replace(/<\/body>/i, `${scriptBlock}\n</body>`);
+    } else {
+      html = `${html}\n${scriptBlock}`;
+    }
+  }
+
+  return html;
+}

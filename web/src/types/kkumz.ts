@@ -113,6 +113,8 @@ export type KkumzEntity = Record<string, unknown> & {
   activeVersion?: number;
   customDomain?: string;
   deployMode?: string;
+  renderTrack?: string;
+  webideFiles?: Array<{ path: string; language?: string; content: string }>;
   colorPalette?: Record<string, string>;
   designTokens?: Record<string, string>;
   layoutSchema?: KkumzEntity;

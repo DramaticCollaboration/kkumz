@@ -117,7 +117,6 @@ class KkumzAssetSupport {
                     : "asset-" + sortSeq;
             String ext = extractExtension(origName);
             String mimeType = resolveMimeType(mf.getContentType(), ext);
-            String resolvedType = resolveAssetTypeViaAiOrFormat(assetType, origName, ext, mimeType, caption, idea);
             String assetId = "ast-" + UUID.randomUUID().toString().substring(0, 8);
             String storedName = ideaId + "-" + assetId + (ext.isEmpty() ? "" : "." + ext);
 
@@ -130,16 +129,23 @@ class KkumzAssetSupport {
                 throw new IllegalStateException("파일 저장 중 오류가 발생했습니다 (" + origName + "): " + e.getMessage(), e);
             }
 
+            AssetClassificationResult classification = resolveAssetTypeViaAiOrFormat(assetType, origName, ext, mimeType, caption, bytes, idea);
+            String resolvedType = classification.assetType();
+
             String prefix = root.storagePublicPrefix() != null && !root.storagePublicPrefix().isBlank()
                     ? root.storagePublicPrefix().replaceAll("/+$", "")
                     : "/api/v1/kkumz/assets/files";
             String fileUrl = prefix + "/" + storedName;
             String resolvedCaption = (caption != null && !caption.isBlank())
                     ? caption.trim()
-                    : stripExtension(origName);
+                    : (classification.caption() != null && !classification.caption().isBlank()
+                    ? classification.caption()
+                    : stripExtension(origName));
 
             String extractedText = null;
-            if ("DOC".equalsIgnoreCase(resolvedType) || isTextOrDocumentFile(ext, mimeType)) {
+            if ("HTML_TEMPLATE".equalsIgnoreCase(resolvedType)) {
+                extractedText = "HTML/CSS/ZIP 디자인 원본 파일 보존됨 (" + origName + ", " + bytes.length + " bytes)";
+            } else if ("DOC".equalsIgnoreCase(resolvedType) || isTextOrDocumentFile(ext, mimeType)) {
                 extractedText = extractDocumentText(bytes, ext, mimeType);
                 if (extractedText != null && !extractedText.isBlank()) {
                     extractedSnippets.add("[" + origName + "]\n" + extractedText);
@@ -502,6 +508,9 @@ class KkumzAssetSupport {
                     }
                 }
                 case "DOC" -> docAssets.add(a);
+                case "DESIGN_MOCKUP", "HTML_TEMPLATE", "LOGO" -> {
+                    // 디자인 시안·HTML 원본·로고는 일반 포토 갤러리나 히어로 사진으로 오배치하지 않음
+                }
                 default -> {
                     if (isImage) {
                         galleryAssets.add(a);
@@ -737,7 +746,9 @@ class KkumzAssetSupport {
         if (ideaAssets != null) {
             for (Map<String, Object> a : ideaAssets) {
                 String type = String.valueOf(a.getOrDefault("assetType", ""));
-                if (Boolean.TRUE.equals(a.get("isImage")) && !"LOGO".equalsIgnoreCase(type)) {
+                if (Boolean.TRUE.equals(a.get("isImage"))
+                        && !"LOGO".equalsIgnoreCase(type)
+                        && !"DESIGN_MOCKUP".equalsIgnoreCase(type)) {
                     Map<String, Object> item = new LinkedHashMap<>();
                     item.put("id", a.get("id"));
                     item.put("fileUrl", a.get("fileUrl"));
@@ -815,27 +826,30 @@ class KkumzAssetSupport {
     }
 
     private static final java.util.Set<String> VALID_AI_IMAGE_ASSET_TYPES = java.util.Set.of(
-            "LOGO", "HERO", "PRODUCT", "ARTICLE", "GALLERY"
+            "DESIGN_MOCKUP", "LOGO", "HERO", "PRODUCT", "ARTICLE", "GALLERY"
     );
 
-    private String resolveAssetTypeViaAiOrFormat(
+    private record AssetClassificationResult(String assetType, String caption) {}
+
+    private AssetClassificationResult resolveAssetTypeViaAiOrFormat(
             String requestedType,
             String origName,
             String ext,
             String mimeType,
             String caption,
+            byte[] bytes,
             Map<String, Object> idea
     ) {
         if (requestedType != null && !requestedType.isBlank() && !"AUTO".equalsIgnoreCase(requestedType.trim())) {
-            return requestedType.trim().toUpperCase(Locale.ROOT);
+            return new AssetClassificationResult(requestedType.trim().toUpperCase(Locale.ROOT), null);
         }
         String formatDefault = classifyAssetTypeByMediaFormat(requestedType, ext, mimeType);
-        if (!isRasterImageAsset(ext, mimeType) || "LOGO".equals(formatDefault)) {
-            return formatDefault;
+        if (!isRasterImageAsset(ext, mimeType) || "LOGO".equals(formatDefault) || "HTML_TEMPLATE".equals(formatDefault)) {
+            return new AssetClassificationResult(formatDefault, null);
         }
         KkumzAiGatewayService aiGateway = root.ensureAiGateway();
         if (aiGateway == null || !aiGateway.isGatewayConfigured()) {
-            return formatDefault;
+            return new AssetClassificationResult(formatDefault, null);
         }
         Map<String, String> vars = new LinkedHashMap<>();
         vars.put("originalName", origName != null ? origName : "");
@@ -843,7 +857,23 @@ class KkumzAssetSupport {
         vars.put("caption", caption != null ? caption : "");
         vars.put("ideaTitle", idea != null ? String.valueOf(idea.getOrDefault("title", "")) : "");
         vars.put("category", idea != null ? String.valueOf(idea.getOrDefault("category", "")) : "");
-        String raw = aiGateway.executeStagePrompt("ASSET_CLASSIFY", vars);
+
+        String raw;
+        if (bytes != null && bytes.length > 0) {
+            raw = aiGateway.executeStagePromptWithImages(
+                    "ASSET_CLASSIFY",
+                    vars,
+                    List.of(KkumzAiGatewayService.ImageInput.builder()
+                            .bytes(bytes)
+                            .mimeType(mimeType)
+                            .label(origName)
+                            .build()),
+                    java.time.Duration.ofSeconds(45),
+                    300
+            );
+        } else {
+            raw = aiGateway.executeStagePrompt("ASSET_CLASSIFY", vars);
+        }
         Map<String, Object> parsed = parseJsonObject(raw);
         String candidate = parsed.get("assetType") != null
                 ? String.valueOf(parsed.get("assetType")).trim().toUpperCase(Locale.ROOT)
@@ -851,6 +881,7 @@ class KkumzAssetSupport {
         if (!VALID_AI_IMAGE_ASSET_TYPES.contains(candidate)) {
             throw new IllegalStateException("AI 자산 자동 분류 응답이 유효하지 않습니다: " + raw);
         }
-        return candidate;
+        String aiCaption = parsed.get("caption") != null ? String.valueOf(parsed.get("caption")).trim() : null;
+        return new AssetClassificationResult(candidate, aiCaption);
     }
 }

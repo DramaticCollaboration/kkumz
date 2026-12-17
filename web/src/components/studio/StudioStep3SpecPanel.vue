@@ -29,7 +29,10 @@
           <div class="visual-spec-summary">
             <div class="summary-badge-row">
               <span class="summary-type-pill">{{ formatSiteTypeLabel(currentIdea?.siteType) }}</span>
-              <span class="summary-slug-pill">예정 주소: /s/{{ activeSiteSlug || 'auto-slug' }}</span>
+              <span class="summary-slug-pill">
+                <template v-if="activeSiteSlug">예정 주소: /s/{{ activeSiteSlug }}</template>
+                <template v-else>인터넷 주소 확정 대기 중</template>
+              </span>
             </div>
             <div class="summary-head-flex">
               <div>

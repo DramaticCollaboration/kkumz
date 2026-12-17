@@ -149,7 +149,18 @@ class KkumzStorefrontRuntimeSupport {
         runtime.put("categoryLabel", siteCategoryLabel);
         runtime.put("site", site);
         runtime.put("activeVersion", activeVer);
-        runtime.put("deployMode", activeRel.get("deployMode"));
+        String resolvedDeployMode = activeRel.get("deployMode") != null
+                ? String.valueOf(activeRel.get("deployMode")).trim().toUpperCase(java.util.Locale.ROOT)
+                : String.valueOf(site.getOrDefault("deployMode", "DYNAMIC_SDUI")).trim().toUpperCase(java.util.Locale.ROOT);
+        boolean hasHtmlBundle = webideFiles.stream().anyMatch(f -> {
+            String p = f.get("path") != null ? String.valueOf(f.get("path")).toLowerCase(java.util.Locale.ROOT) : "";
+            return p.endsWith(".html") || p.endsWith(".htm");
+        });
+        String resolvedRenderTrack = (KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(resolvedDeployMode) || hasHtmlBundle)
+                ? KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE
+                : "DYNAMIC_SDUI";
+        runtime.put("deployMode", resolvedDeployMode);
+        runtime.put("renderTrack", resolvedRenderTrack);
         runtime.put("releaseNote", activeRel.get("releaseNote"));
         runtime.put("designTokens", designTokens);
         runtime.put("layoutSchema", layoutSchema);

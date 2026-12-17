@@ -6,11 +6,11 @@
     <div class="asset-panel-head">
       <div>
         <div class="asset-title-row">
-          <strong>보유 사진 · 로고 · 소개자료 올리기</strong>
+          <strong>보유 사진 · 디자인 시안 · HTML 코드 · 소개자료 올리기</strong>
           <span class="asset-count-pill">현재 {{ ideaAssets.length }}건 등록됨</span>
         </div>
         <p>
-          매장·회사 전경, 상품 사진, 기존 로고 이미지, 안내문·요금표 문서를 올리면 AI가 사이트 곳곳에 알맞게 배치해 드립니다.
+          매장·상품 사진, 직접 만든 웹사이트 디자인 시안 이미지(PNG/JPG), 직접 제작한 HTML·CSS·ZIP 파일, 로고·문서를 올리면 AI 에이전트가 시각·코드 분석으로 용도를 자율 판단해 반영합니다.
         </p>
       </div>
       <div class="asset-head-controls">
@@ -28,7 +28,7 @@
           ref="fileInputRef"
           type="file"
           multiple
-          accept="image/*,.svg,.pdf,.doc,.docx,.txt,.md,.csv,.json,.html"
+          accept="image/*,.svg,.pdf,.doc,.docx,.txt,.md,.csv,.json,.html,.htm,.css,.zip"
           class="hidden-file-input"
           @change="onFileInputChange"
         />
@@ -52,9 +52,9 @@
       @click="triggerFileSelect"
     >
       <div class="dropzone-inner">
-        <span class="dropzone-badge">사진 · 문서 간편 업로드</span>
-        <strong>여기로 사진이나 문서 파일을 끌어다 놓거나 클릭해서 올려주세요</strong>
-        <span>지원 형식: JPG, PNG, WEBP, GIF, SVG, PDF, DOCX, TXT, CSV, MD · 최대 50MB</span>
+        <span class="dropzone-badge">사진 · 디자인 시안 · HTML/ZIP · 문서 통합 업로드</span>
+        <strong>여기로 디자인 시안 이미지, HTML/CSS/ZIP 파일, 사진이나 문서를 끌어다 놓거나 클릭해 올려주세요</strong>
+        <span>지원 형식: PNG, JPG, WEBP, SVG, HTML, CSS, ZIP, PDF, DOCX, TXT, CSV, MD · 최대 50MB</span>
       </div>
     </div>
 

@@ -35,28 +35,26 @@ class KkumzSiteBuildAndDeploySupport {
         @SuppressWarnings("unchecked")
         Map<String, Object> aiIntentAnalysis = new LinkedHashMap<>((Map<String, Object>) idea.getOrDefault("aiIntentAnalysis", Map.of()));
 
-        if (enabledFeatures.isEmpty() && aiIntentAnalysis.get("recommendedFeatures") instanceof List<?> rf) {
+        if (aiIntentAnalysis.isEmpty() && enabledFeatures.isEmpty()) {
+            Map<String, Object> analyzed = root.ideaSpec().analyzeIdeaIntent(ideaId, AnalyzeIntentRequest.builder()
+                    .applyRecommendedFeatures(enabledFeatures.isEmpty())
+                    .build());
+            if (analyzed.get("aiIntentAnalysis") instanceof Map<?, ?> refreshedAi) {
+                refreshedAi.forEach((k, v) -> aiIntentAnalysis.put(String.valueOf(k), v));
+            }
+            if (enabledFeatures.isEmpty() && analyzed.get("enabledFeatures") instanceof List<?> refreshedEf) {
+                for (Object o : refreshedEf) {
+                    if (o != null && !String.valueOf(o).isBlank()) {
+                        enabledFeatures.add(String.valueOf(o).trim());
+                    }
+                }
+            }
+            idea = analyzed;
+        } else if (enabledFeatures.isEmpty() && aiIntentAnalysis.get("recommendedFeatures") instanceof List<?> rf) {
             for (Object o : rf) {
                 if (o != null && !String.valueOf(o).isBlank()) {
                     enabledFeatures.add(String.valueOf(o).trim());
                 }
-            }
-        }
-        if (enabledFeatures.isEmpty()) {
-            Map<String, Object> diag = root.ideaSpec().diagnoseIntentFromCatalog(
-                    String.valueOf(idea.getOrDefault("title", "")),
-                    String.valueOf(idea.getOrDefault("promptText", "")),
-                    String.valueOf(idea.getOrDefault("category", "AUTO")),
-                    root.assets().listIdeaAssetsInternal(ideaId),
-                    catalog
-            );
-            if (diag.get("recommendedFeatures") instanceof List<?> rf) {
-                for (Object o : rf) {
-                    enabledFeatures.add(String.valueOf(o));
-                }
-            }
-            if (aiIntentAnalysis.isEmpty()) {
-                aiIntentAnalysis.putAll(diag);
             }
         }
 
@@ -103,10 +101,16 @@ class KkumzSiteBuildAndDeploySupport {
         if (aiIntentAnalysis.get("fontPreset") != null && !String.valueOf(aiIntentAnalysis.get("fontPreset")).isBlank()) {
             tokens.putIfAbsent("fontPreset", String.valueOf(aiIntentAnalysis.get("fontPreset")));
         }
-        String deployMode = "DYNAMIC_SDUI";
+        String aiRenderTrack = aiIntentAnalysis.get("renderTrack") != null
+                ? String.valueOf(aiIntentAnalysis.get("renderTrack")).trim().toUpperCase(Locale.ROOT)
+                : "DYNAMIC_SDUI";
+        String deployMode = KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(aiRenderTrack)
+                ? KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE
+                : "DYNAMIC_SDUI";
 
         boolean hasFormFeature = hasAnyFormFeature(enabledFeatures);
         Map<String, Object> layoutSchema = new LinkedHashMap<>();
+        layoutSchema.put("renderTrack", deployMode);
         layoutSchema.put("themeArchetype", themeArchetype);
         layoutSchema.put("heroTitle", brandName);
         layoutSchema.put("heroSubtitle", brandSlogan);
@@ -178,7 +182,24 @@ class KkumzSiteBuildAndDeploySupport {
         }
 
         List<Map<String, Object>> screenSpecs = root.ideaSpec().listIdeaScreensInternal(ideaId);
-        List<Map<String, Object>> webideFiles = buildWebIdeFilesFromScreens(brandName, tokens, layoutSchema, screenSpecs);
+        List<Map<String, Object>> webideFiles;
+        if (KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(deployMode)) {
+            List<Map<String, Object>> refreshedAssets = root.assets().listIdeaAssetsInternal(ideaId);
+            webideFiles = root.bespokeSite().buildOrAdaptBespokeFiles(
+                    idea,
+                    brandName,
+                    brandSlogan,
+                    category,
+                    siteType,
+                    logoSvg,
+                    tokens,
+                    layoutSchema,
+                    refreshedAssets,
+                    String.valueOf(idea.getOrDefault("authorUsername", "admin"))
+            );
+        } else {
+            webideFiles = buildWebIdeFilesFromScreens(brandName, tokens, layoutSchema, screenSpecs);
+        }
         String releaseId = "rel-" + siteId + "-v" + nextVer;
         String nowTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
         long durationMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
@@ -270,7 +291,36 @@ class KkumzSiteBuildAndDeploySupport {
                 : String.valueOf(site.getOrDefault("logoSvg", ""));
 
         String instruction = req.getInstruction() != null ? req.getInstruction().trim() : "";
+        String currentDeployMode = latestRel.get("deployMode") != null
+                ? String.valueOf(latestRel.get("deployMode")).trim().toUpperCase(Locale.ROOT)
+                : String.valueOf(site.getOrDefault("deployMode", "DYNAMIC_SDUI")).trim().toUpperCase(Locale.ROOT);
+        String nextWebIdeFilesJson = String.valueOf(latestRel.get("webideFilesJson"));
+        List<Map<String, Object>> existingFiles = normalizeAndFormatWebIdeFiles(parseJsonList(nextWebIdeFilesJson));
+        boolean isBespokeSite = KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(currentDeployMode)
+                || KkumzBespokeSiteSupport.hasHtmlEntry(existingFiles);
+        String releaseDeployMode = isBespokeSite
+                ? KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE
+                : "DYNAMIC_SDUI";
+
         if (!instruction.isBlank()
+                && isBespokeSite
+                && (req.getTokenOverrides() == null || req.getTokenOverrides().isEmpty())
+                && (req.getLayoutOverrides() == null || req.getLayoutOverrides().isEmpty())) {
+            List<Map<String, Object>> assets = (ideaId != null && !ideaId.isBlank() && !"null".equalsIgnoreCase(ideaId))
+                    ? root.assets().listIdeaAssetsInternal(ideaId)
+                    : List.of();
+            Map<String, Object> refined = root.bespokeSite().refineBespokeSiteFiles(site, existingFiles, instruction, assets);
+            if (refined.get("designTokens") instanceof Map<?, ?> dt) {
+                dt.forEach((k, v) -> {
+                    if (k != null && v != null && !String.valueOf(v).isBlank()) {
+                        tokens.put(String.valueOf(k), v);
+                    }
+                });
+            }
+            if (refined.get("files") instanceof List<?> updatedFiles && !updatedFiles.isEmpty()) {
+                nextWebIdeFilesJson = toJson(updatedFiles);
+            }
+        } else if (!instruction.isBlank()
                 && (req.getTokenOverrides() == null || req.getTokenOverrides().isEmpty())
                 && (req.getLayoutOverrides() == null || req.getLayoutOverrides().isEmpty())) {
             List<Map<String, Object>> catalog = root.accessMeta().listFeatureCatalog();
@@ -370,11 +420,12 @@ class KkumzSiteBuildAndDeploySupport {
                 INSERT INTO kkumz_site_release (
                     id, site_id, version_no, release_note, deploy_mode, design_tokens_json,
                     layout_schema_json, webide_files_json, minio_bundle_path, build_status, build_log, created_by, created_at
-                ) VALUES (?, ?, ?, ?, 'DYNAMIC_SDUI', ?::jsonb, ?::jsonb, ?::jsonb, ?, 'SUCCESS', ?, ?, CURRENT_TIMESTAMP)
+                ) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?, 'SUCCESS', ?, ?, CURRENT_TIMESTAMP)
                 """,
                 releaseId, siteId, nextVer,
                 "대화형 디자인 편집: " + (instruction.isBlank() ? "테마/레이아웃 속성 업데이트" : instruction),
-                toJson(tokens), toJson(layout), String.valueOf(latestRel.get("webideFilesJson")),
+                releaseDeployMode,
+                toJson(tokens), toJson(layout), nextWebIdeFilesJson,
                 "/s/" + siteSlug + "/releases/v" + nextVer,
                 logMsg,
                 req.getUsername() != null ? req.getUsername() : site.get("ownerUsername")
@@ -410,10 +461,10 @@ class KkumzSiteBuildAndDeploySupport {
                 INSERT INTO kkumz_build_job (
                     id, site_id, release_id, job_type, deploy_mode, status, duration_ms,
                     ai_patch_applied, build_log, triggered_by, started_at, finished_at
-                ) VALUES (?, ?, ?, 'CHAT_HOT_RELOAD', 'DYNAMIC_SDUI', 'SUCCESS', ?, FALSE, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                ) VALUES (?, ?, ?, 'CHAT_HOT_RELOAD', ?, 'SUCCESS', ?, FALSE, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                 """,
                 "job-" + UUID.randomUUID().toString().substring(0, 8),
-                siteId, releaseId, durationMs, logMsg,
+                siteId, releaseId, releaseDeployMode, durationMs, logMsg,
                 req.getUsername() != null ? req.getUsername() : site.get("ownerUsername")
         );
 
@@ -474,7 +525,18 @@ class KkumzSiteBuildAndDeploySupport {
         int currentVer = ((Number) site.get("activeVersion")).intValue();
         Map<String, Object> latestRel = root.accessMeta().getLatestRelease(siteId, currentVer);
 
-        List<String> validationErrors = validateWebIdeSourceFiles(req.getFiles());
+        String currentDeployMode = latestRel.get("deployMode") != null
+                ? String.valueOf(latestRel.get("deployMode")).trim().toUpperCase(Locale.ROOT)
+                : String.valueOf(site.getOrDefault("deployMode", "CUSTOM_BUNDLE")).trim().toUpperCase(Locale.ROOT);
+        boolean isBespokeBundle = KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(currentDeployMode)
+                || KkumzBespokeSiteSupport.hasHtmlEntry(req.getFiles());
+        String targetDeployMode = isBespokeBundle
+                ? KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE
+                : "CUSTOM_BUNDLE";
+
+        List<String> validationErrors = isBespokeBundle
+                ? root.bespokeSite().validateBespokeFiles(req.getFiles())
+                : validateWebIdeSourceFiles(req.getFiles());
         boolean hasError = !validationErrors.isEmpty();
 
         int nextVer = nextReleaseVersion(siteId, currentVer);
@@ -486,17 +548,18 @@ class KkumzSiteBuildAndDeploySupport {
         String buildLog = hasError
                 ? "[" + nowTime + "] [Bundle-Builder] Compiling " + req.getFiles().size() + " files...\n"
                   + "[" + nowTime + "] [ERROR] " + errorSummary
-                : "[" + nowTime + "] [Bundle-Builder] Validated " + req.getFiles().size() + " SFC/JSON files (" + durationMs + "ms).\n"
+                : "[" + nowTime + "] [Bundle-Builder] Validated " + req.getFiles().size() + " source files (" + durationMs + "ms).\n"
                   + "[" + nowTime + "] [Publish] Release v" + nextVer + " activated for /s/" + siteSlug + ".";
 
         root.jdbcTemplate().update("""
                 INSERT INTO kkumz_site_release (
                     id, site_id, version_no, release_note, deploy_mode, design_tokens_json,
                     layout_schema_json, webide_files_json, minio_bundle_path, build_status, build_log, created_by, created_at
-                ) VALUES (?, ?, ?, ?, 'CUSTOM_BUNDLE', ?::jsonb, ?::jsonb, ?::jsonb, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                ) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                 """,
                 releaseId, siteId, nextVer,
                 req.getCommitMessage() != null && !req.getCommitMessage().isBlank() ? req.getCommitMessage() : "WebIDE 코드 편집 저장 (v" + nextVer + ")",
+                targetDeployMode,
                 String.valueOf(latestRel.get("designTokensJson")),
                 String.valueOf(latestRel.get("layoutSchemaJson")),
                 toJson(req.getFiles()),
@@ -506,18 +569,18 @@ class KkumzSiteBuildAndDeploySupport {
         );
 
         if (!hasError) {
-            root.jdbcTemplate().update("UPDATE kkumz_site SET active_version = ?, deploy_mode = 'CUSTOM_BUNDLE', updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-                    nextVer, siteId);
+            root.jdbcTemplate().update("UPDATE kkumz_site SET active_version = ?, deploy_mode = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    nextVer, targetDeployMode, siteId);
         }
 
         root.jdbcTemplate().update("""
                 INSERT INTO kkumz_build_job (
                     id, site_id, release_id, job_type, deploy_mode, status, duration_ms, error_summary,
                     ai_patch_applied, build_log, triggered_by, started_at, finished_at
-                ) VALUES (?, ?, ?, 'WEBIDE_BUNDLE_BUILD', 'CUSTOM_BUNDLE', ?, ?, ?, FALSE, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                ) VALUES (?, ?, ?, 'WEBIDE_BUNDLE_BUILD', ?, ?, ?, ?, FALSE, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                 """,
                 "job-" + UUID.randomUUID().toString().substring(0, 8),
-                siteId, releaseId, status, durationMs,
+                siteId, releaseId, targetDeployMode, status, durationMs,
                 errorSummary,
                 buildLog,
                 req.getUsername() != null ? req.getUsername() : site.get("ownerUsername")
@@ -534,7 +597,8 @@ class KkumzSiteBuildAndDeploySupport {
         String siteSlug = String.valueOf(site.get("siteSlug"));
 
         List<Map<String, Object>> latestRelRows = root.jdbcTemplate().queryForList("""
-                SELECT id, version_no AS "versionNo", design_tokens_json::text AS "designTokensJson",
+                SELECT id, version_no AS "versionNo", deploy_mode AS "deployMode",
+                       design_tokens_json::text AS "designTokensJson",
                        layout_schema_json::text AS "layoutSchemaJson", webide_files_json::text AS "webideFilesJson",
                        build_log AS "buildLog"
                 FROM kkumz_site_release
@@ -562,9 +626,20 @@ class KkumzSiteBuildAndDeploySupport {
             throw new IllegalStateException("AI 빌드 오류 패치 결과 파일 목록이 비어 있습니다.");
         }
 
-        List<String> postCheckErrors = validateWebIdeSourceFiles(repairedFiles);
+        String prevDeployMode = latestRel.get("deployMode") != null
+                ? String.valueOf(latestRel.get("deployMode")).trim().toUpperCase(Locale.ROOT)
+                : String.valueOf(site.getOrDefault("deployMode", "CUSTOM_BUNDLE")).trim().toUpperCase(Locale.ROOT);
+        boolean isBespokeBundle = KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(prevDeployMode)
+                || KkumzBespokeSiteSupport.hasHtmlEntry(repairedFiles);
+        String targetDeployMode = isBespokeBundle
+                ? KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE
+                : "CUSTOM_BUNDLE";
+
+        List<String> postCheckErrors = isBespokeBundle
+                ? root.bespokeSite().validateBespokeFiles(repairedFiles)
+                : validateWebIdeSourceFiles(repairedFiles);
         if (!postCheckErrors.isEmpty()) {
-            throw new IllegalStateException("AI 패치 후에도 문법 오류가 남아 있습니다: " + String.join("; ", postCheckErrors));
+            throw new IllegalStateException("AI 패치 후에도 문법·보안 오류가 남아 있습니다: " + String.join("; ", postCheckErrors));
         }
 
         int nextVer = nextReleaseVersion(siteId, ((Number) latestRel.get("versionNo")).intValue());
@@ -580,9 +655,9 @@ class KkumzSiteBuildAndDeploySupport {
                 INSERT INTO kkumz_site_release (
                     id, site_id, version_no, release_note, deploy_mode, design_tokens_json,
                     layout_schema_json, webide_files_json, minio_bundle_path, build_status, build_log, created_by, created_at
-                ) VALUES (?, ?, ?, 'AI 빌드 오류 자동 패치 및 배포 복구', 'CUSTOM_BUNDLE', ?::jsonb, ?::jsonb, ?::jsonb, ?, 'SUCCESS', ?, ?, CURRENT_TIMESTAMP)
+                ) VALUES (?, ?, ?, 'AI 빌드 오류 자동 패치 및 배포 복구', ?, ?::jsonb, ?::jsonb, ?::jsonb, ?, 'SUCCESS', ?, ?, CURRENT_TIMESTAMP)
                 """,
-                releaseId, siteId, nextVer,
+                releaseId, siteId, nextVer, targetDeployMode,
                 String.valueOf(latestRel.get("designTokensJson")),
                 String.valueOf(latestRel.get("layoutSchemaJson")),
                 toJson(repairedFiles),
@@ -590,17 +665,17 @@ class KkumzSiteBuildAndDeploySupport {
                 healLog, actor
         );
 
-        root.jdbcTemplate().update("UPDATE kkumz_site SET active_version = ?, deploy_mode = 'CUSTOM_BUNDLE', updated_at = CURRENT_TIMESTAMP WHERE id = ?",
-                nextVer, siteId);
+        root.jdbcTemplate().update("UPDATE kkumz_site SET active_version = ?, deploy_mode = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                nextVer, targetDeployMode, siteId);
 
         root.jdbcTemplate().update("""
                 INSERT INTO kkumz_build_job (
                     id, site_id, release_id, job_type, deploy_mode, status, duration_ms,
                     ai_patch_applied, build_log, triggered_by, started_at, finished_at
-                ) VALUES (?, ?, ?, 'AI_AUTO_HEAL_BUILD', 'CUSTOM_BUNDLE', 'SUCCESS', ?, TRUE, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                ) VALUES (?, ?, ?, 'AI_AUTO_HEAL_BUILD', ?, 'SUCCESS', ?, TRUE, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                 """,
                 "job-" + UUID.randomUUID().toString().substring(0, 8),
-                siteId, releaseId, durationMs, healLog, actor
+                siteId, releaseId, targetDeployMode, durationMs, healLog, actor
         );
 
         return getWebIdeFiles(siteSlug);
@@ -853,8 +928,25 @@ class KkumzSiteBuildAndDeploySupport {
         long durationMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
         String buildLog = "[" + nowTime + "] [AI Regenerate] copy=" + regenerateCopy + ", images=" + regenerateImages + " (v" + nextVer + ", " + durationMs + "ms)";
         List<Map<String, Object>> screenSpecs = !ideaId.isBlank() ? root.ideaSpec().listIdeaScreensInternal(ideaId) : List.of();
-        List<Map<String, Object>> webideFiles = buildWebIdeFilesFromScreens(brandName, tokens, layout, screenSpecs);
         String deployMode = String.valueOf(site.getOrDefault("deployMode", "DYNAMIC_SDUI"));
+        List<Map<String, Object>> webideFiles;
+        if (KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equalsIgnoreCase(deployMode)) {
+            List<Map<String, Object>> refreshedAssets = !ideaId.isBlank() ? root.assets().listIdeaAssetsInternal(ideaId) : List.of();
+            webideFiles = root.bespokeSite().buildOrAdaptBespokeFiles(
+                    idea,
+                    brandName,
+                    brandSlogan,
+                    category,
+                    String.valueOf(site.getOrDefault("siteType", "HYBRID")),
+                    String.valueOf(site.getOrDefault("logoSvg", "")),
+                    tokens,
+                    layout,
+                    refreshedAssets,
+                    actor
+            );
+        } else {
+            webideFiles = buildWebIdeFilesFromScreens(brandName, tokens, layout, screenSpecs);
+        }
 
         root.jdbcTemplate().update("""
                 INSERT INTO kkumz_site_release (

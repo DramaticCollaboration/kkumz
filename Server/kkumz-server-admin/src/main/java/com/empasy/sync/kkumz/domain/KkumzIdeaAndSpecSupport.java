@@ -1,9 +1,7 @@
 package com.empasy.sync.kkumz.domain;
 
 import com.empasy.sync.kkumz.domain.KkumzDTO.*;
-import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -429,9 +427,6 @@ class KkumzIdeaAndSpecSupport {
         String promptText = (req != null && req.getPromptText() != null && !req.getPromptText().isBlank())
                 ? req.getPromptText().trim()
                 : String.valueOf(idea.getOrDefault("promptText", "")).trim();
-        String title = (req != null && req.getTitle() != null && !req.getTitle().isBlank())
-                ? req.getTitle().trim()
-                : String.valueOf(idea.getOrDefault("title", summarizeTitle(promptText))).trim();
         String categoryHint = (req != null && req.getCategory() != null && !req.getCategory().isBlank())
                 ? req.getCategory().trim()
                 : String.valueOf(idea.getOrDefault("category", "AUTO")).trim();
@@ -442,157 +437,75 @@ class KkumzIdeaAndSpecSupport {
         Map<String, Object> existingIntentAnalysis = (Map<String, Object>) idea.getOrDefault("aiIntentAnalysis", Map.of());
         List<String> existingCustomRequests = extractCustomRequests(existingIntentAnalysis);
         String promptWithCustomRequests = appendCustomRequestsToPrompt(promptText, existingCustomRequests);
+        Map<String, Object> clarificationAnswers = (req != null && req.getClarificationAnswers() != null)
+                ? req.getClarificationAnswers()
+                : Map.of();
 
-        StringBuilder assetsSummary = new StringBuilder();
-        if (assets.isEmpty()) {
-            assetsSummary.append("업로드된 미디어·문서 자산 없음");
-        } else {
-            for (Map<String, Object> a : assets) {
-                assetsSummary.append("- id=").append(a.get("id"))
-                        .append(", originalName=").append(a.get("originalName"))
-                        .append(", assetType=").append(a.get("assetType"))
-                        .append(", caption=").append(a.getOrDefault("caption", ""))
-                        .append("\n");
+        // 코드 하드코딩·키워드 스코어링 없이 AgentScope 자율 오케스트레이터 에이전트에 전권 위임
+        Map<String, Object> parsedAnalysis = root.intakeAgent().executeAutonomousIntake(
+                ideaId,
+                promptWithCustomRequests,
+                clarificationAnswers,
+                assets,
+                catalog
+        );
+
+        if (req != null && req.getPreferredRenderTrack() != null && !req.getPreferredRenderTrack().isBlank()) {
+            String pref = req.getPreferredRenderTrack().trim().toUpperCase(Locale.ROOT);
+            if ("DYNAMIC_SDUI".equals(pref) || KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(pref)) {
+                parsedAnalysis.put("renderTrack", pref);
             }
         }
-
-        StringBuilder catalogSummary = new StringBuilder();
-        for (Map<String, Object> fc : catalog) {
-            catalogSummary.append("- ").append(fc.get("featureCode"))
-                    .append(" [").append(fc.get("categoryName")).append("] ")
-                    .append(fc.get("title")).append(": ").append(fc.get("subtitle"))
-                    .append(" (키워드: ").append(fc.get("searchKeywords")).append(")\n");
-        }
-
-        Map<String, Object> parsedAnalysis = new LinkedHashMap<>();
-        try {
-            KkumzAiGatewayService aiGateway = root.ensureAiGateway();
-            String rawAiJson = aiGateway.executeStagePrompt(
-                    "INTENT_ADVISOR",
-                    Map.of(
-                            "title", title,
-                            "promptText", promptWithCustomRequests,
-                            "assetsSummary", assetsSummary.toString(),
-                            "catalogSummary", catalogSummary.toString()
-                    ),
-                    Duration.ofSeconds(60),
-                    1500
-            );
-            parsedAnalysis.putAll(parseJsonObject(rawAiJson));
-        } catch (Exception e) {
-            log.warn("INTENT_ADVISOR LLM 호출 경고 (DB 카탈로그 키워드 매칭 엔진으로 보완): {}", e.getMessage());
-        }
-
-        Map<String, Object> catalogDiagnosis = diagnoseIntentFromCatalog(title, promptWithCustomRequests, categoryHint, assets, catalog);
-        for (Map.Entry<String, Object> entry : catalogDiagnosis.entrySet()) {
-            Object existingVal = parsedAnalysis.get(entry.getKey());
-            if (existingVal == null
-                    || (existingVal instanceof String s && s.isBlank())
-                    || (existingVal instanceof Collection<?> c && c.isEmpty())
-                    || (existingVal instanceof Map<?, ?> m && m.isEmpty())) {
-                parsedAnalysis.put(entry.getKey(), entry.getValue());
-            }
-        }
-
-        Set<String> validCodes = new LinkedHashSet<>();
-        for (Map<String, Object> fc : catalog) {
-            validCodes.add(String.valueOf(fc.get("featureCode")));
-        }
-
-        List<String> recommendedFeatures = new ArrayList<>();
-        if (parsedAnalysis.get("recommendedFeatures") instanceof List<?> rfList) {
-            for (Object o : rfList) {
-                String code = String.valueOf(o).trim();
-                if (validCodes.contains(code) && !recommendedFeatures.contains(code)) {
-                    recommendedFeatures.add(code);
-                }
-            }
-        }
-        if (recommendedFeatures.isEmpty() && catalogDiagnosis.get("recommendedFeatures") instanceof List<?> fallbackRf) {
-            for (Object o : fallbackRf) {
-                String code = String.valueOf(o).trim();
-                if (!code.isBlank() && !recommendedFeatures.contains(code)) {
-                    recommendedFeatures.add(code);
-                }
-            }
-        }
-        parsedAnalysis.put("recommendedFeatures", recommendedFeatures);
 
         @SuppressWarnings("unchecked")
-        Map<String, Object> fallbackReasons = (Map<String, Object>) catalogDiagnosis.getOrDefault("featureReasons", Map.of());
-        Map<String, String> mergedReasons = new LinkedHashMap<>();
-        fallbackReasons.forEach((k, v) -> mergedReasons.put(k, String.valueOf(v)));
-        if (parsedAnalysis.get("featureReasons") instanceof Map<?, ?> aiReasons) {
-            aiReasons.forEach((k, v) -> {
-                if (k != null && v != null && !String.valueOf(v).isBlank()) {
-                    mergedReasons.put(String.valueOf(k), String.valueOf(v));
-                }
-            });
-        }
-        for (String code : recommendedFeatures) {
-            if (!mergedReasons.containsKey(code)) {
-                catalog.stream()
-                        .filter(fc -> code.equals(fc.get("featureCode")))
-                        .findFirst()
-                        .ifPresent(fc -> mergedReasons.put(code, String.valueOf(fc.getOrDefault("subtitle", fc.getOrDefault("description", "")))));
-            }
-        }
-        parsedAnalysis.put("featureReasons", mergedReasons);
-
-        String resolvedSiteType = String.valueOf(parsedAnalysis.getOrDefault("siteType", catalogDiagnosis.getOrDefault("siteType", "HYBRID")))
+        List<String> recommendedFeatures = parsedAnalysis.get("recommendedFeatures") instanceof List<?> rf
+                ? rf.stream().map(String::valueOf).toList()
+                : List.of();
+        String resolvedSiteType = String.valueOf(parsedAnalysis.getOrDefault("siteType", "HYBRID"))
                 .trim().toUpperCase(Locale.ROOT);
-        if (!resolvedSiteType.matches("^(COMMERCE|CMS_SITE|HYBRID)$")) {
-            resolvedSiteType = "HYBRID";
-        }
-        if (hasBothShopAndCmsFeatures(recommendedFeatures, catalog)) {
-            resolvedSiteType = "HYBRID";
-        }
-        parsedAnalysis.put("siteType", resolvedSiteType);
-
-        String resolvedCategory = String.valueOf(parsedAnalysis.getOrDefault("category", catalogDiagnosis.getOrDefault("category", categoryHint))).trim();
+        String resolvedCategory = String.valueOf(parsedAnalysis.getOrDefault("category", categoryHint)).trim();
         if (resolvedCategory.isBlank() || "AUTO".equalsIgnoreCase(resolvedCategory)) {
-            resolvedCategory = String.valueOf(catalogDiagnosis.getOrDefault("category", "라이프스타일 · 브랜드"));
+            resolvedCategory = "AUTO";
         }
         parsedAnalysis.put("category", resolvedCategory);
 
-        List<String> resolvedTags = new ArrayList<>();
-        if (parsedAnalysis.get("tags") instanceof List<?> tList) {
-            for (Object t : tList) {
-                if (t != null && !String.valueOf(t).isBlank()) {
-                    resolvedTags.add(String.valueOf(t).trim());
-                }
-            }
-        }
-        if (resolvedTags.isEmpty() && catalogDiagnosis.get("tags") instanceof List<?> fbTags) {
-            for (Object t : fbTags) {
-                resolvedTags.add(String.valueOf(t));
-            }
-        }
-        parsedAnalysis.put("tags", resolvedTags);
+        @SuppressWarnings("unchecked")
+        List<String> resolvedTags = parsedAnalysis.get("tags") instanceof List<?> tList
+                ? tList.stream().map(String::valueOf).filter(s -> !s.isBlank()).toList()
+                : List.of();
 
-        // 업로드된 사진 자산의 AI 용도 분류 및 자연스러운 한글 캡션 자동 반영
+        // AI 에이전트가 정제한 프로젝트 요약 제목을 우선 적용 (원문 URL/구어체 오염 제거)
+        String aiProjectTitle = parsedAnalysis.get("projectTitle") != null
+                ? String.valueOf(parsedAnalysis.get("projectTitle")).trim()
+                : "";
+        String resolvedTitle = !aiProjectTitle.isBlank()
+                ? aiProjectTitle
+                : ((req != null && req.getTitle() != null && !req.getTitle().isBlank())
+                ? req.getTitle().trim()
+                : String.valueOf(idea.getOrDefault("title", summarizeTitle(promptText))).trim());
+
+        // 업로드된 자산(이미지·디자인 시안·HTML)의 AI 용도 분류 및 자연스러운 한국어 캡션 반영
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> annotations = parsedAnalysis.get("assetAnnotations") instanceof List<?> rawAnn
                 ? root.objectMapper().convertValue(rawAnn, new TypeReference<List<Map<String, Object>>>() {})
-                : (List<Map<String, Object>>) catalogDiagnosis.getOrDefault("assetAnnotations", List.of());
-
+                : List.of();
         if (annotations != null && !annotations.isEmpty()) {
             for (Map<String, Object> ann : annotations) {
                 String targetAssetId = ann.get("assetId") != null ? String.valueOf(ann.get("assetId")).trim() : "";
                 String targetOrigName = ann.get("originalName") != null ? String.valueOf(ann.get("originalName")).trim() : "";
                 String newType = ann.get("assetType") != null ? String.valueOf(ann.get("assetType")).trim().toUpperCase(Locale.ROOT) : "";
                 String newCap = ann.get("caption") != null ? String.valueOf(ann.get("caption")).trim() : "";
-                if (newCap.isBlank()) {
+                if (newCap.isBlank() && newType.isBlank()) {
                     continue;
                 }
                 if (!targetAssetId.isBlank()) {
                     root.jdbcTemplate().update(
-                            "UPDATE kkumz_idea_asset SET asset_type = COALESCE(NULLIF(?, ''), asset_type), caption = ? WHERE id = ? AND idea_id = ?",
+                            "UPDATE kkumz_idea_asset SET asset_type = COALESCE(NULLIF(?, ''), asset_type), caption = COALESCE(NULLIF(?, ''), caption) WHERE id = ? AND idea_id = ?",
                             newType, newCap, targetAssetId, ideaId
                     );
                 } else if (!targetOrigName.isBlank()) {
                     root.jdbcTemplate().update(
-                            "UPDATE kkumz_idea_asset SET asset_type = COALESCE(NULLIF(?, ''), asset_type), caption = ? WHERE original_name = ? AND idea_id = ?",
+                            "UPDATE kkumz_idea_asset SET asset_type = COALESCE(NULLIF(?, ''), asset_type), caption = COALESCE(NULLIF(?, ''), caption) WHERE original_name = ? AND idea_id = ?",
                             newType, newCap, targetOrigName, ideaId
                     );
                 }
@@ -626,7 +539,7 @@ class KkumzIdeaAndSpecSupport {
             parsedAnalysis.put("customRequests", existingCustomRequests);
         }
 
-        List<Map<String, Object>> syncedScreens = buildScreensFromEnabledFeatures(ideaId, title, resolvedSiteType, finalEnabled, catalog);
+        List<Map<String, Object>> syncedScreens = buildScreensFromEnabledFeatures(ideaId, resolvedTitle, resolvedSiteType, finalEnabled, catalog);
         syncScreenSpecs(ideaId, syncedScreens);
 
         root.jdbcTemplate().update("""
@@ -636,7 +549,7 @@ class KkumzIdeaAndSpecSupport {
                     screens_json = ?::jsonb, updated_at = CURRENT_TIMESTAMP
                 WHERE id = ?
                 """,
-                title, finalPrompt, resolvedSiteType, resolvedCategory,
+                resolvedTitle, finalPrompt, resolvedSiteType, resolvedCategory,
                 toJson(resolvedTags), toJson(finalEnabled), toJson(parsedAnalysis),
                 toJson(syncedScreens), ideaId
         );
@@ -1096,201 +1009,6 @@ class KkumzIdeaAndSpecSupport {
             return base;
         }
         return base + "\n[사용자 추가 요청 기능]: " + joined;
-    }
-
-    private static final Set<String> SYSTEM_ENUM_STOPWORDS = Set.of(
-            "HYBRID", "COMMERCE", "CMS_SITE", "ALL", "AUTO", "SYNC_SHOP", "SYNC_CMS", "AI_CORE"
-    );
-
-    private static boolean isSystemEnumToken(String token) {
-        return token == null || token.isBlank() || SYSTEM_ENUM_STOPWORDS.contains(token.trim().toUpperCase(Locale.ROOT));
-    }
-
-    Map<String, Object> diagnoseIntentFromCatalog(
-            String title,
-            String promptText,
-            String categoryHint,
-            List<Map<String, Object>> assets,
-            List<Map<String, Object>> catalog
-    ) {
-        String corpus = ((title != null ? title : "") + " " + (promptText != null ? promptText : "") + " " + (categoryHint != null ? categoryHint : ""))
-                .toLowerCase(Locale.ROOT);
-
-        // 1. DB 기능 카탈로그의 recommendedCategories / searchKeywords를 기반으로 업종 추론 (내부 시스템 코드 제외)
-        String inferredCategory = (categoryHint != null && !categoryHint.isBlank() && !"AUTO".equalsIgnoreCase(categoryHint))
-                ? categoryHint
-                : "브랜드 · 서비스";
-        Map<String, Integer> catScores = new LinkedHashMap<>();
-        for (Map<String, Object> fc : catalog) {
-            @SuppressWarnings("unchecked")
-            List<String> keywords = (List<String>) fc.getOrDefault("searchKeywords", List.of());
-            @SuppressWarnings("unchecked")
-            List<String> recCats = (List<String>) fc.getOrDefault("recommendedCategories", List.of());
-            int hit = 0;
-            for (String kw : keywords) {
-                if (!kw.isBlank() && corpus.contains(kw.toLowerCase(Locale.ROOT))) {
-                    hit += 2;
-                }
-            }
-            if (hit > 0) {
-                for (String rc : recCats) {
-                    if (!isSystemEnumToken(rc) && !"전체".equals(rc.trim())) {
-                        catScores.merge(rc.trim(), hit, Integer::sum);
-                    }
-                }
-            }
-        }
-        if ("AUTO".equalsIgnoreCase(categoryHint) || categoryHint == null || categoryHint.isBlank()) {
-            List<Map.Entry<String, Integer>> topCats = catScores.entrySet().stream()
-                    .sorted((a, b) -> Integer.compare(b.getValue(), a.getValue()))
-                    .limit(3)
-                    .toList();
-            if (!topCats.isEmpty()) {
-                inferredCategory = topCats.stream().map(Map.Entry::getKey).reduce((a, b) -> a + " · " + b).orElse(inferredCategory);
-            }
-        }
-
-        // 2. DB 핵심 기능 카탈로그 전체 스코어링 (내부 enum 노출 원천 차단 및 쉬운 한국어 사유 생성)
-        Map<String, Integer> featureScores = new LinkedHashMap<>();
-        Map<String, String> featureReasons = new LinkedHashMap<>();
-        for (Map<String, Object> fc : catalog) {
-            String code = String.valueOf(fc.get("featureCode"));
-            String fSub = String.valueOf(fc.getOrDefault("subtitle", ""));
-            @SuppressWarnings("unchecked")
-            List<String> keywords = (List<String>) fc.getOrDefault("searchKeywords", List.of());
-            @SuppressWarnings("unchecked")
-            List<String> recCats = (List<String>) fc.getOrDefault("recommendedCategories", List.of());
-
-            int score = 0;
-            List<String> matchedKws = new ArrayList<>();
-            for (String kw : keywords) {
-                if (!isSystemEnumToken(kw) && corpus.contains(kw.toLowerCase(Locale.ROOT))) {
-                    score += 5;
-                    if (!matchedKws.contains(kw.trim())) {
-                        matchedKws.add(kw.trim());
-                    }
-                }
-            }
-            for (String rc : recCats) {
-                if (isSystemEnumToken(rc)) {
-                    continue;
-                }
-                if ("전체".equals(rc.trim())) {
-                    score += 2;
-                } else if (corpus.contains(rc.toLowerCase(Locale.ROOT)) || inferredCategory.contains(rc)) {
-                    score += 4;
-                    if (matchedKws.isEmpty()) {
-                        matchedKws.add(rc.trim());
-                    }
-                }
-            }
-            if (assets != null && assets.size() >= 3
-                    && ("CMS_SPACE_TOUR".equals(code) || "SHOP_PRODUCT_GRID".equals(code))) {
-                score += 6;
-            }
-            if (score > 0) {
-                featureScores.put(code, score);
-                String reason = !matchedKws.isEmpty()
-                        ? "입력하신 '" + String.join("·", matchedKws.subList(0, Math.min(2, matchedKws.size()))) + "' 내용에 잘 어울리는 구성이에요."
-                        : fSub;
-                featureReasons.put(code, reason);
-            }
-        }
-
-        List<String> recommended = featureScores.entrySet().stream()
-                .sorted((a, b) -> Integer.compare(b.getValue(), a.getValue()))
-                .limit(7)
-                .map(Map.Entry::getKey)
-                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
-
-        Set<String> availableCatalogCodes = new LinkedHashSet<>();
-        for (Map<String, Object> fc : catalog) {
-            availableCatalogCodes.add(String.valueOf(fc.get("featureCode")));
-        }
-        // 업종 무관 14종 강제 주입 대신 최소 범용 기본 블록만 보완
-        for (String baseCode : List.of(
-                "CMS_HERO_SHOWCASE",
-                "CMS_DYNAMIC_BOOKING_FORM",
-                "CMS_FAQ_ACCORDION",
-                "AI_BRAND_CONCIERGE"
-        )) {
-            if (recommended.size() >= 5) {
-                break;
-            }
-            if (!recommended.contains(baseCode) && (availableCatalogCodes.isEmpty() || availableCatalogCodes.contains(baseCode))) {
-                recommended.add(baseCode);
-            }
-        }
-
-        boolean hasShop = hasEngineFeature(recommended, catalog, "SYNC_SHOP");
-        boolean hasCms = hasEngineFeature(recommended, catalog, "SYNC_CMS");
-        String siteType = (hasShop && hasCms) ? "HYBRID" : (hasShop ? "COMMERCE" : "CMS_SITE");
-        String siteTypeReason = "HYBRID".equals(siteType)
-                ? "상품·서비스 소개와 브랜드 안내, 예약·문의 기능을 함께 담는 복합 사이트 구성이 잘 어울립니다."
-                : ("COMMERCE".equals(siteType)
-                ? "상품·서비스를 소개하고 바로 주문·결제까지 연결하는 온라인 스토어 구성이 잘 어울립니다."
-                : "브랜드와 이야기를 알리고 방문자의 문의·신청을 받는 소개형 사이트 구성이 잘 어울립니다.");
-
-        String cleanHeadline = cleanConversationalPromptToHeadline(promptText, title != null ? title : "브랜드", inferredCategory);
-        String expandedPrompt = cleanHeadline + " 공식 웹사이트입니다. "
-                + inferredCategory + " 분야의 방문자가 필요한 내용을 한눈에 살펴보고 "
-                + "쉽게 문의·예약하거나 구매할 수 있도록 핵심 소개, 주요 안내, 자주 묻는 질문, AI 자동 상담을 깔끔하게 구성합니다.";
-
-        List<String> tags = new ArrayList<>();
-        for (String piece : inferredCategory.split("[·,/\\s]+")) {
-            if (!piece.isBlank() && tags.size() < 5 && !tags.contains(piece.trim())) {
-                tags.add(piece.trim());
-            }
-        }
-
-        // 업로드 자산 용도 및 한글 캡션 자동 정리
-        List<Map<String, Object>> assetAnnotations = new ArrayList<>();
-        if (assets != null && !assets.isEmpty()) {
-            int imgIdx = 0;
-            for (Map<String, Object> a : assets) {
-                String origName = String.valueOf(a.getOrDefault("originalName", ""));
-                String curCap = String.valueOf(a.getOrDefault("caption", "")).trim();
-                boolean isRawFilename = curCap.isBlank()
-                        || curCap.equalsIgnoreCase(stripExtension(origName))
-                        || curCap.toLowerCase(Locale.ROOT).matches("^(download|img|image|photo|pic|screenshot|asset|file)[_-]?\\d*.*");
-                if (Boolean.TRUE.equals(a.get("isImage"))) {
-                    imgIdx++;
-                    String role = imgIdx == 1 ? "HERO" : (imgIdx <= 4 ? "PRODUCT" : (imgIdx <= 6 ? "ARTICLE" : "GALLERY"));
-                    String newCaption = isRawFilename
-                            ? (imgIdx == 1
-                            ? cleanHeadline + " 대표 전경 히어로 이미지"
-                            : (imgIdx <= 4
-                            ? inferredCategory + " 대표 공간·시그니처 프로그램 #" + (imgIdx - 1)
-                            : (imgIdx <= 6
-                            ? cleanHeadline + " 계절 풍경 & 공간 스토리 #" + (imgIdx - 4)
-                            : cleanHeadline + " 현장 포토 아카이브 #" + imgIdx)))
-                            : curCap;
-                    Map<String, Object> ann = new LinkedHashMap<>();
-                    ann.put("assetId", a.get("id"));
-                    ann.put("originalName", origName);
-                    ann.put("assetType", role);
-                    ann.put("caption", newCaption);
-                    assetAnnotations.add(ann);
-                }
-            }
-        }
-
-        String resolvedArchetype = resolveThemeArchetype(null, siteType, inferredCategory, recommended);
-        Map<String, Object> diag = new LinkedHashMap<>();
-        diag.put("siteType", siteType);
-        diag.put("siteTypeReason", siteTypeReason);
-        diag.put("category", inferredCategory);
-        diag.put("themeArchetype", resolvedArchetype);
-        diag.put("surfaceMode", resolveSurfaceMode(null, resolvedArchetype));
-        diag.put("fontPreset", resolveFontPreset(null, resolvedArchetype));
-        diag.put("heroStyle", resolveDefaultHeroStyleForArchetype(resolvedArchetype, siteType));
-        diag.put("brandSlogan", cleanHeadline);
-        diag.put("expandedPrompt", expandedPrompt);
-        diag.put("tags", tags);
-        diag.put("recommendedFeatures", recommended);
-        diag.put("featureReasons", featureReasons);
-        diag.put("assetAnnotations", assetAnnotations);
-        return diag;
     }
 
     private List<Map<String, Object>> buildScreensFromEnabledFeatures(

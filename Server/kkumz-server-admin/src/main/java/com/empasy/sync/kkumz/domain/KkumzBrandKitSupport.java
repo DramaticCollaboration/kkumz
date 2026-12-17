@@ -44,14 +44,27 @@ class KkumzBrandKitSupport {
             return idea;
         }
 
+        @SuppressWarnings("unchecked")
+        Map<String, Object> aiIntentAnalysis = (Map<String, Object>) idea.getOrDefault("aiIntentAnalysis", Map.of());
+        Map<String, Object> intakeContext = new LinkedHashMap<>();
+        for (String ctxKey : List.of("brandPolicy", "explicitBrandName", "projectTitle", "inputCategory", "referenceSiteBrief", "designSystemSpec", "negativeConstraints")) {
+            if (aiIntentAnalysis.get(ctxKey) != null) {
+                intakeContext.put(ctxKey, aiIntentAnalysis.get(ctxKey));
+            }
+        }
+        String safeTitle = aiIntentAnalysis.get("projectTitle") != null && !String.valueOf(aiIntentAnalysis.get("projectTitle")).isBlank()
+                ? String.valueOf(aiIntentAnalysis.get("projectTitle")).trim()
+                : title;
+
         // 외부 LLM HTTP 호출은 DB 트랜잭션/커넥션 점유 없이 실행
-        String rawJson = root.ensureAiGateway().executeStagePrompt("NAMING", Map.of(
-                "title", title,
-                "promptText", promptText,
-                "siteType", siteType,
-                "category", categoryContext,
-                "keywordHint", combinedHint
-        ));
+        Map<String, String> namingVars = new LinkedHashMap<>();
+        namingVars.put("title", safeTitle);
+        namingVars.put("promptText", promptText);
+        namingVars.put("intakeContext", toJson(intakeContext));
+        namingVars.put("siteType", siteType);
+        namingVars.put("category", categoryContext);
+        namingVars.put("keywordHint", combinedHint);
+        String rawJson = root.ensureAiGateway().executeStagePrompt("NAMING", namingVars);
 
         List<Map<String, Object>> candidates = parseAiJsonArray(rawJson, "NAMING");
         if (candidates.isEmpty()) {
@@ -70,7 +83,7 @@ class KkumzBrandKitSupport {
             String rawSlug = String.valueOf(item.getOrDefault("siteSlug",
                     item.getOrDefault("site_slug",
                             item.getOrDefault("slug", brandName)))).trim();
-            if (brandName.isBlank() || rawSlug.isBlank()) {
+            if (brandName.isBlank() || rawSlug.isBlank() || looksLikeRawUrl(brandName) || brandName.length() > 64) {
                 continue;
             }
             if (aiInferredCategory == null) {
@@ -147,13 +160,29 @@ class KkumzBrandKitSupport {
         root.accessMeta().assertIdeaEditable(ideaId);
         Map<String, Object> idea = root.ideaSpec().getIdeaDetail(ideaId);
         String promptText = String.valueOf(idea.getOrDefault("promptText", ""));
-        String brandName = (req != null && req.getBrandName() != null && !req.getBrandName().isBlank())
+        String requestedBrand = (req != null && req.getBrandName() != null && !req.getBrandName().isBlank() && !looksLikeRawUrl(req.getBrandName()))
                 ? req.getBrandName().trim()
-                : String.valueOf(idea.getOrDefault("selectedBrandName", idea.get("title")));
+                : "";
+        String brandName = !requestedBrand.isBlank()
+                ? requestedBrand
+                : resolveScaffoldBrandName(idea);
         String stylePreference = (req != null && req.getStylePreference() != null)
                 ? req.getStylePreference().trim()
                 : "";
         boolean forceRegenerate = req != null && Boolean.TRUE.equals(req.getForceRegenerate());
+        @SuppressWarnings("unchecked")
+        Map<String, Object> aiIntentAnalysis = (Map<String, Object>) idea.getOrDefault("aiIntentAnalysis", Map.of());
+        Map<String, Object> designSpecCtx = new LinkedHashMap<>();
+        if (aiIntentAnalysis.get("designSystemSpec") != null) {
+            designSpecCtx.put("designSystemSpec", aiIntentAnalysis.get("designSystemSpec"));
+        }
+        if (aiIntentAnalysis.get("referenceSiteBrief") != null) {
+            designSpecCtx.put("referenceSiteBrief", aiIntentAnalysis.get("referenceSiteBrief"));
+        }
+        if (aiIntentAnalysis.get("negativeConstraints") != null) {
+            designSpecCtx.put("negativeConstraints", aiIntentAnalysis.get("negativeConstraints"));
+        }
+        String designSpecContextJson = toJson(designSpecCtx);
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> existingLogos = (List<Map<String, Object>>) idea.get("logoSuggestions");
@@ -168,8 +197,7 @@ class KkumzBrandKitSupport {
         }
 
         // 2-Way 병렬 분할 호출 (Shard 1: 스타일 1~3 / Shard 2: 스타일 4~6)
-        // 출력 토큰 생성 길이를 절반으로 줄여 응답 지연 시간을 50% 이상 단축
-        List<Map<String, Object>> candidates = executeParallelLogoGeneration(brandName, promptText, stylePreference);
+        List<Map<String, Object>> candidates = executeParallelLogoGeneration(brandName, promptText, stylePreference, designSpecContextJson);
         if (candidates.isEmpty()) {
             throw new IllegalStateException("AI 벡터 SVG 로고 생성 결과가 비어 있습니다.");
         }
@@ -242,7 +270,8 @@ class KkumzBrandKitSupport {
     private List<Map<String, Object>> executeParallelLogoGeneration(
             String brandName,
             String promptText,
-            String stylePreference
+            String stylePreference,
+            String designSpecContextJson
     ) {
         String baseStyle = (stylePreference == null || stylePreference.isBlank() || "ALL".equalsIgnoreCase(stylePreference))
                 ? "업종 및 브랜드 정체성에 어울리는 심볼+워드마크 스타일"
@@ -260,6 +289,7 @@ class KkumzBrandKitSupport {
                     String json1 = gateway.executeStagePrompt("LOGO_SVG", Map.of(
                             "brandName", brandName,
                             "promptText", promptText,
+                            "designSpecContext", designSpecContextJson != null ? designSpecContextJson : "{}",
                             "stylePreference", shard1Pref
                     ));
                     return parseAiJsonArray(json1, "LOGO_SVG");
@@ -271,6 +301,7 @@ class KkumzBrandKitSupport {
                         String json2 = gateway.executeStagePrompt("LOGO_SVG", Map.of(
                                 "brandName", brandName,
                                 "promptText", promptText,
+                                "designSpecContext", designSpecContextJson != null ? designSpecContextJson : "{}",
                                 "stylePreference", shard2Pref
                         ));
                         return parseAiJsonArray(json2, "LOGO_SVG");
@@ -491,14 +522,17 @@ class KkumzBrandKitSupport {
 
     @SuppressWarnings("unchecked")
     String resolveScaffoldBrandName(Map<String, Object> idea) {
-        if (idea.get("selectedBrandName") != null && !String.valueOf(idea.get("selectedBrandName")).isBlank()) {
-            return String.valueOf(idea.get("selectedBrandName")).trim();
+        if (idea.get("selectedBrandName") != null) {
+            String selected = String.valueOf(idea.get("selectedBrandName")).trim();
+            if (!selected.isBlank() && !looksLikeRawUrl(selected)) {
+                return selected;
+            }
         }
         if (idea.get("nameSuggestions") instanceof List<?> names && !names.isEmpty()) {
             for (Object o : names) {
                 if (o instanceof Map<?, ?> m && Boolean.TRUE.equals(m.get("isSelected")) && m.get("brandName") != null) {
                     String bn = String.valueOf(m.get("brandName")).trim();
-                    if (!bn.isBlank()) {
+                    if (!bn.isBlank() && !looksLikeRawUrl(bn)) {
                         return bn;
                     }
                 }
@@ -506,17 +540,41 @@ class KkumzBrandKitSupport {
             Object first = names.get(0);
             if (first instanceof Map<?, ?> m && m.get("brandName") != null) {
                 String bn = String.valueOf(m.get("brandName")).trim();
-                if (!bn.isBlank()) {
+                if (!bn.isBlank() && !looksLikeRawUrl(bn)) {
                     return bn;
                 }
             }
         }
-        String rawTitle = String.valueOf(idea.getOrDefault("title", "")).trim();
-        String cleaned = stripConversationalTail(rawTitle);
-        if (!cleaned.isBlank() && cleaned.length() <= 30) {
-            return cleaned;
+        if (idea.get("aiIntentAnalysis") instanceof Map<?, ?> aiAnalysis) {
+            Object explicit = aiAnalysis.get("explicitBrandName");
+            if (explicit != null) {
+                String explicitStr = String.valueOf(explicit).trim();
+                if (!explicitStr.isBlank() && !"null".equalsIgnoreCase(explicitStr) && !looksLikeRawUrl(explicitStr)) {
+                    return explicitStr;
+                }
+            }
+            Object aiTitle = aiAnalysis.get("projectTitle");
+            if (aiTitle != null) {
+                String titleStr = String.valueOf(aiTitle).trim();
+                if (!titleStr.isBlank() && !looksLikeRawUrl(titleStr)) {
+                    return titleStr;
+                }
+            }
         }
-        return !rawTitle.isBlank() ? (rawTitle.length() > 24 ? rawTitle.substring(0, 24).trim() : rawTitle) : "시그니처 브랜드";
+        String rawTitle = String.valueOf(idea.getOrDefault("title", "")).trim();
+        if (!rawTitle.isBlank() && !looksLikeRawUrl(rawTitle)) {
+            return rawTitle.length() > 28 ? rawTitle.substring(0, 28).trim() : rawTitle;
+        }
+        return "신규 브랜드";
+    }
+
+    private boolean looksLikeRawUrl(String text) {
+        if (text == null) {
+            return false;
+        }
+        String trimmed = text.trim();
+        return trimmed.matches("(?i).*https?://.*")
+                || trimmed.matches("(?i).*\\b(?:www\\.)?[a-z0-9-]+\\.(?:kr|com|net|org|io|co\\.kr|ai|shop|store|app|dev)(?:/|\\b).*");
     }
 
     @SuppressWarnings("unchecked")
@@ -590,6 +648,20 @@ class KkumzBrandKitSupport {
             if (first instanceof Map<?, ?> m && m.get("colorPalette") instanceof Map<?, ?> pal && !pal.isEmpty()) {
                 Map<String, Object> tokens = new LinkedHashMap<>();
                 pal.forEach((k, v) -> tokens.put(String.valueOf(k), v));
+                return tokens;
+            }
+        }
+        if (idea.get("aiIntentAnalysis") instanceof Map<?, ?> aiAnalysis
+                && aiAnalysis.get("designSystemSpec") instanceof Map<?, ?> spec
+                && spec.get("colorPalette") instanceof Map<?, ?> aiPal
+                && !aiPal.isEmpty()) {
+            Map<String, Object> tokens = new LinkedHashMap<>();
+            aiPal.forEach((k, v) -> {
+                if (k != null && v != null && !String.valueOf(v).isBlank()) {
+                    tokens.put(String.valueOf(k), v);
+                }
+            });
+            if (tokens.containsKey("primary")) {
                 return tokens;
             }
         }

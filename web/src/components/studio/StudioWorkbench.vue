@@ -170,16 +170,32 @@
           <div class="ai-intent-banner" data-testid="ai-intent-summary-card">
             <div class="ai-intent-head">
               <div class="ai-intent-badges">
-                <span class="intent-kicker-pill">AI 맞춤 사이트 추천</span>
+                <span class="intent-kicker-pill">AI 자율 분석 전략</span>
                 <span class="intent-arch-badge">
                   추천 사이트 형태: {{ formatSiteTypeLabel(formStep1.siteType) }}
+                </span>
+                <span class="intent-track-badge" :class="{ bespoke: intakeRenderTrack === 'BESPOKE_CODE_RUNTIME' }">
+                  {{
+                    intakeRenderTrack === 'BESPOKE_CODE_RUNTIME'
+                      ? 'AI 맞춤 디자인 · HTML 런타임'
+                      : '표준 블록 즉시 오픈'
+                  }}
+                </span>
+                <span v-if="aiIntentAnalysis.brandPolicy" class="intent-hero-badge">
+                  {{
+                    aiIntentAnalysis.brandPolicy === 'KEEP_EXPLICIT'
+                      ? '명시 브랜드 보존'
+                      : aiIntentAnalysis.brandPolicy === 'RENEW_OWN'
+                        ? '기존 브랜드 계승·리뉴얼'
+                        : '신규 오리지널 브랜드 추천'
+                  }}
                 </span>
                 <span v-if="aiIntentAnalysis.heroStyle" class="intent-hero-badge">
                   추천 첫 화면 분위기: {{ formatHeroStyleLabel(aiIntentAnalysis.heroStyle, heroStyles) }}
                 </span>
               </div>
               <div v-if="!easyMode || showStep1MetaPanel" class="arch-override-group">
-                <span class="override-label">사이트 형태 직접 변경:</span>
+                <span class="override-label">사이트 형태:</span>
                 <button
                   v-for="t in siteTypes"
                   :key="t.code"
@@ -190,14 +206,175 @@
                 >
                   {{ formatSiteTypeLabel(t.code) }}
                 </button>
+                <span class="override-label" style="margin-left: 8px">제작 엔진:</span>
+                <button
+                  type="button"
+                  class="arch-mini-chip"
+                  :class="{ active: intakeRenderTrack === 'DYNAMIC_SDUI' }"
+                  @click="preferredRenderTrack = 'DYNAMIC_SDUI'"
+                >
+                  표준 블록
+                </button>
+                <button
+                  type="button"
+                  class="arch-mini-chip"
+                  :class="{ active: intakeRenderTrack === 'BESPOKE_CODE_RUNTIME' }"
+                  @click="preferredRenderTrack = 'BESPOKE_CODE_RUNTIME'"
+                >
+                  AI 맞춤 코드·HTML
+                </button>
               </div>
             </div>
+
+            <div
+              v-if="intakeNeedsUserInput"
+              class="intake-clarification-box"
+              :class="intakeAction.toLowerCase()"
+              data-testid="intake-clarification-card"
+            >
+              <div class="intake-clarification-head">
+                <strong>
+                  {{
+                    intakeAction === 'CONSULT_ONLY'
+                      ? 'AI 스튜디오 컨설팅 안내'
+                      : intakeAction === 'REJECT'
+                        ? '요청 내용 확인 필요'
+                        : '더 정확한 사이트 제작을 위해 AI가 몇 가지를 여쭤봅니다'
+                  }}
+                </strong>
+                <p v-if="aiIntentAnalysis.actionMessage">{{ aiIntentAnalysis.actionMessage }}</p>
+              </div>
+
+              <p v-if="aiIntentAnalysis.consultAnswer" class="intake-consult-answer">
+                {{ aiIntentAnalysis.consultAnswer }}
+              </p>
+
+              <div v-if="intakeClarificationQuestions.length > 0" class="intake-question-list">
+                <div
+                  v-for="q in intakeClarificationQuestions"
+                  :key="q.key"
+                  class="intake-question-item"
+                >
+                  <label class="intake-question-label">{{ q.question }}</label>
+                  <div v-if="q.options.length > 0" class="intake-option-chips">
+                    <button
+                      v-for="opt in q.options"
+                      :key="opt"
+                      type="button"
+                      class="intake-opt-chip"
+                      :class="{ selected: clarificationAnswers[q.key] === opt }"
+                      @click="clarificationAnswers[q.key] = opt"
+                    >
+                      {{ opt }}
+                    </button>
+                  </div>
+                  <input
+                    v-if="q.allowFreeText"
+                    v-model="clarificationAnswers[q.key]"
+                    type="text"
+                    class="intake-answer-input"
+                    placeholder="원하시는 답변을 직접 입력하거나 위 선택지를 눌러주세요"
+                  />
+                </div>
+                <div class="intake-question-actions">
+                  <button
+                    type="button"
+                    class="primary-btn"
+                    :disabled="busy || analyzingIntent"
+                    @click="runIntentAnalysis(false)"
+                  >
+                    {{ analyzingIntent ? '답변 반영 분석 중...' : '답변 반영해 다시 분석하기' }}
+                  </button>
+                  <button
+                    type="button"
+                    class="secondary-btn"
+                    @click="showAssetUploadPanel = true"
+                  >
+                    디자인 시안 · 참고 캡처 · HTML 올리기
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div
+              v-if="intakeReferenceBrief"
+              class="intake-ref-brief-card"
+              :class="{ warn: String(intakeReferenceBrief.fetchStatus || '').toUpperCase() !== 'SUCCESS' }"
+              data-testid="intake-reference-brief"
+            >
+              <div class="intake-ref-head">
+                <strong>참고 사이트 자율 분석 결과</strong>
+                <span class="intake-ref-status">
+                  {{ intakeReferenceBrief.referenceUrl || 'URL 분석' }} · {{ intakeReferenceBrief.fetchStatus }}
+                </span>
+              </div>
+              <p v-if="intakeReferenceBrief.inferredIndustry || intakeReferenceBrief.visualMood" class="intake-ref-desc">
+                {{ intakeReferenceBrief.inferredIndustry }}
+                <span v-if="intakeReferenceBrief.visualMood"> · {{ intakeReferenceBrief.visualMood }}</span>
+              </p>
+              <p
+                v-if="intakeReferenceBrief.failureGuidance"
+                class="intake-ref-guidance"
+              >
+                {{ intakeReferenceBrief.failureGuidance }}
+                <button
+                  type="button"
+                  class="easy-link-btn"
+                  style="margin-left: 8px"
+                  @click="showAssetUploadPanel = true"
+                >
+                  참고 화면 캡처 이미지 올리기 →
+                </button>
+              </p>
+              <p class="intake-ref-notice">
+                타사 참고 사이트는 디자인 분위기와 구조만 추상화하여 반영하며, 브랜드명·로고·문구·이미지는 새롭게 제작됩니다.
+              </p>
+            </div>
+
+            <div
+              v-if="intakeDesignSpec && (intakeDesignSpec.colorPalette || intakeDesignSpec.typography)"
+              class="intake-design-dna-row"
+            >
+              <div
+                v-if="intakeDesignSpec.colorPalette && typeof intakeDesignSpec.colorPalette === 'object'"
+                class="intake-dna-swatches"
+              >
+                <span class="intake-dna-label">감지된 디자인 컬러:</span>
+                <span
+                  v-for="(hex, key) in (intakeDesignSpec.colorPalette as Record<string, string>)"
+                  :key="String(key)"
+                  class="intake-dna-chip"
+                >
+                  <i v-if="String(hex).startsWith('#')" :style="{ background: String(hex) }"></i>
+                  {{ key }}: {{ hex }}
+                </span>
+              </div>
+              <div
+                v-if="intakeDesignSpec.typography && typeof intakeDesignSpec.typography === 'object'"
+                class="intake-dna-typo"
+              >
+                <span class="intake-dna-label">타이포그래피:</span>
+                <span>
+                  {{ (intakeDesignSpec.typography as Record<string, string>).headingFont || '' }}
+                  / {{ (intakeDesignSpec.typography as Record<string, string>).bodyFont || '' }}
+                </span>
+              </div>
+            </div>
+
+            <div v-if="intakeNegativeConstraints.length > 0" class="intake-negative-row">
+              <span class="intake-dna-label">반영할 제외 조건:</span>
+              <span v-for="nc in intakeNegativeConstraints" :key="nc" class="intake-neg-pill">{{ nc }}</span>
+            </div>
+
+            <p v-if="aiIntentAnalysis.renderTrackReason" class="ai-intent-reason">
+              <strong>AI 엔진 판단:</strong> {{ aiIntentAnalysis.renderTrackReason }}
+            </p>
 
             <p v-if="aiIntentAnalysis.siteTypeReason" class="ai-intent-reason">
               <strong>AI 추천 안내:</strong> {{ aiIntentAnalysis.siteTypeReason }}
             </p>
             <p v-else class="ai-intent-reason muted">
-              위 입력창에 만들고 싶은 사이트를 적고 <strong>[다음: 어울리는 이름과 로고 추천받기 →]</strong>를 누르면, AI가 가장 잘 맞는 사이트 형태와 필수 기능을 알아서 세팅합니다.
+              위 입력창에 만들고 싶은 사이트, 참고 URL 또는 디자인 명세를 적거나 디자인 시안·HTML 파일을 올린 뒤 <strong>[다음: 어울리는 이름과 로고 추천받기 →]</strong>를 누르면 AI 에이전트가 자율 판단해 구성합니다.
             </p>
 
             <div class="easy-feature-summary-box" data-testid="easy-feature-summary">
@@ -298,7 +475,7 @@
               :class="{ open: showAssetUploadPanel || !easyMode || ideaAssets.length > 0 }"
               @click="showAssetUploadPanel = !showAssetUploadPanel"
             >
-              <span>{{ showAssetUploadPanel ? '내 사진·로고·소개자료 올리기 닫기 ▲' : '+ 내 사진·로고·소개자료 올리기 ▼' }}</span>
+              <span>{{ showAssetUploadPanel ? '사진 · 디자인 시안 · HTML 업로드 닫기 ▲' : '+ 사진 · 디자인 시안 · HTML/ZIP 올리기 ▼' }}</span>
               <small>{{ ideaAssets.length }}건 등록됨</small>
             </button>
 
@@ -1469,6 +1646,15 @@ const {
   fontPresets,
   enabledFeatures,
   aiIntentAnalysis,
+  clarificationAnswers,
+  preferredRenderTrack,
+  intakeAction,
+  intakeNeedsUserInput,
+  intakeRenderTrack,
+  intakeClarificationQuestions,
+  intakeReferenceBrief,
+  intakeDesignSpec,
+  intakeNegativeConstraints,
   featureSearchQuery,
   activeFeatureCategoryTab,
   analyzingIntent,

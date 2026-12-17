@@ -21,6 +21,8 @@ kkumz:
     shop-base-url: ${KKUMZ_SHOP_BASE_URL:http://sync-shop-portal:8501}
     shop-access-key: ${KKUMZ_SHOP_ACCESS_KEY:ak_shop_kkumz_live_01}
     shop-secret-key: ${KKUMZ_SHOP_SECRET_KEY:sk_shop_kkumz_secret_2026_prod_88}
+    crawl-base-url: ${KKUMZ_CRAWL_BASE_URL:http://sync-crawl-server:8080}
+    crawl-internal-token: ${KKUMZ_CRAWL_INTERNAL_TOKEN:}
   cross-db:
     shop-url: ${KKUMZ_SHOP_DB_URL:jdbc:postgresql://${DB_HOST:kkumz-postgres}:${DB_PORT:5432}/sync_shop?currentSchema=public&stringtype=unspecified}
     cms-url: ${KKUMZ_CMS_DB_URL:jdbc:postgresql://${DB_HOST:kkumz-postgres}:${DB_PORT:5432}/sync_cms?currentSchema=public&stringtype=unspecified}
@@ -31,6 +33,7 @@ kkumz:
       base-url: ${SYNC_LLM_GATEWAY_URL:http://sync-llm-gateway:8080/v1}
       api-key: ${SYNC_LLM_API_KEY:sk-kkumz-local-key-1010}
       model: ${SYNC_LLM_MODEL:morph-glm53flash}
+      vision-model: ${SYNC_LLM_VISION_MODEL:morph-glm53flash}
       image-model: ${SYNC_LLM_IMAGE_MODEL:gemini-2.5-flash-image}
   storage:
     upload-dir: ${KKUMZ_STORAGE_UPLOAD_DIR:/app/uploads/kkumz}

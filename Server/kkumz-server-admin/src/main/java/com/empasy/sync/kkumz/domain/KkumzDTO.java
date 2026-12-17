@@ -45,6 +45,8 @@ public class KkumzDTO {
         private List<String> tags;
         private Boolean applyExpandedPrompt;
         private Boolean applyRecommendedFeatures;
+        private Map<String, Object> clarificationAnswers;
+        private String preferredRenderTrack;
     }
 
     @Getter

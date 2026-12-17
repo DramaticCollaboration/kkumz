@@ -92,11 +92,17 @@
           <div class="kit-brand-row">
             <div v-if="previewLogoSvg" class="kit-logo" v-html="previewLogoSvg"></div>
             <div class="kit-info">
-              <strong>{{ previewBrandName }}</strong>
-              <span>
+              <strong v-if="previewBrandName">{{ previewBrandName }}</strong>
+              <strong v-else class="kit-pending-name">
+                {{ generatingNames ? 'AI가 브랜드 이름을 짓고 있습니다...' : '아래에서 브랜드 이름을 선택하거나 직접 입력해 주세요' }}
+              </strong>
+              <span v-if="previewBrandName">
                 {{ customBrandForm.pronunciation || selectedNameObj?.pronunciation || 'Brand Identity' }}
                 · 내 사이트 인터넷 주소:
-                <code>/s/{{ customBrandForm.siteSlug || selectedNameObj?.siteSlug || activeSiteSlug || 'auto-slug' }}</code>
+                <code>/s/{{ customBrandForm.siteSlug || selectedNameObj?.siteSlug || activeSiteSlug || 'pending' }}</code>
+              </span>
+              <span v-else>
+                AI 에이전트가 레퍼런스·디자인 무드를 반영한 새로운 브랜드 이름과 사이트 주소를 준비합니다.
               </span>
               <p v-if="customBrandForm.brandStory || selectedNameObj?.brandStory" class="kit-story-line">
                 {{ sanitizeBrandStoryText(customBrandForm.brandStory || selectedNameObj?.brandStory) }}
@@ -128,6 +134,7 @@
             </label>
           </div>
           <span
+            v-if="previewBrandName"
             class="kit-sample-btn"
             :style="{
               background: customBrandForm.colorPalette.primary || '#4f46e5',

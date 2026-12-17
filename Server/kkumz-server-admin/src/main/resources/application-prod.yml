@@ -26,6 +26,8 @@ kkumz:
     shop-base-url: ${KKUMZ_SHOP_BASE_URL}
     shop-access-key: ${KKUMZ_SHOP_ACCESS_KEY}
     shop-secret-key: ${KKUMZ_SHOP_SECRET_KEY}
+    crawl-base-url: ${KKUMZ_CRAWL_BASE_URL:}
+    crawl-internal-token: ${KKUMZ_CRAWL_INTERNAL_TOKEN:}
   cross-db:
     shop-url: ${KKUMZ_SHOP_DB_URL}
     cms-url: ${KKUMZ_CMS_DB_URL}
@@ -36,6 +38,7 @@ kkumz:
       base-url: ${SYNC_LLM_GATEWAY_URL}
       api-key: ${SYNC_LLM_API_KEY}
       model: ${SYNC_LLM_MODEL}
+      vision-model: ${SYNC_LLM_VISION_MODEL:${SYNC_LLM_MODEL}}
       image-model: ${SYNC_LLM_IMAGE_MODEL:gemini-2.5-flash-image}
   storage:
     upload-dir: ${KKUMZ_STORAGE_UPLOAD_DIR}

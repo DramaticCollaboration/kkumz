@@ -3,7 +3,10 @@
     <div class="preview-stage-toolbar">
       <div class="preview-toolbar-left">
         <code class="preview-url-chip">/s/{{ siteRuntime.siteSlug }}</code>
-        <span class="preview-click-tip-inline">
+        <span v-if="bespokeMode" class="preview-click-tip-inline">
+          AI 맞춤 디자인 · HTML 보안 샌드박스 런타임 실행 중 (좌측 대화형 편집·5단계 WebIDE에서 코드 수정 가능)
+        </span>
+        <span v-else class="preview-click-tip-inline">
           영역을 클릭하면 좌측 편집기가 해당 탭으로 자동 전환됩니다.
         </span>
       </div>
@@ -51,22 +54,30 @@
         :class="viewportMode.toLowerCase()"
         :style="frameShellStyle"
       >
-        <iframe
-          ref="previewIframeRef"
-          title="실시간 배포 사이트 WYSIWYG 프리뷰"
-          class="preview-iframe"
-          :srcdoc="PREVIEW_IFRAME_SRCDOC"
-          :style="iframeStyle"
-          @load="onIframeLoad"
-        ></iframe>
+        <SandboxedCustomSiteFrame
+          v-if="bespokeMode"
+          :runtime="livePreviewRuntime"
+          :preview-mode="true"
+          :iframe-style="iframeStyle"
+        />
+        <template v-else>
+          <iframe
+            ref="previewIframeRef"
+            title="실시간 배포 사이트 WYSIWYG 프리뷰"
+            class="preview-iframe"
+            :srcdoc="PREVIEW_IFRAME_SRCDOC"
+            :style="iframeStyle"
+            @load="onIframeLoad"
+          ></iframe>
 
-        <Teleport v-if="iframeMountTarget" :to="iframeMountTarget">
-          <StorefrontRenderer
-            :runtime="livePreviewRuntime"
-            :preview-mode="true"
-            @focus-tab="(tab) => emit('focus-tab', tab)"
-          />
-        </Teleport>
+          <Teleport v-if="iframeMountTarget" :to="iframeMountTarget">
+            <StorefrontRenderer
+              :runtime="livePreviewRuntime"
+              :preview-mode="true"
+              @focus-tab="(tab) => emit('focus-tab', tab)"
+            />
+          </Teleport>
+        </template>
       </div>
     </div>
   </div>
@@ -76,6 +87,8 @@
 import type { KkumzEntity } from '@/types/kkumz';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import StorefrontRenderer from '@/components/storefront/StorefrontRenderer.vue';
+import SandboxedCustomSiteFrame from '@/components/storefront/SandboxedCustomSiteFrame.vue';
+import { isBespokeRuntime } from '@/components/storefront/kkumzRuntimeBridge';
 import { renderLogoWithBrand } from './studioFormatters';
 
 const PREVIEW_IFRAME_SRCDOC = `<!DOCTYPE html>
@@ -282,6 +295,8 @@ onBeforeUnmount(() => {
     headObserver = null;
   }
 });
+
+const bespokeMode = computed(() => isBespokeRuntime(livePreviewRuntime.value));
 
 const livePreviewRuntime = computed<Record<string, any>>(() => {
   const base = props.siteRuntime || {};

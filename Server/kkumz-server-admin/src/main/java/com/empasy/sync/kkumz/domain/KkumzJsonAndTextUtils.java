@@ -152,6 +152,10 @@ final class KkumzJsonAndTextUtils {
                 if (content.contains("<script") && !content.contains("</script>")) {
                     errors.add(path + ": 닫히지 않은 <script> 태그가 존재합니다.");
                 }
+            } else if (path.endsWith(".html") || path.endsWith(".htm")) {
+                if (content.isBlank()) {
+                    errors.add(path + ": HTML 본문이 비어 있습니다.");
+                }
             }
         }
         return errors;
@@ -639,8 +643,17 @@ final class KkumzJsonAndTextUtils {
             case "txt", "md", "csv", "tsv" -> "text/plain; charset=UTF-8";
             case "json" -> "application/json; charset=UTF-8";
             case "html", "htm" -> "text/html; charset=UTF-8";
+            case "css" -> "text/css; charset=UTF-8";
+            case "js" -> "application/javascript; charset=UTF-8";
+            case "zip" -> "application/zip";
             default -> "application/octet-stream";
         };
+    }
+
+    private static final Set<String> HTML_TEMPLATE_EXTS = Set.of("html", "htm", "css", "zip");
+
+    static boolean isHtmlTemplateArchive(String ext) {
+        return ext != null && HTML_TEMPLATE_EXTS.contains(ext.toLowerCase(Locale.ROOT));
     }
 
     static boolean isRasterImageAsset(String ext, String mimeType) {
@@ -654,6 +667,9 @@ final class KkumzJsonAndTextUtils {
         }
         if ("svg".equals(ext)) {
             return "LOGO";
+        }
+        if (isHtmlTemplateArchive(ext)) {
+            return "HTML_TEMPLATE";
         }
         if (isRasterImageAsset(ext, mimeType)) {
             return "GALLERY";
