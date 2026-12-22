@@ -96,7 +96,7 @@ export function useContentHeight(
     if (!anchorEl) {
       return;
     }
-    const layoutContentEl = anchorEl.closest('.jeecg-layout-content, .ant-layout-content') as HTMLElement | null;
+    const layoutContentEl = anchorEl.closest('.sync-layout-content, .ant-layout-content') as HTMLElement | null;
     const containerScrollTop = (layoutContentEl?.scrollTop || 0) + (document.body.scrollTop || document.documentElement.scrollTop || window.pageYOffset || 0);
     const anchorTopUnscrolled = anchorEl.getBoundingClientRect().top + containerScrollTop;
     const bottomIncludeBody = document.documentElement.clientHeight - anchorTopUnscrolled;

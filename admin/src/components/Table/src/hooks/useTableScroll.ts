@@ -147,7 +147,7 @@ export function useTableScroll(
     const headRect = headEl.getBoundingClientRect();
     if (headRect.width === 0 && headRect.height === 0) return;
 
-    const layoutContentEl = tableEl.closest('.jeecg-layout-content, .ant-layout-content') as HTMLElement | null;
+    const layoutContentEl = tableEl.closest('.sync-layout-content, .ant-layout-content') as HTMLElement | null;
     const containerScrollTop =
       (layoutContentEl?.scrollTop || 0) +
       (document.body.scrollTop || document.documentElement.scrollTop || window.pageYOffset || 0);
@@ -192,7 +192,7 @@ export function useTableScroll(
       }
 
       if (
-        curr.classList.contains('jeecg-layout-content') ||
+        curr.classList.contains('sync-layout-content') ||
         curr.classList.contains('ant-layout-content')
       ) {
         break;
@@ -225,7 +225,7 @@ export function useTableScroll(
     const summaryEl = tableEl.querySelector('.ant-table-container > .ant-table-summary') as HTMLElement | null;
     const summaryHeight = summaryEl ? summaryEl.offsetHeight : 0;
 
-    const layoutFooterEl = document.querySelector('.jeecg-layout-footer, .ant-layout-footer') as HTMLElement | null;
+    const layoutFooterEl = document.querySelector('.sync-layout-footer, .ant-layout-footer') as HTMLElement | null;
     const layoutFooterHeight = layoutFooterEl ? layoutFooterEl.offsetHeight : 0;
 
     const headerHeight = Math.ceil(headRect.height);
