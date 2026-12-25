@@ -17,22 +17,17 @@ spring:
 kkumz:
   integration:
     cms-base-url: ${KKUMZ_CMS_BASE_URL:http://localhost:18085}
-    cms-access-key: ${KKUMZ_CMS_ACCESS_KEY:ak_cms_kkumz_live_01}
-    cms-secret-key: ${KKUMZ_CMS_SECRET_KEY:sk_cms_kkumz_secret_2026_prod_99}
+    cms-access-key: ${KKUMZ_CMS_ACCESS_KEY:}
+    cms-secret-key: ${KKUMZ_CMS_SECRET_KEY:}
     shop-base-url: ${KKUMZ_SHOP_BASE_URL:http://localhost:8501}
-    shop-access-key: ${KKUMZ_SHOP_ACCESS_KEY:ak_shop_kkumz_live_01}
-    shop-secret-key: ${KKUMZ_SHOP_SECRET_KEY:sk_shop_kkumz_secret_2026_prod_88}
+    shop-access-key: ${KKUMZ_SHOP_ACCESS_KEY:}
+    shop-secret-key: ${KKUMZ_SHOP_SECRET_KEY:}
     crawl-base-url: ${KKUMZ_CRAWL_BASE_URL:http://localhost:8095}
     crawl-internal-token: ${KKUMZ_CRAWL_INTERNAL_TOKEN:}
-  cross-db:
-    shop-url: ${KKUMZ_SHOP_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/sync_shop?currentSchema=public&stringtype=unspecified}
-    cms-url: ${KKUMZ_CMS_DB_URL:jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/sync_cms?currentSchema=public&stringtype=unspecified}
-    username: ${SPRING_DATASOURCE_USERNAME:${DB_USERNAME:syncadmin}}
-    password: ${SPRING_DATASOURCE_PASSWORD:${DB_PASSWORD:syncpass}}
   ai:
     llm:
       base-url: ${SYNC_LLM_GATEWAY_URL:http://localhost:8080/v1}
-      api-key: ${SYNC_LLM_API_KEY:sk-kkumz-local-key-1010}
+      api-key: ${SYNC_LLM_API_KEY:}
       model: ${SYNC_LLM_MODEL:morph-glm53flash}
       vision-model: ${SYNC_LLM_VISION_MODEL:morph-glm53flash}
       image-model: ${SYNC_LLM_IMAGE_MODEL:gemini-2.5-flash-image}
@@ -48,7 +43,7 @@ agentscope:
   llm:
     provider: ${LLM_PROVIDER:syncllm}
     gateway-url: ${SYNC_LLM_GATEWAY_URL:http://localhost:8080/v1}
-    api-key: ${SYNC_LLM_API_KEY:sk-kkumz-local-key-1010}
+    api-key: ${SYNC_LLM_API_KEY:}
     model-name: ${SYNC_LLM_MODEL:morph-glm53flash}
     timeout-seconds: 120
     max-retries: 3
@@ -57,4 +52,4 @@ sync:
     captcha-enabled: ${SYNC_AUTH_CAPTCHA_ENABLED:false}
   security:
     encryption:
-      master-key: ${ENCRYPTION_MASTER_KEY:${SYNC_ENCRYPT_SALT:SyncSeriesSecretSalt@2026}}
+      master-key: ${ENCRYPTION_MASTER_KEY:${SYNC_ENCRYPT_SALT:}}

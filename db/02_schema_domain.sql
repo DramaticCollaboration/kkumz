@@ -229,6 +229,7 @@ CREATE TABLE kkumz_moderation_report (
     status VARCHAR(32) NOT NULL DEFAULT 'PENDING',
     action_taken VARCHAR(255),
     moderator_username VARCHAR(64),
+    ai_triage_json JSONB,
     resolved_at TIMESTAMP WITH TIME ZONE,
     created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

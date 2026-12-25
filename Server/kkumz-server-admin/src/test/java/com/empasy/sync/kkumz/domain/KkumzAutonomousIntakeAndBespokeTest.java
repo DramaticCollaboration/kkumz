@@ -46,7 +46,7 @@ class KkumzAutonomousIntakeAndBespokeTest {
     void setUp() {
         jdbcTemplate = Mockito.mock(JdbcTemplate.class);
         aiGateway = Mockito.mock(KkumzAiGatewayService.class);
-        kkumzService = new KkumzService(jdbcTemplate, new ObjectMapper(), null);
+        kkumzService = new KkumzService(jdbcTemplate, new ObjectMapper(), null, null, null);
         ReflectionTestUtils.setField(kkumzService, "aiGatewayService", aiGateway);
         ReflectionTestUtils.setField(kkumzService, "storageUploadDir", tempDir.toString());
         ReflectionTestUtils.setField(kkumzService, "storagePublicPrefix", "/api/v1/kkumz/assets/files");

@@ -1,10 +1,13 @@
 package com.empasy.sync.kkumz.domain;
 
+import com.empasy.sync.core.common.config.SystemConfigHolder;
+import com.empasy.sync.core.prompt.dto.SysPromptRenderResultDTO;
 import com.empasy.sync.core.security.CanonicalPathValidator;
 import com.empasy.sync.kkumz.domain.KkumzAiGatewayService.GeneratedImageResult;
 import com.empasy.sync.kkumz.domain.KkumzDTO.GenerateSiteImageRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.type.TypeReference;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -138,7 +141,7 @@ class KkumzImageGenerationSupport {
 
         // 1. 히어로 메인 배너 이미지
         String currentHero = String.valueOf(layoutSchema.getOrDefault("heroBannerImage", "")).trim();
-        boolean needsHero = forceRegenerate || currentHero.isBlank() || isMismatchedLegacyStudioPhoto(currentHero, category);
+        boolean needsHero = forceRegenerate || currentHero.isBlank();
         if (needsHero) {
             String customHeroPrompt = String.valueOf(layoutSchema.getOrDefault("heroImagePrompt", "")).trim();
             String heroPrompt = buildHeroVisualPrompt(brandName, category, brandSlogan, themeArchetype, customHeroPrompt);
@@ -153,8 +156,6 @@ class KkumzImageGenerationSupport {
                             "title", brandName,
                             "sub", brandSlogan != null ? brandSlogan : category
                     ));
-                    syncShopHomeBanner(shopSiteId, brandName, heroUrl);
-                    syncCmsHomeBanner(cmsSiteId, brandName, heroUrl);
                     generatedGallery.add(asset);
                 } catch (Exception e) {
                     log.warn("[KkumzImageGen] 히어로 배너 AI 이미지 생성 생략 (brand={}): {}", brandName, e.getMessage());
@@ -168,7 +169,7 @@ class KkumzImageGenerationSupport {
             for (int i = 0; i < limit; i++) {
                 Map<String, Object> prod = products.get(i);
                 String curPic = String.valueOf(prod.getOrDefault("pic", "")).trim();
-                boolean needsProdImg = forceRegenerate || curPic.isBlank() || isMismatchedLegacyStudioPhoto(curPic, category);
+                boolean needsProdImg = forceRegenerate || curPic.isBlank();
                 if (!needsProdImg) {
                     continue;
                 }
@@ -184,7 +185,6 @@ class KkumzImageGenerationSupport {
                         String imgUrl = String.valueOf(asset.get("fileUrl"));
                         prod.put("pic", imgUrl);
                         prod.put("imageUrl", imgUrl);
-                        syncShopProductImage(shopSiteId, prod, imgUrl);
                         generatedGallery.add(asset);
                     } catch (Exception e) {
                         log.warn("[KkumzImageGen] 상품 AI 이미지 생성 생략 (item={}): {}", prodName, e.getMessage());
@@ -199,7 +199,7 @@ class KkumzImageGenerationSupport {
             for (int i = 0; i < limit; i++) {
                 Map<String, Object> art = articles.get(i);
                 String curCover = String.valueOf(art.getOrDefault("cover", "")).trim();
-                boolean needsArtImg = forceRegenerate || curCover.isBlank() || isMismatchedLegacyStudioPhoto(curCover, category);
+                boolean needsArtImg = forceRegenerate || curCover.isBlank();
                 if (!needsArtImg) {
                     continue;
                 }
@@ -215,7 +215,6 @@ class KkumzImageGenerationSupport {
                         String imgUrl = String.valueOf(asset.get("fileUrl"));
                         art.put("cover", imgUrl);
                         art.put("thumbnailUrl", imgUrl);
-                        syncCmsArticleCover(cmsSiteId, artTitle, imgUrl);
                     } catch (Exception e) {
                         log.warn("[KkumzImageGen] 매거진 커버 AI 이미지 생성 생략 (title={}): {}", artTitle, e.getMessage());
                     }
@@ -330,16 +329,12 @@ class KkumzImageGenerationSupport {
         if ("HERO".equals(targetType)) {
             layout.put("heroBannerImage", fileUrl);
             layout.put("heroBannerCaption", Map.of("title", caption, "sub", brandSlogan));
-            syncShopHomeBanner(shopSiteId, brandName, fileUrl);
-            syncCmsHomeBanner(cmsSiteId, brandName, fileUrl);
         } else if ("PRODUCT".equals(targetType) && targetProduct != null) {
             targetProduct.put("pic", fileUrl);
             targetProduct.put("imageUrl", fileUrl);
-            syncShopProductImage(shopSiteId, targetProduct, fileUrl);
         } else if ("ARTICLE".equals(targetType) && targetArticle != null) {
             targetArticle.put("cover", fileUrl);
             targetArticle.put("thumbnailUrl", fileUrl);
-            syncCmsArticleCover(cmsSiteId, String.valueOf(targetArticle.getOrDefault("title", "")), fileUrl);
         }
 
         int nextVer = currentVer + 1;
@@ -382,19 +377,15 @@ class KkumzImageGenerationSupport {
             String themeArchetype,
             String aiPromptHint
     ) {
-        String mood = resolveMoodDirective(themeArchetype);
+        String promptCore;
         if (aiPromptHint != null && !aiPromptHint.isBlank()) {
-            return aiPromptHint.trim()
-                    + ". " + mood
-                    + ", wide horizontal 16:9 editorial hero banner composition, photorealistic commercial photography, no text, no letters, no watermark, no logos.";
+            promptCore = aiPromptHint.trim();
+        } else {
+            String subject = (category != null && !category.isBlank()) ? category : brandName;
+            String detail = (brandSlogan != null && !brandSlogan.isBlank()) ? (" — " + brandSlogan) : "";
+            promptCore = brandName + " (" + subject + detail + ")";
         }
-        String subject = (category != null && !category.isBlank()) ? category : brandName;
-        String detail = (brandSlogan != null && !brandSlogan.isBlank()) ? (" — " + brandSlogan) : "";
-        return "Photorealistic luxury editorial hero banner photograph for Korean brand '" + brandName
-                + "' specializing in " + subject + detail
-                + ". Showcase authentic hero products and signature craft atmosphere on a clean, refined tabletop or studio scene. "
-                + mood
-                + ", wide 16:9 composition, shallow depth of field, ultra-sharp commercial photography, strictly no text, no typography, no watermark, no logos.";
+        return renderVisualPromptTemplate("KKUMZ_VISUAL_HERO_PROMPT", promptCore, resolveMoodDirective(themeArchetype));
     }
 
     String buildProductVisualPrompt(
@@ -405,18 +396,15 @@ class KkumzImageGenerationSupport {
             String themeArchetype,
             String aiPromptHint
     ) {
-        String mood = resolveMoodDirective(themeArchetype);
+        String promptCore;
         if (aiPromptHint != null && !aiPromptHint.isBlank()) {
-            return aiPromptHint.trim()
-                    + ". " + mood
-                    + ", centered 4:3 commercial studio product photography, ultra crisp lighting, no text, no price tags, no watermark.";
+            promptCore = aiPromptHint.trim();
+        } else {
+            String subject = productName + (productSubTitle != null && !productSubTitle.isBlank() ? " (" + productSubTitle + ")" : "");
+            String domain = (category != null && !category.isBlank()) ? category : brandName;
+            promptCore = subject + " — " + domain;
         }
-        String subject = productName + (productSubTitle != null && !productSubTitle.isBlank() ? " (" + productSubTitle + ")" : "");
-        return "Photorealistic commercial studio product photography of '" + subject
-                + "' for a Korean " + (category != null && !category.isBlank() ? category : brandName)
-                + " store. Styled artfully on natural ceramic, wood, or stone surface with appetizing natural studio lighting. "
-                + mood
-                + ", clean 4:3 framing, ultra detailed texture, strictly no text, no labels, no watermark.";
+        return renderVisualPromptTemplate("KKUMZ_VISUAL_PRODUCT_PROMPT", promptCore, resolveMoodDirective(themeArchetype));
     }
 
     String buildArticleVisualPrompt(
@@ -427,50 +415,51 @@ class KkumzImageGenerationSupport {
             String themeArchetype,
             String aiPromptHint
     ) {
-        String mood = resolveMoodDirective(themeArchetype);
+        String promptCore;
         if (aiPromptHint != null && !aiPromptHint.isBlank()) {
-            return aiPromptHint.trim()
-                    + ". " + mood
-                    + ", editorial magazine 16:9 photography, natural storytelling light, no text, no watermark.";
+            promptCore = aiPromptHint.trim();
+        } else {
+            String domain = (category != null && !category.isBlank()) ? category : brandName;
+            String safeSummary = summary != null && !summary.isBlank() ? " (" + summary.trim() + ")" : "";
+            promptCore = title + " — " + domain + safeSummary;
         }
-        return "Editorial lifestyle magazine photograph illustrating '" + title
-                + "' for a Korean " + (category != null && !category.isBlank() ? category : brandName)
-                + " brand (" + (summary != null ? summary : "") + "). "
-                + mood
-                + ", warm candid craft atmosphere, 16:9 horizontal framing, strictly no text, no watermark.";
+        return renderVisualPromptTemplate("KKUMZ_VISUAL_ARTICLE_PROMPT", promptCore, resolveMoodDirective(themeArchetype));
+    }
+
+    private String renderVisualPromptTemplate(String promptCode, String promptCore, String moodDirective) {
+        SysPromptRenderResultDTO rendered = root.ensureAiGateway().renderPromptByCode(
+                promptCode,
+                Map.of(
+                        "promptCore", promptCore != null ? promptCore : "",
+                        "moodDirective", moodDirective != null ? moodDirective : ""
+                )
+        );
+        String userPrompt = rendered.getRenderedUserPrompt() != null ? rendered.getRenderedUserPrompt().trim() : "";
+        if (!userPrompt.isBlank()) {
+            return userPrompt;
+        }
+        String sysPrompt = rendered.getRenderedSystemPrompt() != null ? rendered.getRenderedSystemPrompt().trim() : "";
+        if (!sysPrompt.isBlank()) {
+            return sysPrompt;
+        }
+        throw new IllegalStateException("비주얼 이미지 프롬프트 템플릿(" + promptCode + ") 렌더링 결과가 비어 있습니다.");
     }
 
     private String resolveMoodDirective(String themeArchetype) {
-        String arch = themeArchetype != null ? themeArchetype.trim().toUpperCase(Locale.ROOT) : "";
-        return switch (arch) {
-            case "DARK_TECH_SHOWCASE" -> "sleek obsidian dark studio lighting, precision matte anodized texture, subtle rim light";
-            case "COMMUNITY_KINETIC" -> "bright energetic natural daylight, crisp modern editorial contrast, authentic motion";
-            case "SCENIC_HOSPITALITY" -> "serene sunlit natural scenery, warm wood and stone textures, peaceful organic atmosphere";
-            case "MAGAZINE_HYBRID" -> "warm Kinfolk-inspired daylight editorial styling, refined tactile linen and stoneware";
-            default -> "warm gallery-grade natural studio lighting, refined tactile organic surfaces, high-end Korean D2C aesthetic";
-        };
-    }
-
-    private boolean isMismatchedLegacyStudioPhoto(String url, String category) {
-        if (url == null || !url.startsWith("/images/studio/")) {
-            return false;
-        }
-        Map<String, Object> validCurated = root.accessMeta().resolveCuratedMediaForCategory(category);
-        if (validCurated.isEmpty()) {
-            return true;
-        }
-        String curatedHero = String.valueOf(validCurated.getOrDefault("hero", ""));
-        if (url.equals(curatedHero)) {
-            return false;
-        }
-        if (validCurated.get("items") instanceof List<?> items) {
-            for (Object it : items) {
-                if (url.equals(String.valueOf(it))) {
-                    return false;
+        String arch = themeArchetype != null ? themeArchetype.trim().toUpperCase(Locale.ROOT) : "DEFAULT";
+        String moodJson = SystemConfigHolder.getValue("kkumz.visual.archetype-moods-json", "");
+        if (moodJson != null && !moodJson.isBlank()) {
+            try {
+                Map<String, String> moodMap = root.objectMapper().readValue(moodJson, new TypeReference<Map<String, String>>() {});
+                String matched = moodMap.getOrDefault(arch, moodMap.get("DEFAULT"));
+                if (matched != null && !matched.isBlank()) {
+                    return matched.trim();
                 }
+            } catch (Exception e) {
+                throw new IllegalStateException("kkumz.visual.archetype-moods-json 설정 파싱에 실패했습니다.", e);
             }
         }
-        return true;
+        return arch;
     }
 
     private String resolveExtensionFromMime(String mimeType) {
@@ -482,95 +471,5 @@ class KkumzImageGenerationSupport {
             return "webp";
         }
         return "png";
-    }
-
-    private void syncShopHomeBanner(Long shopSiteId, String brandName, String imageUrl) {
-        if (shopSiteId == null || root.shopJdbcTemplate() == null || imageUrl == null || imageUrl.isBlank()) {
-            return;
-        }
-        try {
-            List<Map<String, Object>> existing = root.shopJdbcTemplate().queryForList(
-                    "SELECT id FROM sms_home_advertise WHERE site_id = ? ORDER BY sort DESC, id ASC LIMIT 1",
-                    shopSiteId
-            );
-            if (!existing.isEmpty()) {
-                Long adId = ((Number) existing.get(0).get("id")).longValue();
-                root.shopJdbcTemplate().update(
-                        "UPDATE sms_home_advertise SET pic = ?, status = 1 WHERE id = ?",
-                        imageUrl, adId
-                );
-            } else {
-                root.shopJdbcTemplate().update("""
-                        INSERT INTO sms_home_advertise (
-                            site_id, name, type, pic, start_time, end_time, status, click_count, order_count, url, note, sort
-                        ) VALUES (?, ?, 1, ?, CURRENT_TIMESTAMP - INTERVAL '1 day', CURRENT_TIMESTAMP + INTERVAL '365 days', 1, 0, 0, '#section-catalog', ?, 100)
-                        """,
-                        shopSiteId, brandName + " 대표 배너", imageUrl, brandName + " 공식 히어로 배너"
-                );
-            }
-        } catch (Exception e) {
-            log.debug("sms_home_advertise 히어로 배너 동기화 생략: {}", e.getMessage());
-        }
-    }
-
-    private void syncCmsHomeBanner(Long cmsSiteId, String brandName, String imageUrl) {
-        if (cmsSiteId == null || root.cmsJdbcTemplate() == null || imageUrl == null || imageUrl.isBlank()) {
-            return;
-        }
-        try {
-            List<Map<String, Object>> existing = root.cmsJdbcTemplate().queryForList(
-                    "SELECT id FROM cms_banner WHERE site_id = ? ORDER BY sort_order ASC, id ASC LIMIT 1",
-                    cmsSiteId.shortValue()
-            );
-            if (!existing.isEmpty()) {
-                Long bId = ((Number) existing.get(0).get("id")).longValue();
-                root.cmsJdbcTemplate().update(
-                        "UPDATE cms_banner SET image_url = ?, status = 1 WHERE id = ?",
-                        imageUrl, bId
-                );
-            }
-        } catch (Exception e) {
-            log.debug("cms_banner 히어로 배너 동기화 생략: {}", e.getMessage());
-        }
-    }
-
-    private void syncShopProductImage(Long shopSiteId, Map<String, Object> prod, String imageUrl) {
-        if (shopSiteId == null || root.shopJdbcTemplate() == null || prod == null || imageUrl == null || imageUrl.isBlank()) {
-            return;
-        }
-        try {
-            if (prod.get("id") instanceof Number idNum) {
-                int updated = root.shopJdbcTemplate().update(
-                        "UPDATE pms_product SET pic = ? WHERE id = ? AND site_id = ?",
-                        imageUrl, idNum.longValue(), shopSiteId
-                );
-                if (updated > 0) {
-                    return;
-                }
-            }
-            String name = String.valueOf(prod.getOrDefault("name", "")).trim();
-            if (!name.isBlank()) {
-                root.shopJdbcTemplate().update(
-                        "UPDATE pms_product SET pic = ? WHERE site_id = ? AND name = ?",
-                        imageUrl, shopSiteId, name
-                );
-            }
-        } catch (Exception e) {
-            log.debug("pms_product 이미지 동기화 생략: {}", e.getMessage());
-        }
-    }
-
-    private void syncCmsArticleCover(Long cmsSiteId, String title, String imageUrl) {
-        if (cmsSiteId == null || root.cmsJdbcTemplate() == null || title == null || title.isBlank() || imageUrl == null || imageUrl.isBlank()) {
-            return;
-        }
-        try {
-            root.cmsJdbcTemplate().update(
-                    "UPDATE cms_content SET cover = ? WHERE site_id = ? AND title = ?",
-                    imageUrl, cmsSiteId.shortValue(), title
-            );
-        } catch (Exception e) {
-            log.debug("cms_content 커버 이미지 동기화 생략: {}", e.getMessage());
-        }
     }
 }

@@ -5,14 +5,10 @@ import com.empasy.sync.core.payment.TossPaymentsClient;
 import com.empasy.sync.kkumz.domain.KkumzDTO.*;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
-import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.ApplicationContext;
-import org.springframework.context.ApplicationContextAware;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -27,63 +23,48 @@ import java.util.concurrent.locks.ReentrantLock;
 /**
  * Kkumz(꿈즈) 핵심 도메인 비즈니스 퍼사드 서비스
  * - AI 브랜드·멀티사이트 빌더 (AgentScope Java + DB 프롬프트 템플릿 기반)
- * - SyncShop / SyncCMS 멀티사이트 실데이터 연동 (실데이터 연동 및 명시적 예외 전파)
+ * - SyncShop / SyncCMS 멀티사이트 표준 REST API 연동 (Fail-Fast 투명 예외 전파)
  * - 창업 쇼케이스 피드, 팀원 모집/지원, 실시간 댓글, Git 연동 및 Admin 백오피스
  * 각 도메인 책임은 동일 패키지의 전담 협력 컴포넌트에 위임합니다.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class KkumzService implements ApplicationContextAware {
+public class KkumzService {
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final ObjectProvider<KkumzAiGatewayService> aiGatewayProvider;
+    private final ObjectProvider<SyncServiceApiClient> syncServiceApiClientProvider;
+    private final ObjectProvider<TossPaymentsClient> tossPaymentsClientProvider;
 
-    private ApplicationContext applicationContext;
-    private volatile TossPaymentsClient tossPaymentsClient;
+    private volatile TossPaymentsClient tossPaymentsClientOverride;
+    private volatile SyncServiceApiClient syncServiceApiClientOverride;
     private KkumzAiGatewayService aiGatewayService;
 
-    @Override
-    public void setApplicationContext(ApplicationContext applicationContext) {
-        this.applicationContext = applicationContext;
+    public void setTossPaymentsClient(TossPaymentsClient tossPaymentsClient) {
+        this.tossPaymentsClientOverride = tossPaymentsClient;
     }
 
-    public void setTossPaymentsClient(TossPaymentsClient tossPaymentsClient) {
-        this.tossPaymentsClient = tossPaymentsClient;
+    public void setSyncServiceApiClient(SyncServiceApiClient syncServiceApiClient) {
+        this.syncServiceApiClientOverride = syncServiceApiClient;
     }
 
     TossPaymentsClient tossPaymentsClient() {
-        TossPaymentsClient current = this.tossPaymentsClient;
-        if (current != null) {
-            return current;
+        TossPaymentsClient override = this.tossPaymentsClientOverride;
+        if (override != null) {
+            return override;
         }
-        if (this.applicationContext != null) {
-            try {
-                current = this.applicationContext.getBean(TossPaymentsClient.class);
-                this.tossPaymentsClient = current;
-                return current;
-            } catch (Exception e) {
-                log.debug("TossPaymentsClient 빈 조회 생략: {}", e.getMessage());
-            }
-        }
-        return null;
+        return this.tossPaymentsClientProvider != null ? this.tossPaymentsClientProvider.getIfAvailable() : null;
     }
 
-    @Setter(onMethod_ = @org.springframework.beans.factory.annotation.Autowired(required = false))
-    private SyncServiceApiClient syncServiceApiClient;
-
-    @Value("${kkumz.cross-db.shop-url:}")
-    private String shopDbUrl;
-
-    @Value("${kkumz.cross-db.cms-url:}")
-    private String cmsDbUrl;
-
-    @Value("${kkumz.cross-db.username:}")
-    private String crossDbUsername;
-
-    @Value("${kkumz.cross-db.password:}")
-    private String crossDbPassword;
+    SyncServiceApiClient syncServiceApiClient() {
+        SyncServiceApiClient override = this.syncServiceApiClientOverride;
+        if (override != null) {
+            return override;
+        }
+        return this.syncServiceApiClientProvider != null ? this.syncServiceApiClientProvider.getIfAvailable() : null;
+    }
 
     @Value("${kkumz.storage.upload-dir:uploads/kkumz}")
     private String storageUploadDir;
@@ -106,9 +87,6 @@ public class KkumzService implements ApplicationContextAware {
     @Value("${kkumz.server.public-base-url:}")
     private String kkumzPublicBaseUrl;
 
-    private JdbcTemplate shopJdbcTemplate;
-    private JdbcTemplate cmsJdbcTemplate;
-
     private final ReentrantLock collaboratorLock = new ReentrantLock();
     private volatile KkumzAccessAndMetadataSupport accessMetaSupport;
     private volatile KkumzIdeaAndSpecSupport ideaSpecSupport;
@@ -123,17 +101,7 @@ public class KkumzService implements ApplicationContextAware {
     private volatile KkumzBespokeSiteSupport bespokeSiteSupport;
 
     @PostConstruct
-    public void initCrossDomainJdbcTemplates() {
-        if (shopDbUrl != null && !shopDbUrl.isBlank() && crossDbUsername != null && !crossDbUsername.isBlank()) {
-            DriverManagerDataSource shopDs = new DriverManagerDataSource(shopDbUrl, crossDbUsername, crossDbPassword);
-            shopDs.setDriverClassName("org.postgresql.Driver");
-            this.shopJdbcTemplate = new JdbcTemplate(shopDs);
-        }
-        if (cmsDbUrl != null && !cmsDbUrl.isBlank() && crossDbUsername != null && !crossDbUsername.isBlank()) {
-            DriverManagerDataSource cmsDs = new DriverManagerDataSource(cmsDbUrl, crossDbUsername, crossDbPassword);
-            cmsDs.setDriverClassName("org.postgresql.Driver");
-            this.cmsJdbcTemplate = new JdbcTemplate(cmsDs);
-        }
+    public void initRuntimeResources() {
         if (this.aiGatewayService == null) {
             KkumzAiGatewayService provided = this.aiGatewayProvider != null ? this.aiGatewayProvider.getIfAvailable() : null;
             this.aiGatewayService = provided != null ? provided : new KkumzAiGatewayService(this.jdbcTemplate, this.objectMapper, null);
@@ -151,18 +119,6 @@ public class KkumzService implements ApplicationContextAware {
 
     ObjectMapper objectMapper() {
         return this.objectMapper;
-    }
-
-    JdbcTemplate shopJdbcTemplate() {
-        return this.shopJdbcTemplate;
-    }
-
-    JdbcTemplate cmsJdbcTemplate() {
-        return this.cmsJdbcTemplate;
-    }
-
-    SyncServiceApiClient syncServiceApiClient() {
-        return this.syncServiceApiClient;
     }
 
     String storageUploadDir() {
@@ -566,12 +522,10 @@ public class KkumzService implements ApplicationContextAware {
         return git().downloadSiteGitArchive(siteIdOrSlug);
     }
 
-    @Transactional
     public Map<String, Object> getSiteRuntime(String siteSlug) {
         return runtime().getSiteRuntime(siteSlug);
     }
 
-    @Transactional
     public Map<String, Object> createCommerceOrder(String siteSlug, CommerceOrderRequest req) {
         return runtime().createCommerceOrder(siteSlug, req);
     }
@@ -580,7 +534,6 @@ public class KkumzService implements ApplicationContextAware {
         return runtime().confirmCommerceOrderPayment(siteSlug, req);
     }
 
-    @Transactional
     public Map<String, Object> submitCmsForm(String siteSlug, CmsFormSubmitRequest req) {
         return runtime().submitCmsForm(siteSlug, req);
     }
@@ -692,7 +645,6 @@ public class KkumzService implements ApplicationContextAware {
         return communityAdmin().listModerationReports(status);
     }
 
-    @Transactional
     public Map<String, Object> createModerationReport(String siteIdOrSlug, CreateReportRequest req) {
         return communityAdmin().createModerationReport(siteIdOrSlug, req);
     }
@@ -721,7 +673,6 @@ public class KkumzService implements ApplicationContextAware {
         return communityAdmin().updateAdminApiKeyStatus(keyId, status);
     }
 
-    @Transactional
     public Map<String, Object> verifyAdminApiKey(String keyId) {
         return communityAdmin().verifyAdminApiKey(keyId);
     }

@@ -513,38 +513,27 @@ class KkumzAccessAndMetadataSupport {
     }
 
     Map<String, String> resolveUserIdentity(String requestedUsername, String requestedDisplayName) {
-        if (requestedUsername != null && !requestedUsername.isBlank()) {
-            String uname = requestedUsername.trim();
-            if (requestedDisplayName != null && !requestedDisplayName.isBlank()) {
-                return Map.of("username", uname, "realname", requestedDisplayName.trim());
+        if (requestedUsername == null || requestedUsername.isBlank()) {
+            if (isHttpRequestActive()) {
+                throw new SecurityException("[401] 인증된 사용자 계정(username)이 필요합니다. 먼저 로그인해 주세요.");
             }
-            List<Map<String, Object>> rows = root.jdbcTemplate().queryForList(
-                    "SELECT username, realname FROM sys_user WHERE username = ? AND del_flag = 0 LIMIT 1",
-                    uname
-            );
-            if (!rows.isEmpty()) {
-                return Map.of(
-                        "username", String.valueOf(rows.get(0).get("username")),
-                        "realname", String.valueOf(rows.get(0).get("realname"))
-                );
-            }
-            return Map.of("username", uname, "realname", uname);
+            throw new IllegalArgumentException("사용자 계정(username)은 필수입니다.");
         }
-
-        List<Map<String, Object>> defaultRows = root.jdbcTemplate().queryForList(
-                "SELECT username, realname FROM sys_user WHERE del_flag = 0 ORDER BY create_time ASC LIMIT 1"
+        String uname = requestedUsername.trim();
+        if (requestedDisplayName != null && !requestedDisplayName.isBlank()) {
+            return Map.of("username", uname, "realname", requestedDisplayName.trim());
+        }
+        List<Map<String, Object>> rows = root.jdbcTemplate().queryForList(
+                "SELECT username, realname FROM sys_user WHERE username = ? AND del_flag = 0 LIMIT 1",
+                uname
         );
-        if (!defaultRows.isEmpty()) {
-            String uname = String.valueOf(defaultRows.get(0).get("username"));
-            String rname = (requestedDisplayName != null && !requestedDisplayName.isBlank())
-                    ? requestedDisplayName.trim()
-                    : String.valueOf(defaultRows.get(0).get("realname"));
-            return Map.of("username", uname, "realname", rname);
+        if (!rows.isEmpty()) {
+            return Map.of(
+                    "username", String.valueOf(rows.get(0).get("username")),
+                    "realname", String.valueOf(rows.get(0).get("realname"))
+            );
         }
-        String fallbackName = (requestedDisplayName != null && !requestedDisplayName.isBlank())
-                ? requestedDisplayName.trim()
-                : "admin";
-        return Map.of("username", "admin", "realname", fallbackName);
+        return Map.of("username", uname, "realname", uname);
     }
 
     Map<String, Object> findSiteByIdOrSlug(String siteIdOrSlug) {

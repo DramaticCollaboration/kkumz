@@ -283,37 +283,11 @@ export function parseHelpRecord(record?: Partial<SysPageHelpModel> | null) {
 }
 
 const APP_CODE_FOLDER_MAP: Record<string, string> = {
-  SYNCWATCH: 'sync-watch',
-  SYNCAPIM: 'sync-apim',
-  SYNCVERSE: 'sync-verse',
-  SYNCVERSE_USER: 'sync-verse',
-  SYNCBOOT: 'sync-boot',
-  SYNCCMS: 'sync-cms',
-  SYNCSHOP: 'sync-shop',
-  SYNCINSIGHT: 'sync-insight',
-  SYNCSDK: 'sync-sdk',
-  SYNCLLM: 'sync-llm',
-  SYNCOPS: 'sync-ops',
-  SYNCCRAWL: 'sync-crawl',
-  SYNC_ETA: 'sync-eta',
-  SYNCETA: 'sync-eta',
-  TODAYCARE: 'today-care',
-  AWESOMEFIT: 'awesome-fit',
   KKUMZ: 'kkumz',
 };
 
 const ROUTE_SCREEN_INDEX_MAP: Record<string, number> = {
   '/dashboard/analysis': 1,
-  '/dashboard/overview': 1,
-  '/executive/dashboard': 1,
-  '/ecommerce/dashboard': 1,
-  '/eta/dashboard': 1,
-  '/today-care/macro-dashboard': 1,
-  '/watch/advisories': 2,
-  '/watch/feeds': 2,
-  '/watch/verse-rules': 3,
-  '/watch/apim-rules': 3,
-  '/watch/dispatches': 4,
 };
 
 export function resolveGuideScreenshotUrl(

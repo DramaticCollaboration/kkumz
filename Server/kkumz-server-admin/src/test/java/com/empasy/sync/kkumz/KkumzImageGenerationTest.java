@@ -1,5 +1,8 @@
 package com.empasy.sync.kkumz;
 
+import com.empasy.sync.core.prompt.dto.SysPromptDTO;
+import com.empasy.sync.core.prompt.service.SystemPromptHolder;
+import com.empasy.sync.kkumz.common.LlmGatewayException;
 import com.empasy.sync.kkumz.domain.KkumzAiGatewayService;
 import com.empasy.sync.kkumz.domain.KkumzAiGatewayService.GeneratedImageResult;
 import com.sun.net.httpserver.HttpServer;
@@ -16,6 +19,7 @@ import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -41,6 +45,7 @@ class KkumzImageGenerationTest {
 
     @AfterEach
     void tearDown() {
+        SystemPromptHolder.clearBuiltInCatalog();
         if (mockGateway != null) {
             mockGateway.stop(0);
         }
@@ -132,8 +137,31 @@ class KkumzImageGenerationTest {
             }
         });
 
-        IllegalStateException ex = assertThrows(IllegalStateException.class,
+        LlmGatewayException ex = assertThrows(LlmGatewayException.class,
                 () -> gatewayService.generateImage("Hanwoo steak", "1024x768", null));
         assertTrue(ex.getMessage().contains("HTTP 502"));
+    }
+
+    @Test
+    @DisplayName("비주얼 프롬프트는 sys_prompt_template(SystemPromptHolder)에서 로드되며 미등록 시 Fail-Fast 예외를 발생시켜야 함")
+    void testVisualPromptTemplatesLoadedFromSystemPromptHolderWithFailFast() {
+        SystemPromptHolder.registerBuiltIn(SysPromptDTO.builder()
+                .promptCode("KKUMZ_VISUAL_HERO_PROMPT")
+                .category("VISUAL_PROMPT")
+                .status("ACTIVE")
+                .systemPrompt("Hero prompt system")
+                .userPromptTemplate("{{promptCore}}. {{moodDirective}}, 16:9 no watermark.")
+                .build());
+
+        var rendered = gatewayService.renderPromptByCode(
+                "KKUMZ_VISUAL_HERO_PROMPT",
+                Map.of("promptCore", "Jeju Matcha Atelier", "moodDirective", "warm studio lighting")
+        );
+        assertEquals("Jeju Matcha Atelier. warm studio lighting, 16:9 no watermark.", rendered.getRenderedUserPrompt());
+
+        assertThrows(IllegalStateException.class, () -> gatewayService.renderPromptByCode(
+                "KKUMZ_VISUAL_MISSING_PROMPT",
+                Map.of("promptCore", "Test")
+        ));
     }
 }

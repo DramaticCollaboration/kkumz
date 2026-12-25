@@ -1,6 +1,8 @@
 package com.empasy.sync.kkumz.domain;
 
 import com.empasy.sync.core.common.config.SystemConfigHolder;
+import com.empasy.sync.core.prompt.service.SystemPromptHolder;
+import com.empasy.sync.core.prompt.service.SystemPromptService;
 import com.empasy.sync.kkumz.domain.KkumzDTO.*;
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -9,9 +11,14 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import tools.jackson.core.type.TypeReference;
 import static com.empasy.sync.kkumz.domain.KkumzJsonAndTextUtils.*;
 
 /**
@@ -20,6 +27,15 @@ import static com.empasy.sync.kkumz.domain.KkumzJsonAndTextUtils.*;
 @Slf4j
 @RequiredArgsConstructor
 class KkumzCommunityAndAdminSupport {
+
+    private static final Set<String> VALID_TRIAGE_SEVERITIES = Set.of("LOW", "MEDIUM", "HIGH", "CRITICAL");
+    private static final Set<String> VALID_TRIAGE_ACTIONS = Set.of("DISMISS", "WARN", "HIDE_CONTENT", "REVIEW_FOR_SUSPENSION");
+
+    private static final ExecutorService MODERATION_TRIAGE_EXECUTOR = Executors.newFixedThreadPool(2, r -> {
+        Thread t = new Thread(r, "kkumz-moderation-triage");
+        t.setDaemon(true);
+        return t;
+    });
 
     private final KkumzService root;
 
@@ -83,12 +99,15 @@ class KkumzCommunityAndAdminSupport {
 
         List<Map<String, Object>> rawSites = root.jdbcTemplate().queryForList(sql.toString(), params.toArray());
         List<Map<String, Object>> sites = new ArrayList<>();
+        List<String> publishedSiteIds = new ArrayList<>();
         String currentUser = root.accessMeta().resolveCurrentUsernameFromRequest();
-        for (Map<String, Object> item : rawSites) {
+        for (Map<String, Object> rawItem : rawSites) {
+            Map<String, Object> item = new LinkedHashMap<>(rawItem);
             if (!root.accessMeta().isSitePubliclyPublished(item)) {
                 continue;
             }
             String sId = String.valueOf(item.get("id"));
+            publishedSiteIds.add(sId);
             String ownerUser = item.get("ownerUsername") != null ? String.valueOf(item.get("ownerUsername")).trim() : "";
             boolean isOwner = currentUser != null && !currentUser.isBlank() && currentUser.equalsIgnoreCase(ownerUser);
             boolean canEdit = isOwner || (currentUser != null && !currentUser.isBlank() && root.accessMeta().canEditSite(item, currentUser));
@@ -101,12 +120,96 @@ class KkumzCommunityAndAdminSupport {
             item.put("hasUnpublishedChanges", pubVer != null && activeVer > pubVer);
             item.put("tags", parseJsonList(String.valueOf(item.remove("tagsJson"))));
             item.put("designTokens", parseJsonObject(String.valueOf(item.remove("designTokensJson"))));
-            item.put("openRecruits", listSiteRecruitsInternal(sId));
-            item.put("teamMembers", listSiteTeamMembersInternal(sId));
-            item.put("recentComments", listSiteCommentsInternal(sId));
             sites.add(item);
         }
+
+        if (!publishedSiteIds.isEmpty()) {
+            Map<String, List<Map<String, Object>>> recruitsBySite = batchLoadRecruitsBySiteIds(publishedSiteIds);
+            Map<String, List<Map<String, Object>>> membersBySite = batchLoadTeamMembersBySiteIds(publishedSiteIds);
+            Map<String, List<Map<String, Object>>> commentsBySite = batchLoadCommentsBySiteIds(publishedSiteIds);
+            for (Map<String, Object> item : sites) {
+                String sId = String.valueOf(item.get("id"));
+                item.put("openRecruits", recruitsBySite.getOrDefault(sId, List.of()));
+                item.put("teamMembers", membersBySite.getOrDefault(sId, List.of()));
+                item.put("recentComments", commentsBySite.getOrDefault(sId, List.of()));
+            }
+        }
         return sites;
+    }
+
+    private Map<String, List<Map<String, Object>>> batchLoadRecruitsBySiteIds(List<String> siteIds) {
+        String placeholders = String.join(",", Collections.nCopies(siteIds.size(), "?"));
+        List<Map<String, Object>> rows = root.jdbcTemplate().queryForList("""
+                SELECT id,
+                       site_id AS "siteId",
+                       position_role AS "positionRole",
+                       title,
+                       description,
+                       required_skills_json::text AS "requiredSkillsJson",
+                       headcount,
+                       recruited_count AS "recruitedCount",
+                       status,
+                       created_at AS "createdAt"
+                FROM kkumz_team_recruit
+                WHERE site_id IN (""" + placeholders + """
+                )
+                ORDER BY created_at DESC
+                """, siteIds.toArray());
+        Map<String, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
+        for (Map<String, Object> raw : rows) {
+            Map<String, Object> copy = new LinkedHashMap<>(raw);
+            copy.put("requiredSkills", parseJsonList(String.valueOf(copy.remove("requiredSkillsJson"))));
+            grouped.computeIfAbsent(String.valueOf(copy.get("siteId")), k -> new ArrayList<>()).add(copy);
+        }
+        return grouped;
+    }
+
+    private Map<String, List<Map<String, Object>>> batchLoadTeamMembersBySiteIds(List<String> siteIds) {
+        String placeholders = String.join(",", Collections.nCopies(siteIds.size(), "?"));
+        List<Map<String, Object>> rows = root.jdbcTemplate().queryForList("""
+                SELECT id,
+                       site_id AS "siteId",
+                       recruit_id AS "recruitId",
+                       username,
+                       display_name AS "displayName",
+                       member_role AS "memberRole",
+                       position_role AS "positionRole",
+                       join_type AS "joinType",
+                       application_message AS "applicationMessage",
+                       status,
+                       joined_at AS "joinedAt"
+                FROM kkumz_team_member
+                WHERE site_id IN (""" + placeholders + """
+                )
+                ORDER BY CASE WHEN member_role = 'OWNER' THEN 0 ELSE 1 END, joined_at ASC
+                """, siteIds.toArray());
+        Map<String, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows) {
+            grouped.computeIfAbsent(String.valueOf(row.get("siteId")), k -> new ArrayList<>()).add(row);
+        }
+        return grouped;
+    }
+
+    private Map<String, List<Map<String, Object>>> batchLoadCommentsBySiteIds(List<String> siteIds) {
+        String placeholders = String.join(",", Collections.nCopies(siteIds.size(), "?"));
+        List<Map<String, Object>> rows = root.jdbcTemplate().queryForList("""
+                SELECT id,
+                       site_id AS "siteId",
+                       username,
+                       display_name AS "displayName",
+                       author_role_badge AS "authorRoleBadge",
+                       content,
+                       created_at AS "createdAt"
+                FROM kkumz_feed_comment
+                WHERE site_id IN (""" + placeholders + """
+                )
+                ORDER BY created_at DESC
+                """, siteIds.toArray());
+        Map<String, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows) {
+            grouped.computeIfAbsent(String.valueOf(row.get("siteId")), k -> new ArrayList<>()).add(row);
+        }
+        return grouped;
     }
 
     Map<String, Object> toggleSiteLike(String siteIdOrSlug, String username) {
@@ -443,31 +546,50 @@ class KkumzCommunityAndAdminSupport {
     }
 
     Map<String, Object> getAdminDashboardSummary() {
-        Integer totalIdeas = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_idea", Integer.class);
-        Integer publishedIdeas = root.jdbcTemplate().queryForObject(
-                "SELECT COUNT(*) FROM kkumz_idea WHERE status IN ('PUBLISHED', 'DEPLOYED', 'ACTIVE')", Integer.class);
-        Integer totalSites = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_site", Integer.class);
-        Integer activeSites = root.jdbcTemplate().queryForObject(
-                "SELECT COUNT(*) FROM kkumz_site WHERE status IN ('ACTIVE', 'PUBLISHED')", Integer.class);
-        Integer totalViews = root.jdbcTemplate().queryForObject(
-                "SELECT COALESCE(SUM(view_count), 0)::int FROM kkumz_site", Integer.class);
-        Integer totalLikes = root.jdbcTemplate().queryForObject(
-                "SELECT COALESCE(SUM(like_count), 0)::int FROM kkumz_site", Integer.class);
-        Integer totalBuilds = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_build_job", Integer.class);
-        Integer successBuilds = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_build_job WHERE status = 'SUCCESS'", Integer.class);
-        Integer aiHealedBuilds = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_build_job WHERE ai_patch_applied = TRUE", Integer.class);
-        Integer openRecruits = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_team_recruit WHERE status = 'OPEN'", Integer.class);
-        Integer activeTeamMembers = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_team_member WHERE status = 'ACTIVE'", Integer.class);
-        Integer totalReports = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_moderation_report", Integer.class);
-        Integer pendingReports = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_moderation_report WHERE status = 'PENDING'", Integer.class);
-        Integer totalComments = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_feed_comment", Integer.class);
-        Integer activePrompts = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_ai_prompt_template WHERE status = 'ACTIVE'", Integer.class);
-        Integer totalNameSuggestions = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_name_suggestion", Integer.class);
-        Integer totalLogoSuggestions = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_logo_suggestion", Integer.class);
-        Integer totalScreenSpecs = root.jdbcTemplate().queryForObject("SELECT COUNT(*) FROM kkumz_screen_spec", Integer.class);
-        Integer specVersionCount = root.jdbcTemplate().queryForObject(
-                "SELECT COUNT(*) FROM kkumz_idea WHERE spec_markdown IS NOT NULL AND TRIM(spec_markdown) <> ''", Integer.class);
-        Integer avgBuildDurationMs = root.jdbcTemplate().queryForObject("SELECT COALESCE(ROUND(AVG(duration_ms))::int, 0) FROM kkumz_build_job", Integer.class);
+        Map<String, Object> kpiRow = root.jdbcTemplate().queryForMap("""
+                SELECT
+                    (SELECT COUNT(*) FROM kkumz_idea) AS "totalIdeas",
+                    (SELECT COUNT(*) FROM kkumz_idea WHERE status IN ('PUBLISHED', 'DEPLOYED', 'ACTIVE')) AS "publishedIdeas",
+                    (SELECT COUNT(*) FROM kkumz_idea WHERE spec_markdown IS NOT NULL AND TRIM(spec_markdown) <> '') AS "specVersionCount",
+                    (SELECT COUNT(*) FROM kkumz_site) AS "totalSites",
+                    (SELECT COUNT(*) FROM kkumz_site WHERE status IN ('ACTIVE', 'PUBLISHED')) AS "activeSites",
+                    (SELECT COALESCE(SUM(view_count), 0)::int FROM kkumz_site) AS "totalViews",
+                    (SELECT COALESCE(SUM(like_count), 0)::int FROM kkumz_site) AS "totalLikes",
+                    (SELECT COUNT(*) FROM kkumz_build_job) AS "totalBuilds",
+                    (SELECT COUNT(*) FROM kkumz_build_job WHERE status = 'SUCCESS') AS "successBuilds",
+                    (SELECT COUNT(*) FROM kkumz_build_job WHERE ai_patch_applied = TRUE) AS "aiHealedBuilds",
+                    (SELECT COALESCE(ROUND(AVG(duration_ms))::int, 0) FROM kkumz_build_job) AS "avgBuildDurationMs",
+                    (SELECT COUNT(*) FROM kkumz_team_recruit WHERE status = 'OPEN') AS "openRecruits",
+                    (SELECT COUNT(*) FROM kkumz_team_member WHERE status = 'ACTIVE') AS "activeTeamMembers",
+                    (SELECT COUNT(*) FROM kkumz_moderation_report) AS "totalReports",
+                    (SELECT COUNT(*) FROM kkumz_moderation_report WHERE status = 'PENDING') AS "pendingReports",
+                    (SELECT COUNT(*) FROM kkumz_feed_comment) AS "totalComments",
+                    (SELECT COUNT(*) FROM sys_prompt_template WHERE app_code = 'KKUMZ' AND status = 'ACTIVE' AND del_flag = 0) AS "activePrompts",
+                    (SELECT COUNT(*) FROM kkumz_name_suggestion) AS "totalNameSuggestions",
+                    (SELECT COUNT(*) FROM kkumz_logo_suggestion) AS "totalLogoSuggestions",
+                    (SELECT COUNT(*) FROM kkumz_screen_spec) AS "totalScreenSpecs"
+                """);
+
+        int totalIdeas = toIntMetric(kpiRow, "totalIdeas");
+        int publishedIdeas = toIntMetric(kpiRow, "publishedIdeas");
+        int totalSites = toIntMetric(kpiRow, "totalSites");
+        int activeSites = toIntMetric(kpiRow, "activeSites");
+        int totalViews = toIntMetric(kpiRow, "totalViews");
+        int totalLikes = toIntMetric(kpiRow, "totalLikes");
+        int totalB = toIntMetric(kpiRow, "totalBuilds");
+        int succB = toIntMetric(kpiRow, "successBuilds");
+        int aiHealedBuilds = toIntMetric(kpiRow, "aiHealedBuilds");
+        int openRecruits = toIntMetric(kpiRow, "openRecruits");
+        int activeTeamMembers = toIntMetric(kpiRow, "activeTeamMembers");
+        int reportTotal = toIntMetric(kpiRow, "totalReports");
+        int reportPending = toIntMetric(kpiRow, "pendingReports");
+        int totalComments = toIntMetric(kpiRow, "totalComments");
+        int activePrompts = toIntMetric(kpiRow, "activePrompts");
+        int namingCnt = toIntMetric(kpiRow, "totalNameSuggestions");
+        int logoCnt = toIntMetric(kpiRow, "totalLogoSuggestions");
+        int screenSpecCnt = toIntMetric(kpiRow, "totalScreenSpecs");
+        int specVerCnt = toIntMetric(kpiRow, "specVersionCount");
+        int avgBuildDurationMs = toIntMetric(kpiRow, "avgBuildDurationMs");
 
         List<Map<String, Object>> bySiteType = root.jdbcTemplate().queryForList("""
                 SELECT site_type AS "siteType",
@@ -487,26 +609,16 @@ class KkumzCommunityAndAdminSupport {
                 ORDER BY "count" DESC
                 """);
 
-        List<Map<String, Object>> recentBuilds = listAdminBuilds(null, null);
-        List<Map<String, Object>> recentReports = listModerationReports(null);
-        List<Map<String, Object>> recentIdeas = listAdminIdeas(null, null, null);
-        List<Map<String, Object>> topSites = listAdminSites(null, null, null);
+        List<Map<String, Object>> recentBuilds = listAdminBuilds(null, null, 5);
+        List<Map<String, Object>> recentReports = listModerationReports(null, 5);
+        List<Map<String, Object>> recentIdeas = listAdminIdeas(null, null, null, 5);
+        List<Map<String, Object>> topSites = listAdminSites(null, null, null, 5);
 
-        int totalB = totalBuilds != null ? totalBuilds : 0;
-        int succB = successBuilds != null ? successBuilds : 0;
         int buildSuccessRate = totalB > 0 ? Math.round((succB * 100.0f) / totalB) : 100;
-        int namingCnt = totalNameSuggestions != null ? totalNameSuggestions : 0;
-        int logoCnt = totalLogoSuggestions != null ? totalLogoSuggestions : 0;
-        int screenSpecCnt = totalScreenSpecs != null ? totalScreenSpecs : 0;
-        int specVerCnt = specVersionCount != null ? specVersionCount : 0;
         int effectiveSpecCount = screenSpecCnt > 0 ? screenSpecCnt : specVerCnt;
-        int totalAiGenerations = namingCnt + logoCnt + effectiveSpecCount + (aiHealedBuilds != null ? aiHealedBuilds : 0);
+        int totalAiGenerations = namingCnt + logoCnt + effectiveSpecCount + aiHealedBuilds;
 
-        int siteTotal = totalSites != null ? totalSites : 0;
-        int siteActive = activeSites != null ? activeSites : 0;
-        int reportTotal = totalReports != null ? totalReports : 0;
-        int reportPending = pendingReports != null ? pendingReports : 0;
-        int viewsTotal = totalViews != null ? totalViews : 0;
+        int viewsTotal = totalViews;
         if (viewsTotal == 0 && bySiteType != null) {
             for (Map<String, Object> row : bySiteType) {
                 Object v = row.get("totalViews");
@@ -517,81 +629,96 @@ class KkumzCommunityAndAdminSupport {
         }
 
         Map<String, Object> summary = new LinkedHashMap<>();
-        summary.put("totalIdeas", totalIdeas != null ? totalIdeas : 0);
-        summary.put("publishedIdeas", publishedIdeas != null ? publishedIdeas : siteActive);
-        summary.put("totalSites", siteTotal);
-        summary.put("activeSites", siteActive);
+        summary.put("totalIdeas", totalIdeas);
+        summary.put("publishedIdeas", publishedIdeas > 0 ? publishedIdeas : activeSites);
+        summary.put("totalSites", totalSites);
+        summary.put("activeSites", activeSites);
         summary.put("totalViews", viewsTotal);
-        summary.put("totalLikes", totalLikes != null ? totalLikes : 0);
+        summary.put("totalLikes", totalLikes);
         summary.put("totalBuilds", totalB);
         summary.put("successBuilds", succB);
         summary.put("buildSuccessRate", buildSuccessRate);
-        summary.put("avgBuildDurationMs", avgBuildDurationMs != null ? avgBuildDurationMs : 0);
-        summary.put("aiHealedBuilds", aiHealedBuilds != null ? aiHealedBuilds : 0);
-        summary.put("activePrompts", activePrompts != null ? activePrompts : 0);
+        summary.put("avgBuildDurationMs", avgBuildDurationMs);
+        summary.put("aiHealedBuilds", aiHealedBuilds);
+        summary.put("activePrompts", activePrompts);
         summary.put("totalAiPromptCalls", totalAiGenerations);
         summary.put("namingCount", namingCnt);
         summary.put("logoCount", logoCnt);
         summary.put("specCount", effectiveSpecCount);
         summary.put("screenBlueprintCount", screenSpecCnt);
         summary.put("specVersionCount", specVerCnt);
-        summary.put("openRecruits", openRecruits != null ? openRecruits : 0);
-        summary.put("activeTeamMembers", activeTeamMembers != null ? activeTeamMembers : 0);
+        summary.put("openRecruits", openRecruits);
+        summary.put("activeTeamMembers", activeTeamMembers);
         summary.put("totalReports", Math.max(reportTotal, reportPending));
         summary.put("pendingReports", reportPending);
-        summary.put("totalComments", totalComments != null ? totalComments : 0);
+        summary.put("totalComments", totalComments);
         summary.put("siteTypeDistribution", bySiteType);
         summary.put("deployModeDistribution", byDeployMode);
-        summary.put("recentIdeas", recentIdeas.size() > 5 ? recentIdeas.subList(0, 5) : recentIdeas);
-        summary.put("topSites", topSites.size() > 5 ? topSites.subList(0, 5) : topSites);
-        summary.put("recentBuilds", recentBuilds.size() > 5 ? recentBuilds.subList(0, 5) : recentBuilds);
-        summary.put("recentReports", recentReports.size() > 5 ? recentReports.subList(0, 5) : recentReports);
+        summary.put("recentIdeas", recentIdeas);
+        summary.put("topSites", topSites);
+        summary.put("recentBuilds", recentBuilds);
+        summary.put("recentReports", recentReports);
         return summary;
     }
 
+    private int toIntMetric(Map<String, Object> row, String key) {
+        if (row == null) {
+            return 0;
+        }
+        Object value = row.get(key);
+        return value instanceof Number n ? n.intValue() : 0;
+    }
+
     List<Map<String, Object>> listAdminIdeas(String siteType, String status, String keyword) {
+        return listAdminIdeas(siteType, status, keyword, null);
+    }
+
+    private List<Map<String, Object>> listAdminIdeas(String siteType, String status, String keyword, Integer limit) {
         StringBuilder sql = new StringBuilder("""
-                SELECT id,
-                       author_username AS "authorUsername",
-                       author_display_name AS "authorDisplayName",
-                       title,
-                       prompt_text AS "promptText",
-                       site_type AS "siteType",
-                       category,
-                       tags_json::text AS "tagsJson",
-                       enabled_features_json::text AS "enabledFeaturesJson",
-                       ai_intent_analysis_json::text AS "aiIntentAnalysisJson",
-                       visibility,
-                       current_step AS "currentStep",
-                       selected_brand_name AS "selectedBrandName",
-                       selected_site_slug AS "selectedSiteSlug",
-                       selected_logo_svg AS "selectedLogoSvg",
-                       design_tokens_json::text AS "designTokensJson",
-                       spec_markdown AS "specMarkdown",
-                       screens_json::text AS "screensJson",
-                       status,
-                       created_at AS "createdAt",
-                       updated_at AS "updatedAt"
-                FROM kkumz_idea
+                SELECT i.id,
+                       i.author_username AS "authorUsername",
+                       i.author_display_name AS "authorDisplayName",
+                       i.title,
+                       i.prompt_text AS "promptText",
+                       i.site_type AS "siteType",
+                       i.category,
+                       i.tags_json::text AS "tagsJson",
+                       i.enabled_features_json::text AS "enabledFeaturesJson",
+                       i.ai_intent_analysis_json::text AS "aiIntentAnalysisJson",
+                       i.visibility,
+                       i.current_step AS "currentStep",
+                       i.selected_brand_name AS "selectedBrandName",
+                       i.selected_site_slug AS "selectedSiteSlug",
+                       i.selected_logo_svg AS "selectedLogoSvg",
+                       i.design_tokens_json::text AS "designTokensJson",
+                       i.spec_markdown AS "specMarkdown",
+                       i.screens_json::text AS "screensJson",
+                       i.status,
+                       i.created_at AS "createdAt",
+                       i.updated_at AS "updatedAt"
+                FROM kkumz_idea i
                 WHERE 1=1
                 """);
         List<Object> params = new ArrayList<>();
         if (siteType != null && !siteType.isBlank() && !"ALL".equalsIgnoreCase(siteType)) {
-            sql.append(" AND site_type = ?");
+            sql.append(" AND i.site_type = ?");
             params.add(siteType.trim().toUpperCase(Locale.ROOT));
         }
         if (status != null && !status.isBlank() && !"ALL".equalsIgnoreCase(status)) {
-            sql.append(" AND status = ?");
+            sql.append(" AND i.status = ?");
             params.add(status.trim().toUpperCase(Locale.ROOT));
         }
         if (keyword != null && !keyword.isBlank()) {
-            sql.append(" AND (title ILIKE ? OR prompt_text ILIKE ? OR selected_brand_name ILIKE ?)");
+            sql.append(" AND (i.title ILIKE ? OR i.prompt_text ILIKE ? OR i.selected_brand_name ILIKE ?)");
             String kw = "%" + keyword.trim() + "%";
             params.add(kw);
             params.add(kw);
             params.add(kw);
         }
-        sql.append(" ORDER BY updated_at DESC");
+        sql.append(" ORDER BY i.updated_at DESC");
+        if (limit != null && limit > 0) {
+            sql.append(" LIMIT ").append(limit);
+        }
 
         List<Map<String, Object>> list = root.jdbcTemplate().queryForList(sql.toString(), params.toArray());
         list.forEach(root.accessMeta()::enrichIdeaRow);
@@ -605,37 +732,55 @@ class KkumzCommunityAndAdminSupport {
     List<Map<String, Object>> listAdminPromptTemplates(String stageType) {
         StringBuilder sql = new StringBuilder("""
                 SELECT id,
-                       template_code AS "templateCode",
-                       template_name AS "templateName",
-                       stage_type AS "stageType",
-                       model_name AS "modelName",
+                       prompt_code AS "templateCode",
+                       prompt_name AS "templateName",
+                       category AS "stageType",
+                       COALESCE(model_override, '') AS "modelName",
                        temperature,
                        system_prompt AS "systemPrompt",
                        user_prompt_template AS "userPromptTemplate",
-                       forbidden_words_json::text AS "forbiddenWordsJson",
                        status,
-                       updated_by AS "updatedBy",
-                       updated_at AS "updatedAt"
-                FROM kkumz_ai_prompt_template
+                       COALESCE(update_by, create_by) AS "updatedBy",
+                       COALESCE(update_time, create_time) AS "updatedAt"
+                FROM sys_prompt_template
+                WHERE app_code = 'KKUMZ' AND del_flag = 0
                 """);
         List<Object> params = new ArrayList<>();
         if (stageType != null && !stageType.isBlank() && !"ALL".equalsIgnoreCase(stageType)) {
-            sql.append(" WHERE stage_type = ?");
+            sql.append(" AND category = ?");
             params.add(stageType.trim().toUpperCase(Locale.ROOT));
         }
-        sql.append(" ORDER BY stage_type ASC, template_code ASC");
+        sql.append(" ORDER BY category ASC, prompt_code ASC");
 
         List<Map<String, Object>> list = root.jdbcTemplate().queryForList(sql.toString(), params.toArray());
-        list.forEach(p -> p.put("forbiddenWords", parseJsonList(String.valueOf(p.remove("forbiddenWordsJson")))));
-        return list;
+        Map<String, List<String>> forbiddenByStage = loadStageForbiddenWordsMap();
+        List<Map<String, Object>> result = new ArrayList<>(list.size());
+        for (Map<String, Object> raw : list) {
+            Map<String, Object> item = new LinkedHashMap<>(raw);
+            String st = String.valueOf(item.getOrDefault("stageType", "")).toUpperCase(Locale.ROOT);
+            item.put("forbiddenWords", forbiddenByStage.getOrDefault(st, List.of()));
+            result.add(item);
+        }
+        return result;
+    }
+
+    private Map<String, List<String>> loadStageForbiddenWordsMap() {
+        String rawJson = SystemConfigHolder.getValue("kkumz.ai.stage-forbidden-words-json", "");
+        if (rawJson == null || rawJson.isBlank()) {
+            return Map.of();
+        }
+        try {
+            return root.objectMapper().readValue(rawJson, new TypeReference<Map<String, List<String>>>() {});
+        } catch (Exception e) {
+            log.warn("kkumz.ai.stage-forbidden-words-json 파싱 경고: {}", e.getMessage());
+            return Map.of();
+        }
     }
 
     Map<String, Object> saveAdminPromptTemplate(SavePromptTemplateRequest req) {
         if (req == null || req.getTemplateName() == null || req.getTemplateName().isBlank()) {
             throw new IllegalArgumentException("프롬프트 템플릿 이름(templateName)은 필수입니다.");
         }
-        List<String> words = req.getForbiddenWords() != null ? req.getForbiddenWords() : Collections.emptyList();
-        String forbiddenJson = toJson(words);
         BigDecimal temp = req.getTemperature() != null ? req.getTemperature() : new BigDecimal("0.70");
         String modelName = (req.getModelName() != null && !req.getModelName().isBlank()) ? req.getModelName().trim() : "";
         if (modelName.isBlank()) {
@@ -647,17 +792,18 @@ class KkumzCommunityAndAdminSupport {
         if (req.getId() != null && !req.getId().isBlank()) {
             id = req.getId().trim();
             root.jdbcTemplate().update("""
-                    UPDATE kkumz_ai_prompt_template
-                    SET template_name = ?,
-                        stage_type = COALESCE(?, stage_type),
-                        model_name = ?,
+                    UPDATE sys_prompt_template
+                    SET prompt_name = ?,
+                        category = COALESCE(?, category),
+                        model_override = ?,
                         temperature = ?,
                         system_prompt = ?,
                         user_prompt_template = COALESCE(?, user_prompt_template),
-                        forbidden_words_json = ?::jsonb,
                         status = ?,
-                        updated_at = CURRENT_TIMESTAMP
-                    WHERE id = ?
+                        version = version + 1,
+                        update_by = 'admin',
+                        update_time = CURRENT_TIMESTAMP
+                    WHERE id = ? AND app_code = 'KKUMZ' AND del_flag = 0
                     """,
                     req.getTemplateName().trim(),
                     req.getStageType(),
@@ -665,42 +811,83 @@ class KkumzCommunityAndAdminSupport {
                     temp,
                     req.getSystemPrompt(),
                     req.getUserPromptTemplate(),
-                    forbiddenJson,
                     status,
                     id
             );
         } else {
-            id = "tpl-" + UUID.randomUUID().toString().substring(0, 8);
+            id = "prm-kkumz-" + UUID.randomUUID().toString().substring(0, 8);
             String code = (req.getTemplateCode() != null && !req.getTemplateCode().isBlank())
                     ? req.getTemplateCode().trim().toUpperCase(Locale.ROOT)
-                    : "TPL_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
+                    : "KKUMZ_TPL_" + UUID.randomUUID().toString().substring(0, 6).toUpperCase(Locale.ROOT);
             root.jdbcTemplate().update("""
-                    INSERT INTO kkumz_ai_prompt_template (
-                        id, template_code, template_name, stage_type, model_name, temperature,
-                        system_prompt, user_prompt_template, forbidden_words_json, status, created_by, updated_by, created_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                    INSERT INTO sys_prompt_template (
+                        id, app_code, prompt_code, prompt_name, category, model_override, temperature,
+                        system_prompt, user_prompt_template, status, version, del_flag, create_by, update_by, create_time, update_time
+                    ) VALUES (?, 'KKUMZ', ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, 'admin', 'admin', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
                     """,
                     id, code, req.getTemplateName().trim(),
                     req.getStageType() != null ? req.getStageType() : "NAMING",
                     modelName, temp,
                     req.getSystemPrompt() != null ? req.getSystemPrompt() : "",
                     req.getUserPromptTemplate() != null ? req.getUserPromptTemplate() : "",
-                    forbiddenJson, status
+                    status
             );
         }
 
-        List<Map<String, Object>> all = listAdminPromptTemplates(null);
-        return all.stream()
-                .filter(p -> id.equals(String.valueOf(p.get("id"))))
-                .findFirst()
-                .orElse(all.isEmpty() ? Map.of("id", id) : all.get(0));
+        SystemPromptService promptService = SystemPromptHolder.getActiveService();
+        if (promptService != null) {
+            try {
+                promptService.refreshCache();
+            } catch (Exception e) {
+                log.debug("SystemPromptService 캐시 갱신 생략: {}", e.getMessage());
+            }
+        }
+
+        List<Map<String, Object>> savedRows = root.jdbcTemplate().queryForList("""
+                SELECT id,
+                       prompt_code AS "templateCode",
+                       prompt_name AS "templateName",
+                       category AS "stageType",
+                       COALESCE(model_override, '') AS "modelName",
+                       temperature,
+                       system_prompt AS "systemPrompt",
+                       user_prompt_template AS "userPromptTemplate",
+                       status,
+                       COALESCE(update_by, create_by) AS "updatedBy",
+                       COALESCE(update_time, create_time) AS "updatedAt"
+                FROM sys_prompt_template
+                WHERE id = ? AND app_code = 'KKUMZ' AND del_flag = 0
+                LIMIT 1
+                """, id);
+        if (savedRows.isEmpty()) {
+            return Map.of("id", id);
+        }
+        Map<String, Object> saved = new LinkedHashMap<>(savedRows.get(0));
+        String st = String.valueOf(saved.getOrDefault("stageType", "")).toUpperCase(Locale.ROOT);
+        saved.put("forbiddenWords", loadStageForbiddenWordsMap().getOrDefault(st, List.of()));
+        return saved;
     }
 
     void deleteAdminPromptTemplate(String promptId) {
-        root.jdbcTemplate().update("DELETE FROM kkumz_ai_prompt_template WHERE id = ?", promptId);
+        root.jdbcTemplate().update(
+                "UPDATE sys_prompt_template SET del_flag = 1, update_time = CURRENT_TIMESTAMP WHERE id = ? AND app_code = 'KKUMZ'",
+                promptId
+        );
+        SystemPromptService promptService = SystemPromptHolder.getActiveService();
+        if (promptService != null) {
+            try {
+                promptService.refreshCache();
+            } catch (Exception e) {
+                log.debug("SystemPromptService 캐시 갱신 생략: {}", e.getMessage());
+            }
+        }
     }
 
     List<Map<String, Object>> listAdminSites(String siteType, String status, String keyword) {
+        return listAdminSites(siteType, status, keyword, null);
+    }
+
+    private List<Map<String, Object>> listAdminSites(String siteType, String status, String keyword, Integer limit) {
         StringBuilder sql = new StringBuilder("""
                 SELECT s.id,
                        s.idea_id AS "ideaId",
@@ -748,6 +935,9 @@ class KkumzCommunityAndAdminSupport {
             params.add(kw);
         }
         sql.append(" ORDER BY s.active_version DESC, s.like_count DESC, s.created_at DESC");
+        if (limit != null && limit > 0) {
+            sql.append(" LIMIT ").append(limit);
+        }
         List<Map<String, Object>> rows = root.jdbcTemplate().queryForList(sql.toString(), params.toArray());
         List<Map<String, Object>> list = new ArrayList<>(rows.size());
         for (Map<String, Object> raw : rows) {
@@ -804,6 +994,10 @@ class KkumzCommunityAndAdminSupport {
     }
 
     List<Map<String, Object>> listAdminBuilds(String status, String deployMode) {
+        return listAdminBuilds(status, deployMode, null);
+    }
+
+    private List<Map<String, Object>> listAdminBuilds(String status, String deployMode, Integer limit) {
         StringBuilder sql = new StringBuilder("""
                 SELECT b.id,
                        b.site_id AS "siteId",
@@ -836,6 +1030,9 @@ class KkumzCommunityAndAdminSupport {
             params.add(deployMode.trim().toUpperCase(Locale.ROOT));
         }
         sql.append(" ORDER BY b.started_at DESC");
+        if (limit != null && limit > 0) {
+            sql.append(" LIMIT ").append(limit);
+        }
         return root.jdbcTemplate().queryForList(sql.toString(), params.toArray());
     }
 
@@ -844,6 +1041,10 @@ class KkumzCommunityAndAdminSupport {
     }
 
     List<Map<String, Object>> listModerationReports(String status) {
+        return listModerationReports(status, null);
+    }
+
+    private List<Map<String, Object>> listModerationReports(String status, Integer limit) {
         StringBuilder sql = new StringBuilder("""
                 SELECT r.id,
                        r.target_type AS "targetType",
@@ -857,6 +1058,7 @@ class KkumzCommunityAndAdminSupport {
                        r.status,
                        r.action_taken AS "actionTaken",
                        r.moderator_username AS "moderatorUsername",
+                       r.ai_triage_json::text AS "aiTriageJson",
                        r.resolved_at AS "resolvedAt",
                        r.created_at AS "createdAt"
                 FROM kkumz_moderation_report r
@@ -869,7 +1071,20 @@ class KkumzCommunityAndAdminSupport {
             params.add(status.trim().toUpperCase(Locale.ROOT));
         }
         sql.append(" ORDER BY CASE WHEN r.status = 'PENDING' THEN 0 ELSE 1 END, r.created_at DESC");
-        return root.jdbcTemplate().queryForList(sql.toString(), params.toArray());
+        if (limit != null && limit > 0) {
+            sql.append(" LIMIT ").append(limit);
+        }
+        List<Map<String, Object>> rows = root.jdbcTemplate().queryForList(sql.toString(), params.toArray());
+        List<Map<String, Object>> result = new ArrayList<>(rows.size());
+        for (Map<String, Object> raw : rows) {
+            Map<String, Object> item = new LinkedHashMap<>(raw);
+            Object triageJson = item.remove("aiTriageJson");
+            if (triageJson != null && !String.valueOf(triageJson).isBlank() && !"null".equalsIgnoreCase(String.valueOf(triageJson))) {
+                item.put("aiTriage", parseJsonObject(String.valueOf(triageJson)));
+            }
+            result.add(item);
+        }
+        return result;
     }
 
     Map<String, Object> createModerationReport(String siteIdOrSlug, CreateReportRequest req) {
@@ -887,12 +1102,18 @@ class KkumzCommunityAndAdminSupport {
         Map<String, Object> site = root.accessMeta().findSiteByIdOrSlug(siteIdOrSlug);
         root.accessMeta().assertSiteReadable(site);
         String siteId = String.valueOf(site.get("id"));
+        String siteName = String.valueOf(site.getOrDefault("siteName", siteIdOrSlug));
+        String siteSlug = String.valueOf(site.getOrDefault("siteSlug", siteIdOrSlug));
         String targetType = (req.getTargetType() != null && !req.getTargetType().isBlank())
                 ? req.getTargetType().trim().toUpperCase(Locale.ROOT)
                 : "SITE";
         String targetId = (req.getTargetId() != null && !req.getTargetId().isBlank())
                 ? req.getTargetId().trim()
                 : siteId;
+        String reasonCategory = req.getReasonCategory() != null && !req.getReasonCategory().isBlank()
+                ? req.getReasonCategory().trim()
+                : "SPAM_PROMOTION";
+        String reasonDetail = req.getReasonDetail().trim();
         String reportId = "rep-" + UUID.randomUUID().toString().substring(0, 8);
 
         root.jdbcTemplate().update("""
@@ -903,22 +1124,111 @@ class KkumzCommunityAndAdminSupport {
                 reportId,
                 targetType, targetId, siteId,
                 reporter.trim(),
-                req.getReasonCategory() != null ? req.getReasonCategory() : "SPAM_PROMOTION",
-                req.getReasonDetail().trim()
+                reasonCategory,
+                reasonDetail
         );
+
+        // 비동기 자문용 LLM 사전 심사(Pre-Triage) — 절대 자동 사이트 정지를 수행하지 않음
+        if (root.ensureAiGateway().isGatewayConfigured()) {
+            CompletableFuture.runAsync(() -> {
+                try {
+                    triageModerationReport(reportId, targetType, siteName, siteSlug, reasonCategory, reasonDetail);
+                } catch (Exception e) {
+                    log.warn("[KkumzModeration] 비동기 LLM 사전 심사 실패 (reportId={}): {}", reportId, e.getMessage());
+                }
+            }, MODERATION_TRIAGE_EXECUTOR);
+        }
+
         return Map.of("id", reportId, "siteId", siteId, "status", "PENDING");
     }
 
+    /**
+     * 접수된 신고에 대해 LLM({@code KKUMZ_MODERATION_TRIAGE}) 사전 심사 자문 결과를 생성·저장합니다.
+     * 자문 전용(advisory only)이며 사이트 상태를 변경하지 않습니다.
+     */
+    Map<String, Object> triageModerationReport(
+            String reportId,
+            String targetType,
+            String siteName,
+            String siteSlug,
+            String reasonCategory,
+            String reasonDetail
+    ) {
+        String rawJson = root.ensureAiGateway().executePromptByCode(
+                "KKUMZ_MODERATION_TRIAGE",
+                Map.of(
+                        "targetType", targetType != null ? targetType : "SITE",
+                        "siteName", siteName != null ? siteName : "",
+                        "siteSlug", siteSlug != null ? siteSlug : "",
+                        "reasonCategory", reasonCategory != null ? reasonCategory : "",
+                        "reasonDetail", reasonDetail != null ? reasonDetail : ""
+                )
+        );
+        Map<String, Object> parsed = parseJsonObject(rawJson);
+        if (parsed.isEmpty()) {
+            throw new IllegalStateException("KKUMZ_MODERATION_TRIAGE LLM 응답이 유효한 JSON 객체가 아닙니다.");
+        }
+        String severity = String.valueOf(parsed.getOrDefault("severity", "")).trim().toUpperCase(Locale.ROOT);
+        String recommendedAction = String.valueOf(parsed.getOrDefault("recommendedAction", "")).trim().toUpperCase(Locale.ROOT);
+        String rationale = String.valueOf(parsed.getOrDefault("rationale", "")).trim();
+        Object rawViolations = parsed.get("policyViolations");
+        Object rawConfidence = parsed.get("confidence");
+
+        if (!VALID_TRIAGE_SEVERITIES.contains(severity)) {
+            throw new IllegalStateException("KKUMZ_MODERATION_TRIAGE 응답의 severity가 유효하지 않습니다: " + severity);
+        }
+        if (!VALID_TRIAGE_ACTIONS.contains(recommendedAction)) {
+            throw new IllegalStateException("KKUMZ_MODERATION_TRIAGE 응답의 recommendedAction이 유효하지 않습니다: " + recommendedAction);
+        }
+        if (!(rawViolations instanceof List<?>)) {
+            throw new IllegalStateException("KKUMZ_MODERATION_TRIAGE 응답에 policyViolations 배열이 누락되었습니다.");
+        }
+        if (!(rawConfidence instanceof Number confNum) || confNum.doubleValue() < 0.0 || confNum.doubleValue() > 1.0) {
+            throw new IllegalStateException("KKUMZ_MODERATION_TRIAGE 응답의 confidence 값이 유효하지 않습니다: " + rawConfidence);
+        }
+        if (rationale.isBlank()) {
+            throw new IllegalStateException("KKUMZ_MODERATION_TRIAGE 응답에 rationale이 비어 있습니다.");
+        }
+
+        List<String> policyViolations = ((List<?>) rawViolations).stream()
+                .filter(v -> v != null && !String.valueOf(v).isBlank())
+                .map(v -> String.valueOf(v).trim())
+                .toList();
+
+        Map<String, Object> triage = new LinkedHashMap<>();
+        triage.put("advisoryOnly", true);
+        triage.put("severity", severity);
+        triage.put("policyViolations", policyViolations);
+        triage.put("recommendedAction", recommendedAction);
+        triage.put("confidence", confNum.doubleValue());
+        triage.put("rationale", rationale);
+
+        root.jdbcTemplate().update(
+                "UPDATE kkumz_moderation_report SET ai_triage_json = ?::jsonb WHERE id = ?",
+                toJson(triage), reportId
+        );
+        return triage;
+    }
+
     List<Map<String, Object>> resolveModerationReport(String reportId, ResolveReportRequest req) {
+        if (req == null) {
+            throw new IllegalArgumentException("신고 심사 요청 정보(req)는 필수입니다.");
+        }
         String status = (req.getStatus() != null && !req.getStatus().isBlank())
                 ? req.getStatus().trim().toUpperCase(Locale.ROOT)
                 : "RESOLVED";
         String actionTaken = (req.getActionTaken() != null && !req.getActionTaken().isBlank())
                 ? req.getActionTaken().trim()
                 : "모더레이터 심사 완료";
-        String moderator = (req.getModeratorUsername() != null && !req.getModeratorUsername().isBlank())
+        String authUser = root.accessMeta().resolveCurrentUsernameFromRequest();
+        String moderator = (authUser != null && !authUser.isBlank())
+                ? authUser
+                : (req.getModeratorUsername() != null && !req.getModeratorUsername().isBlank()
                 ? req.getModeratorUsername().trim()
-                : "admin";
+                : null);
+        if (moderator == null || moderator.isBlank()) {
+            throw new IllegalArgumentException("모더레이터 계정(moderatorUsername)은 필수입니다.");
+        }
 
         root.jdbcTemplate().update("""
                 UPDATE kkumz_moderation_report
@@ -928,8 +1238,9 @@ class KkumzCommunityAndAdminSupport {
                 status, actionTaken, moderator, reportId
         );
 
+        // 사이트 정지는 자유 텍스트 추측 금지 — 오직 명시적 구조화 플래그(suspendSite=true) 또는 actionCode=SUSPEND_SITE일 때만 수행
         boolean shouldSuspend = Boolean.TRUE.equals(req.getSuspendSite())
-                || ("RESOLVED".equals(status) && (actionTaken.toUpperCase(Locale.ROOT).contains("SUSPEND") || actionTaken.contains("정지")));
+                || "SUSPEND_SITE".equalsIgnoreCase(req.getActionCode());
         if (shouldSuspend) {
             root.jdbcTemplate().update("""
                     UPDATE kkumz_site SET status = 'SUSPENDED', updated_at = CURRENT_TIMESTAMP
@@ -985,10 +1296,11 @@ class KkumzCommunityAndAdminSupport {
         sql.append(" ORDER BY CASE WHEN direction = 'OUTBOUND' THEN 0 ELSE 1 END, created_at ASC");
 
         List<Map<String, Object>> rows = root.jdbcTemplate().queryForList(sql.toString(), params.toArray());
-        for (Map<String, Object> row : rows) {
-            row.put("scopes", parseJsonList(String.valueOf(row.remove("scopesJson"))));
+        List<Map<String, Object>> sanitized = new ArrayList<>(rows.size());
+        for (Map<String, Object> raw : rows) {
+            sanitized.add(toPublicApiKeyRow(raw));
         }
-        return rows;
+        return sanitized;
     }
 
     Map<String, Object> saveAdminApiKey(SaveApiAccessKeyRequest req) {
@@ -1000,40 +1312,45 @@ class KkumzCommunityAndAdminSupport {
                 : "INBOUND";
         String serviceCode = (req.getServiceCode() != null && !req.getServiceCode().isBlank())
                 ? req.getServiceCode().trim().toUpperCase(Locale.ROOT)
-                : ("OUTBOUND".equals(direction) ? "SYNC_CMS" : "SYNC_VERSE");
+                : "";
+        if (serviceCode.isBlank()) {
+            throw new IllegalArgumentException("연동 서비스 코드(serviceCode)는 필수입니다.");
+        }
         String status = (req.getStatus() != null && !req.getStatus().isBlank())
                 ? req.getStatus().trim().toUpperCase(Locale.ROOT)
                 : "ACTIVE";
         int rateLimit = (req.getRateLimitPerMin() != null && req.getRateLimitPerMin() > 0)
                 ? req.getRateLimitPerMin()
                 : SystemConfigHolder.getInt("kkumz.policy.default-rate-limit-rpm", 600);
-        List<String> scopes = (req.getScopes() != null && !req.getScopes().isEmpty())
-                ? req.getScopes()
-                : ("OUTBOUND".equals(direction)
-                ? ("SYNC_CMS".equals(serviceCode)
-                ? List.of("cms:site:read", "cms:site:provision", "cms:content:write", "cms:form:submit")
-                : List.of("shop:site:read", "shop:site:provision", "shop:product:write", "shop:order:write"))
-                : List.of("kkumz:idea:read", "kkumz:site:read", "kkumz:site:deploy"));
+
+        SyncServiceApiClient.ServiceRegistryEntry outboundEntry = null;
+        if ("OUTBOUND".equals(direction)) {
+            outboundEntry = resolveOutboundRegistryEntry(serviceCode);
+        }
+
+        List<String> scopes;
+        if (req.getScopes() != null && !req.getScopes().isEmpty()) {
+            scopes = req.getScopes();
+        } else if (outboundEntry != null && !outboundEntry.getDefaultOutboundScopes().isEmpty()) {
+            scopes = outboundEntry.getDefaultOutboundScopes();
+        } else {
+            scopes = List.of("kkumz:idea:read", "kkumz:site:read", "kkumz:site:deploy");
+        }
         String scopesJson = toJson(scopes);
         String baseUrl = req.getBaseUrl() != null ? req.getBaseUrl().trim() : "";
-        if (baseUrl.isEmpty() && "OUTBOUND".equals(direction)) {
-            baseUrl = "SYNC_CMS".equals(serviceCode)
-                    ? root.resolveCmsBaseUrl()
-                    : root.resolveShopBaseUrl();
+        if (baseUrl.isEmpty() && outboundEntry != null && root.syncServiceApiClient() != null) {
+            baseUrl = root.syncServiceApiClient().resolveConfiguredBaseUrl(serviceCode);
         }
         String description = req.getDescription() != null ? req.getDescription().trim() : "";
         String createdBy = (req.getCreatedBy() != null && !req.getCreatedBy().isBlank()) ? req.getCreatedBy().trim() : "admin";
 
-        String keyPrefix = "OUTBOUND".equals(direction)
-                ? ("SYNC_CMS".equals(serviceCode) ? "ak_cms_" : "ak_shop_")
-                : "ak_kkumz_";
-        String secretPrefix = "OUTBOUND".equals(direction)
-                ? ("SYNC_CMS".equals(serviceCode) ? "sk_cms_" : "sk_shop_")
-                : "sk_kkumz_";
+        String keyPrefix = outboundEntry != null ? outboundEntry.getKeyPrefix() : "ak_kkumz_";
+        String secretPrefix = outboundEntry != null ? outboundEntry.getSecretPrefix() : "sk_kkumz_";
 
         String id;
         String finalAccessKey;
         String finalSecretKey;
+        boolean newlyIssuedSecret = false;
 
         if (req.getId() != null && !req.getId().isBlank()) {
             id = req.getId().trim();
@@ -1046,9 +1363,11 @@ class KkumzCommunityAndAdminSupport {
             finalAccessKey = (req.getAccessKey() != null && !req.getAccessKey().isBlank())
                     ? req.getAccessKey().trim()
                     : String.valueOf(existing.get(0).get("access_key"));
-            finalSecretKey = (req.getSecretKey() != null && !req.getSecretKey().isBlank())
-                    ? req.getSecretKey().trim()
-                    : String.valueOf(existing.get(0).get("secret_key"));
+            if (req.getSecretKey() != null && !req.getSecretKey().isBlank() && !req.getSecretKey().contains("****")) {
+                finalSecretKey = req.getSecretKey().trim();
+            } else {
+                finalSecretKey = String.valueOf(existing.get(0).get("secret_key"));
+            }
 
             root.jdbcTemplate().update("""
                     UPDATE kkumz_api_access_key
@@ -1076,6 +1395,7 @@ class KkumzCommunityAndAdminSupport {
             finalSecretKey = (req.getSecretKey() != null && !req.getSecretKey().isBlank())
                     ? req.getSecretKey().trim()
                     : secretPrefix + UUID.randomUUID().toString().replace("-", "").substring(0, 26);
+            newlyIssuedSecret = true;
 
             root.jdbcTemplate().update("""
                     INSERT INTO kkumz_api_access_key (
@@ -1088,23 +1408,20 @@ class KkumzCommunityAndAdminSupport {
             );
         }
 
-        if ("OUTBOUND".equals(direction)) {
-            syncOutboundKeyToRemoteService(serviceCode, req.getKeyName().trim(), finalAccessKey, finalSecretKey, status);
+        Map<String, Object> saved = getAdminApiKeyById(id);
+        if (newlyIssuedSecret) {
+            saved.put("issuedSecretKey", finalSecretKey);
         }
-
-        return getAdminApiKeyById(id);
+        return saved;
     }
 
     Map<String, Object> rotateAdminApiKey(String keyId) {
-        Map<String, Object> existing = getAdminApiKeyById(keyId);
+        Map<String, Object> existing = findRawAdminApiKeyById(keyId);
         String direction = String.valueOf(existing.get("direction"));
         String serviceCode = String.valueOf(existing.get("serviceCode"));
-        String accessKey = String.valueOf(existing.get("accessKey"));
-        String keyName = String.valueOf(existing.get("keyName"));
-        String status = String.valueOf(existing.get("status"));
 
         String secretPrefix = "OUTBOUND".equalsIgnoreCase(direction)
-                ? ("SYNC_CMS".equalsIgnoreCase(serviceCode) ? "sk_cms_" : "sk_shop_")
+                ? resolveOutboundRegistryEntry(serviceCode).getSecretPrefix()
                 : "sk_kkumz_";
         String rotatedSecret = secretPrefix + UUID.randomUUID().toString().replace("-", "").substring(0, 26);
 
@@ -1113,40 +1430,30 @@ class KkumzCommunityAndAdminSupport {
                 rotatedSecret, keyId
         );
 
-        if ("OUTBOUND".equalsIgnoreCase(direction)) {
-            syncOutboundKeyToRemoteService(serviceCode, keyName, accessKey, rotatedSecret, status);
-        }
-
-        return getAdminApiKeyById(keyId);
+        Map<String, Object> updated = getAdminApiKeyById(keyId);
+        updated.put("issuedSecretKey", rotatedSecret);
+        return updated;
     }
 
     Map<String, Object> updateAdminApiKeyStatus(String keyId, String status) {
-        Map<String, Object> existing = getAdminApiKeyById(keyId);
+        findRawAdminApiKeyById(keyId);
         String normalized = (status != null && !status.isBlank()) ? status.trim().toUpperCase(Locale.ROOT) : "ACTIVE";
         root.jdbcTemplate().update(
                 "UPDATE kkumz_api_access_key SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
                 normalized, keyId
         );
-        if ("OUTBOUND".equalsIgnoreCase(String.valueOf(existing.get("direction")))) {
-            syncOutboundKeyToRemoteService(
-                    String.valueOf(existing.get("serviceCode")),
-                    String.valueOf(existing.get("keyName")),
-                    String.valueOf(existing.get("accessKey")),
-                    String.valueOf(existing.get("secretKey")),
-                    normalized
-            );
-        }
         return getAdminApiKeyById(keyId);
     }
 
     Map<String, Object> verifyAdminApiKey(String keyId) {
-        Map<String, Object> keyRow = getAdminApiKeyById(keyId);
-        String direction = String.valueOf(keyRow.get("direction"));
-        String serviceCode = String.valueOf(keyRow.get("serviceCode"));
-        String baseUrl = keyRow.get("baseUrl") != null ? String.valueOf(keyRow.get("baseUrl")) : "";
-        String accessKey = String.valueOf(keyRow.get("accessKey"));
-        String secretKey = String.valueOf(keyRow.get("secretKey"));
-        String status = String.valueOf(keyRow.get("status"));
+        long startNs = System.nanoTime();
+        Map<String, Object> rawKeyRow = findRawAdminApiKeyById(keyId);
+        String direction = String.valueOf(rawKeyRow.get("direction"));
+        String serviceCode = String.valueOf(rawKeyRow.get("serviceCode"));
+        String baseUrl = rawKeyRow.get("baseUrl") != null ? String.valueOf(rawKeyRow.get("baseUrl")) : "";
+        String accessKey = String.valueOf(rawKeyRow.get("accessKey"));
+        String secretKey = String.valueOf(rawKeyRow.get("secretKey"));
+        String status = String.valueOf(rawKeyRow.get("status"));
 
         if (!"ACTIVE".equalsIgnoreCase(status)) {
             Map<String, Object> inactiveRes = new LinkedHashMap<>();
@@ -1154,16 +1461,21 @@ class KkumzCommunityAndAdminSupport {
             inactiveRes.put("verified", false);
             inactiveRes.put("serviceCode", serviceCode);
             inactiveRes.put("direction", direction);
+            inactiveRes.put("latencyMs", Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L));
             inactiveRes.put("message", "비활성화(REVOKED) 상태인 액세스 키입니다.");
             return inactiveRes;
         }
 
-        if ("OUTBOUND".equalsIgnoreCase(direction) && root.syncServiceApiClient() != null) {
-            Map<String, Object> remoteCheck = root.syncServiceApiClient().verifyServiceConnection(
+        if ("OUTBOUND".equalsIgnoreCase(direction)) {
+            SyncServiceApiClient apiClient = root.syncServiceApiClient();
+            if (apiClient == null) {
+                throw new IllegalStateException("외부 서비스 연동 클라이언트(SyncServiceApiClient)가 구성되지 않았습니다.");
+            }
+            Map<String, Object> remoteCheck = apiClient.verifyServiceConnection(
                     serviceCode, baseUrl, accessKey, secretKey, keyId
             );
             remoteCheck.put("keyId", keyId);
-            remoteCheck.put("keyName", keyRow.get("keyName"));
+            remoteCheck.put("keyName", rawKeyRow.get("keyName"));
             remoteCheck.put("direction", direction);
             remoteCheck.put("updatedKey", getAdminApiKeyById(keyId));
             return remoteCheck;
@@ -1173,14 +1485,15 @@ class KkumzCommunityAndAdminSupport {
                 "UPDATE kkumz_api_access_key SET last_used_at = NOW(), call_count = COALESCE(call_count, 0) + 1 WHERE id = ?",
                 keyId
         );
+        long measuredLatencyMs = Math.max(0L, (System.nanoTime() - startNs) / 1_000_000L);
         Map<String, Object> inboundRes = new LinkedHashMap<>();
         inboundRes.put("keyId", keyId);
-        inboundRes.put("keyName", keyRow.get("keyName"));
+        inboundRes.put("keyName", rawKeyRow.get("keyName"));
         inboundRes.put("direction", direction);
         inboundRes.put("serviceCode", serviceCode);
         inboundRes.put("accessKey", accessKey);
         inboundRes.put("verified", true);
-        inboundRes.put("latencyMs", 2L);
+        inboundRes.put("latencyMs", measuredLatencyMs);
         inboundRes.put("message", "Kkumz 인바운드 API 액세스 키 유효성 및 스코프 검증 완료");
         inboundRes.put("updatedKey", getAdminApiKeyById(keyId));
         return inboundRes;
@@ -1190,61 +1503,67 @@ class KkumzCommunityAndAdminSupport {
         root.jdbcTemplate().update("DELETE FROM kkumz_api_access_key WHERE id = ?", keyId);
     }
 
-    private Map<String, Object> getAdminApiKeyById(String keyId) {
-        List<Map<String, Object>> list = listAdminApiKeys(null, null, null, null);
-        return list.stream()
-                .filter(k -> keyId.equals(String.valueOf(k.get("id"))))
-                .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("존재하지 않는 API 액세스 키입니다: " + keyId));
+    private SyncServiceApiClient.ServiceRegistryEntry resolveOutboundRegistryEntry(String serviceCode) {
+        SyncServiceApiClient apiClient = root.syncServiceApiClient();
+        if (apiClient == null) {
+            throw new IllegalStateException("외부 서비스 레지스트리 클라이언트(SyncServiceApiClient)가 구성되지 않았습니다.");
+        }
+        return apiClient.resolveServiceRegistryEntry(serviceCode);
     }
 
-    private void syncOutboundKeyToRemoteService(String serviceCode, String keyName, String accessKey, String secretKey, String status) {
-        try {
-            if ("SYNC_CMS".equalsIgnoreCase(serviceCode) && root.cmsJdbcTemplate() != null) {
-                Integer exists = root.cmsJdbcTemplate().queryForObject(
-                        "SELECT COUNT(*) FROM sys_app WHERE app_key = ?", Integer.class, accessKey
-                );
-                if (exists != null && exists > 0) {
-                    root.cmsJdbcTemplate().update(
-                            "UPDATE sys_app SET app_secret = ?, channel = ? WHERE app_key = ?",
-                            secretKey, "KKUMZ_STUDIO", accessKey
-                    );
-                } else {
-                    Integer nextId = root.cmsJdbcTemplate().queryForObject(
-                            "SELECT COALESCE(MAX(id), 100) + 1 FROM sys_app", Integer.class
-                    );
-                    root.cmsJdbcTemplate().update(
-                            """
-                            INSERT INTO sys_app (id, site_id, channel, app_key, app_secret, authorized_apis, expiry_minutes)
-                            VALUES (?, 1, 'KKUMZ_STUDIO', ?, ?, '/api/v1/cms/multisite/**,/api/v1/cms/frontend/**,/api/v1/cms/form/**', 525600)
-                            """,
-                            nextId != null ? nextId : 105, accessKey, secretKey
-                    );
-                }
-            } else if ("SYNC_SHOP".equalsIgnoreCase(serviceCode) && root.shopJdbcTemplate() != null) {
-                int shopStatus = "ACTIVE".equalsIgnoreCase(status) ? 1 : 0;
-                Integer exists = root.shopJdbcTemplate().queryForObject(
-                        "SELECT COUNT(*) FROM sys_api_access_key WHERE access_key = ?", Integer.class, accessKey
-                );
-                if (exists != null && exists > 0) {
-                    root.shopJdbcTemplate().update(
-                            "UPDATE sys_api_access_key SET secret_key = ?, client_name = ?, status = ?, update_time = NOW() WHERE access_key = ?",
-                            secretKey, keyName, shopStatus, accessKey
-                    );
-                } else {
-                    root.shopJdbcTemplate().update(
-                            """
-                            INSERT INTO sys_api_access_key (
-                                id, client_code, client_name, access_key, secret_key, allowed_scopes,
-                                rate_limit_rpm, status, call_count, description, create_time, update_time
-                            ) VALUES (?, 'KKUMZ_STUDIO', ?, ?, ?, 'shop:site:provision,shop:product:read,shop:product:write,shop:order:write,shop:promotion:read', 1200, ?, 0, ?, NOW(), NOW())
-                            """,
-                            "ak_shop_" + UUID.randomUUID().toString().substring(0, 6), keyName, accessKey, secretKey, shopStatus, keyName
-                    );
-                }
-            }
-        } catch (Exception e) {
-            log.debug("원격 서비스 키 동기화 생략 ({}): {}", serviceCode, e.getMessage());
+    private Map<String, Object> getAdminApiKeyById(String keyId) {
+        return toPublicApiKeyRow(findRawAdminApiKeyById(keyId));
+    }
+
+    private Map<String, Object> findRawAdminApiKeyById(String keyId) {
+        List<Map<String, Object>> rows = root.jdbcTemplate().queryForList("""
+                SELECT id,
+                       key_name AS "keyName",
+                       direction,
+                       service_code AS "serviceCode",
+                       base_url AS "baseUrl",
+                       access_key AS "accessKey",
+                       secret_key AS "secretKey",
+                       scopes_json::text AS "scopesJson",
+                       rate_limit_rpm AS "rateLimitPerMin",
+                       status,
+                       last_used_at AS "lastUsedAt",
+                       call_count AS "callCount",
+                       expires_at AS "expiresAt",
+                       description,
+                       created_by AS "createdBy",
+                       created_at AS "createdAt",
+                       updated_at AS "updatedAt"
+                FROM kkumz_api_access_key
+                WHERE id = ?
+                LIMIT 1
+                """, keyId);
+        if (rows.isEmpty()) {
+            throw new IllegalArgumentException("존재하지 않는 API 액세스 키입니다: " + keyId);
         }
+        Map<String, Object> row = new LinkedHashMap<>(rows.get(0));
+        row.put("scopes", parseJsonList(String.valueOf(row.remove("scopesJson"))));
+        return row;
+    }
+
+    private Map<String, Object> toPublicApiKeyRow(Map<String, Object> raw) {
+        Map<String, Object> copy = new LinkedHashMap<>(raw);
+        if (copy.containsKey("scopesJson")) {
+            copy.put("scopes", parseJsonList(String.valueOf(copy.remove("scopesJson"))));
+        }
+        Object rawSecret = copy.get("secretKey");
+        copy.put("secretKey", maskSecretKey(rawSecret != null ? String.valueOf(rawSecret) : null));
+        return copy;
+    }
+
+    static String maskSecretKey(String secret) {
+        if (secret == null || secret.isBlank()) {
+            return "********";
+        }
+        String trimmed = secret.trim();
+        if (trimmed.length() <= 10) {
+            return "********";
+        }
+        return trimmed.substring(0, 6) + "****" + trimmed.substring(trimmed.length() - 4);
     }
 }

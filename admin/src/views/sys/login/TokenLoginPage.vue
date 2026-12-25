@@ -37,48 +37,45 @@
         createMessage.warning(t('appUi.k256e20e8'))
       }
       const userStore = useUserStore();
-      userStore.ThirdLogin({ token, thirdType:'email', goHome: false }).then(res => {
-        console.log("res====>doThirdLogin",res)
-        if(res && res.userInfo){
-          requestSuccess(res)
-        }else{
-          requestFailed(res)
+      userStore.ThirdLogin({ token, thirdType: 'email', goHome: false }).then((res) => {
+        if (res && res.userInfo) {
+          requestSuccess(res);
+        } else {
+          requestFailed(res);
         }
       });
 
-      function requestFailed (err) {
+      function requestFailed(err) {
         notification.error({
           message: t('appUi.k56efcfd5'),
-          description: ((err.response || {}).data || {}).message || err.message || t('appUi.kdeee49cc'),
+          description: ((err?.response || {}).data || {}).message || err?.message || t('appUi.kdeee49cc'),
           duration: 4,
         });
       }
 
-      function requestSuccess(res){
-        let info = routeQuery.info;
-        if(info){
-          let query = JSON.parse(info);
-          let path = '';
-          if(query.isLowApp === 1){
-            path = '/myapps/personalOffice/myTodo'
-          }else{
-            let taskId = query.taskId;
-            path = '/task/handle/' + taskId
+      function requestSuccess(res) {
+        const info = routeQuery.info;
+        let query: Record<string, any> = {};
+        let path = '/dashboard/analysis';
+        if (info) {
+          try {
+            const parsed = JSON.parse(info);
+            if (parsed && typeof parsed === 'object') {
+              query = parsed;
+              if (typeof parsed.redirect === 'string' && parsed.redirect.startsWith('/')) {
+                path = parsed.redirect;
+              }
+            }
+          } catch {
+            // ignore malformed query payload and route to default dashboard
           }
-
-          router.replace({ path, query });
-          notification.success({
-            message: t('sys.login.loginSuccessTitle'),
-            description: `${t('sys.login.loginSuccessDesc')}: ${res.userInfo.realname}`,
-            duration: 3,
-          });
-        }else{
-          notification.error({
-            message: t('appUi.ke3a77537'),
-            description: t('appUi.k628746bb'),
-            duration: 4,
-          });
         }
+        router.replace({ path, query });
+        notification.success({
+          message: t('sys.login.loginSuccessTitle'),
+          description: `${t('sys.login.loginSuccessDesc')}: ${res.userInfo.realname}`,
+          duration: 3,
+        });
       }
       return { t };
     }

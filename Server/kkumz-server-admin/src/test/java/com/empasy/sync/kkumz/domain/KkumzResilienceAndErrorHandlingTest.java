@@ -1,6 +1,7 @@
 package com.empasy.sync.kkumz.domain;
 
 import com.empasy.sync.kkumz.common.GlobalExceptionHandler;
+import com.empasy.sync.kkumz.common.LlmGatewayException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -27,6 +28,7 @@ import java.util.Locale;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
@@ -43,15 +45,20 @@ class KkumzResilienceAndErrorHandlingTest {
     static class StubErrorController {
         @GetMapping("/test/timeout")
         public String throwTimeout() {
-            throw new IllegalStateException(
-                    "LLM 게이트웨이 통신 중 오류가 발생했습니다 (http://sync-llm-gateway:8080/v1/chat/completions): request timed out",
+            throw new LlmGatewayException(
+                    "LLM gateway timeout (http://sync-llm-gateway:8080/v1/chat/completions): request timed out",
                     new HttpTimeoutException("request timed out")
             );
         }
 
         @GetMapping("/test/gateway-error")
         public String throwGatewayError() {
-            throw new IllegalStateException("LLM 게이트웨이 호출 실패 (HTTP 502): bad gateway");
+            throw new LlmGatewayException("upstream HTTP 502 bad gateway");
+        }
+
+        @GetMapping("/test/plain-illegal-state")
+        public String throwPlainIllegalState() {
+            throw new IllegalStateException("LLM 게이트웨이 문구가 포함되어도 타입이 다르면 500이어야 함");
         }
     }
 
@@ -75,8 +82,8 @@ class KkumzResilienceAndErrorHandlingTest {
     }
 
     @Test
-    @DisplayName("2. [GlobalExceptionHandler] LLM 게이트웨이 연동 오류는 502 Bad Gateway를 반환한다")
-    void handleIllegalStateWithLlmGatewayErrorReturns502() throws Exception {
+    @DisplayName("2. [GlobalExceptionHandler] LlmGatewayException은 502 Bad Gateway, 일반 IllegalStateException은 500을 반환한다")
+    void handleLlmGatewayExceptionReturns502AndPlainIllegalStateReturns500() throws Exception {
         MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new StubErrorController())
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
@@ -86,6 +93,10 @@ class KkumzResilienceAndErrorHandlingTest {
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.code").value(502))
                 .andExpect(jsonPath("$.message").value("AI 생성 서버와의 통신 중 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."));
+
+        mockMvc.perform(get("/test/plain-illegal-state").locale(Locale.KOREAN).accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.code").value(500));
     }
 
     @Test
@@ -130,7 +141,7 @@ class KkumzResilienceAndErrorHandlingTest {
         when(aiGateway.executeStagePrompt(eq("SPEC_FRS"), any(), eq(Duration.ofSeconds(120)), eq(2800)))
                 .thenReturn("{\"specMarkdown\":\"# 한우큐레이션 명세서\",\"screens\":[{\"screenKey\":\"SCR_HOME\",\"screenTitle\":\"메인\",\"routePath\":\"/\",\"layoutType\":\"HERO_BANNER_GRID\",\"description\":\"메인\",\"components\":[\"HeroBanner\"]}]}");
 
-        KkumzService service = new KkumzService(jdbc, new ObjectMapper(), null);
+        KkumzService service = new KkumzService(jdbc, new ObjectMapper(), null, null, null);
         ReflectionTestUtils.setField(service, "aiGatewayService", aiGateway);
 
         Map<String, Object> ideaRow = new LinkedHashMap<>();
@@ -186,12 +197,83 @@ class KkumzResilienceAndErrorHandlingTest {
     }
 
     @Test
-    @DisplayName("6. [SyncServiceApiClient] 컨테이너 프로파일에서는 DB loopback 시드 대신 컨테이너 서비스 주소를 우선 선택한다")
+    @DisplayName("5-2. [KkumzIdeaAndSpecSupport] generateSpec 비-JSON 응답 및 빈 screens/components 시 Fail-Fast 예외를 발생시킨다")
+    void generateSpecFailsFastOnMalformedOrIncompleteResponse() {
+        JdbcTemplate jdbc = Mockito.mock(JdbcTemplate.class);
+        KkumzAiGatewayService aiGateway = Mockito.mock(KkumzAiGatewayService.class);
+        when(aiGateway.resolveStageTimeout(120L)).thenReturn(Duration.ofSeconds(120));
+        when(aiGateway.executeStagePrompt(eq("SPEC_FRS"), any(), eq(Duration.ofSeconds(120)), eq(2800)))
+                .thenReturn("평문 마크다운만 반환된 잘못된 응답");
+
+        KkumzService service = new KkumzService(jdbc, new ObjectMapper(), null, null, null);
+        ReflectionTestUtils.setField(service, "aiGatewayService", aiGateway);
+
+        Map<String, Object> ideaRow = new LinkedHashMap<>();
+        ideaRow.put("id", "idea-bad-spec");
+        ideaRow.put("authorUsername", "maker");
+        ideaRow.put("title", "테스트");
+        ideaRow.put("promptText", "테스트");
+        ideaRow.put("siteType", "COMMERCE");
+        ideaRow.put("selectedBrandName", "테스트브랜드");
+        ideaRow.put("tagsJson", "[]");
+        ideaRow.put("enabledFeaturesJson", "[]");
+        ideaRow.put("aiIntentAnalysisJson", "{}");
+        ideaRow.put("designTokensJson", "{}");
+        ideaRow.put("specMarkdown", "");
+        ideaRow.put("screensJson", "[]");
+        when(jdbc.queryForList(contains("FROM kkumz_idea"), eq("idea-bad-spec"))).thenReturn(List.of(ideaRow));
+        when(jdbc.queryForList(contains("FROM kkumz_idea_version"), eq("idea-bad-spec"))).thenReturn(List.of());
+        when(jdbc.queryForList(contains("FROM kkumz_name_suggestion"), eq("idea-bad-spec"))).thenReturn(List.of());
+        when(jdbc.queryForList(contains("FROM kkumz_logo_suggestion"), eq("idea-bad-spec"))).thenReturn(List.of());
+        when(jdbc.queryForList(contains("FROM kkumz_screen_spec"), eq("idea-bad-spec"))).thenReturn(List.of());
+        when(jdbc.queryForList(contains("FROM kkumz_idea_asset"), eq("idea-bad-spec"))).thenReturn(List.of());
+        when(jdbc.queryForList(contains("FROM kkumz_site"), eq("idea-bad-spec"))).thenReturn(List.of());
+        when(jdbc.queryForList(contains("FROM sys_dict_item i"))).thenReturn(List.of());
+        when(jdbc.queryForList(contains("FROM kkumz_feature_catalog"))).thenReturn(List.of());
+
+        assertThatThrownBy(() -> service.generateSpec("idea-bad-spec", true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("SPEC_FRS");
+
+        when(aiGateway.executeStagePrompt(eq("SPEC_FRS"), any(), eq(Duration.ofSeconds(120)), eq(2800)))
+                .thenReturn("{\"specMarkdown\":\"# 명세서\",\"screens\":[{\"screenKey\":\"SCR_HOME\",\"screenTitle\":\"메인\",\"components\":[]}]}");
+        assertThatThrownBy(() -> service.generateSpec("idea-bad-spec", true))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("components");
+    }
+
+    @Test
+    @DisplayName("6. [SyncServiceApiClient] DB 레지스트리 조회, 컨테이너 주소 우선, 미등록 서비스 코드 및 서킷 오픈 Fail-Fast 검증")
     void resolveEffectiveBaseUrlPrefersContainerHostOverLoopbackSeed() {
         JdbcTemplate jdbc = Mockito.mock(JdbcTemplate.class);
         SyncServiceApiClient client = new SyncServiceApiClient(jdbc, new ObjectMapper());
         ReflectionTestUtils.setField(client, "defaultShopBaseUrl", "http://sync-shop-portal:8501");
         ReflectionTestUtils.setField(client, "defaultCmsBaseUrl", "http://sync-cms-server:8080");
+
+        String registryJson = """
+                {
+                  "SYNC_CMS": {
+                    "verifyPath": "/api/v1/cms/multisite/auth-verify",
+                    "baseUrlConfigKey": "kkumz.integration.cms.base-url",
+                    "accessKeyConfigKey": "kkumz.integration.cms.access-key",
+                    "secretKeyConfigKey": "kkumz.integration.cms.secret-key",
+                    "keyPrefix": "ak_cms_",
+                    "secretPrefix": "sk_cms_",
+                    "defaultOutboundScopes": ["cms:site:read"]
+                  },
+                  "SYNC_SHOP": {
+                    "verifyPath": "/api/v1/shop/portal/site/auth-verify",
+                    "baseUrlConfigKey": "kkumz.integration.shop.base-url",
+                    "accessKeyConfigKey": "kkumz.integration.shop.access-key",
+                    "secretKeyConfigKey": "kkumz.integration.shop.secret-key",
+                    "keyPrefix": "ak_shop_",
+                    "secretPrefix": "sk_shop_",
+                    "defaultOutboundScopes": ["shop:site:read"]
+                  }
+                }
+                """;
+        when(jdbc.queryForList(contains("kkumz.integration.service-registry-json")))
+                .thenReturn(List.of(Map.of("config_value", registryJson)));
 
         when(jdbc.queryForList(contains("FROM kkumz_api_access_key"), eq("SYNC_SHOP")))
                 .thenReturn(List.of(Map.of(
@@ -205,6 +287,19 @@ class KkumzResilienceAndErrorHandlingTest {
         SyncServiceApiClient.ServiceEndpointCredentials creds = client.resolveCredentials("SYNC_SHOP");
         assertThat(creds.getBaseUrl()).isEqualTo("http://sync-shop-portal:8501");
 
+        // 미등록 서비스 코드는 절대 SYNC_SHOP으로 폴백하지 않고 Fail-Fast 예외 발생
+        assertThatThrownBy(() -> client.resolveCredentials("UNKNOWN_SERVICE"))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("UNKNOWN_SERVICE");
+
+        // 서킷 오픈 시 빈 맵 반환 없이 Fail-Fast 예외 발생
+        @SuppressWarnings("unchecked")
+        Map<String, Long> circuits = (Map<String, Long>) ReflectionTestUtils.getField(client, "unreachableUntilEpochMs");
+        circuits.put("SYNC_SHOP", System.currentTimeMillis() + 60_000L);
+        assertThatThrownBy(() -> client.fetchShopBootstrap(2L, "matcha-atelier"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("서킷 오픈");
+
         // 로컬 프로파일에서는 loopback 유지
         assertThat(client.resolveEffectiveBaseUrl("http://localhost:8501/", "http://localhost:8501"))
                 .isEqualTo("http://localhost:8501");
@@ -217,7 +312,7 @@ class KkumzResilienceAndErrorHandlingTest {
     @DisplayName("7. [KkumzAccessAndMetadataSupport] 한글 커머스 카테고리가 민박 미디어(HOSPITALITY_STAY)로 오매핑되지 않는다")
     void resolveCuratedMediaForKoreanCommerceCategoryAvoidsHospitalityFallback() {
         JdbcTemplate jdbc = Mockito.mock(JdbcTemplate.class);
-        KkumzService service = new KkumzService(jdbc, new ObjectMapper(), null);
+        KkumzService service = new KkumzService(jdbc, new ObjectMapper(), null, null, null);
 
         when(jdbc.queryForList(contains("kkumz_curated_media"))).thenReturn(List.of(
                 Map.of("itemValue", "FOOD_BEVERAGE", "itemText", "F&B·티·식품 큐레이션", "mediaJson", "{\"hero\":\"/images/studio/banner-matcha-jeju.jpg\",\"keywords\":[\"말차\",\"차\",\"티\"]}"),
@@ -253,5 +348,43 @@ class KkumzResilienceAndErrorHandlingTest {
         assertThat(parsed).hasSize(2);
         assertThat(parsed.get(0).get("brandName")).isEqualTo("말차 아뜰리에 제주");
         assertThat(parsed.get(0).get("siteSlug")).isEqualTo("matcha-atelier");
+    }
+
+    @Test
+    @DisplayName("9. [KkumzCommunityAndAdminSupport] KKUMZ_MODERATION_TRIAGE LLM 사전 심사는 자문 전용(advisoryOnly)으로만 저장하고 비정상 스키마 시 Fail-Fast한다")
+    void moderationPreTriageSavesAdvisoryJsonWithoutSuspendingAndFailsFastOnInvalidSchema() {
+        JdbcTemplate jdbc = Mockito.mock(JdbcTemplate.class);
+        KkumzAiGatewayService aiGateway = Mockito.mock(KkumzAiGatewayService.class);
+        KkumzService service = new KkumzService(jdbc, new ObjectMapper(), null, null, null);
+        ReflectionTestUtils.setField(service, "aiGatewayService", aiGateway);
+
+        when(aiGateway.executePromptByCode(eq("KKUMZ_MODERATION_TRIAGE"), any()))
+                .thenReturn("""
+                        {
+                          "severity": "HIGH",
+                          "policyViolations": ["SPAM_PROMOTION", "IMPERSONATION"],
+                          "recommendedAction": "REVIEW_FOR_SUSPENSION",
+                          "confidence": 0.91,
+                          "rationale": "반복적인 외부 도박 링크 홍보 정황이 신고 상세 내용에서 확인됩니다."
+                        }
+                        """);
+
+        Map<String, Object> triage = service.communityAdmin().triageModerationReport(
+                "rep-triage-01", "SITE", "테스트 사이트", "test-site", "SPAM_PROMOTION", "외부 불법 홍보 링크 도배"
+        );
+        assertThat(triage.get("advisoryOnly")).isEqualTo(true);
+        assertThat(triage.get("severity")).isEqualTo("HIGH");
+        assertThat(triage.get("recommendedAction")).isEqualTo("REVIEW_FOR_SUSPENSION");
+        assertThat(triage.get("confidence")).isEqualTo(0.91);
+        verify(jdbc).update(contains("UPDATE kkumz_moderation_report SET ai_triage_json"), anyString(), eq("rep-triage-01"));
+        Mockito.verify(jdbc, Mockito.never()).update(contains("UPDATE kkumz_site"), any(Object[].class));
+
+        // 잘못된 severity 반환 시 Fail-Fast
+        when(aiGateway.executePromptByCode(eq("KKUMZ_MODERATION_TRIAGE"), any()))
+                .thenReturn("{\"severity\":\"UNKNOWN\",\"policyViolations\":[],\"recommendedAction\":\"WARN\",\"confidence\":0.5,\"rationale\":\"x\"}");
+        assertThatThrownBy(() -> service.communityAdmin().triageModerationReport(
+                "rep-triage-02", "SITE", "테스트", "test", "SPAM", "상세"
+        )).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("severity");
     }
 }

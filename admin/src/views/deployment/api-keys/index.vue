@@ -29,12 +29,8 @@
             <div class="flex items-center gap-1">
               <span class="text-gray-400">SK:</span>
               <span class="text-gray-600">
-                {{ visibleSecrets[record.id] ? record.secretKey : maskSecret(record.secretKey) }}
+                {{ maskSecret(record.secretKey) }}
               </span>
-              <a-button type="link" size="small" @click="toggleSecret(record.id)">
-                {{ visibleSecrets[record.id] ? t('appUi.k093ff103') : t('appUi.ka61d568e') }}
-              </a-button>
-              <a-button type="link" size="small" @click="copyText(record.secretKey, 'Secret Key')">{{ t('appUi.ka55b1ecb') }}</a-button>
             </div>
           </div>
         </template>
@@ -83,7 +79,6 @@
 </template>
 
 <script lang="ts" setup>
-  import { reactive } from 'vue';
   import { Tag } from 'ant-design-vue';
   import { BasicTable, useTable, TableAction, type ActionItem } from '/@/components/Table';
   import { useModal } from '/@/components/Modal';
@@ -101,7 +96,6 @@
 
   const { createMessage, createSuccessModal, createErrorModal } = useMessage();
   const [registerModal, { openModal }] = useModal();
-  const visibleSecrets = reactive<Record<string, boolean>>({});
 
   const [registerTable, { reload }] = useTable({
     title: t('appUi.k219ee1e6'),
@@ -174,12 +168,9 @@
 
   function maskSecret(secret?: string) {
     if (!secret) return '********';
+    if (secret.includes('****')) return secret;
     if (secret.length <= 10) return '********';
-    return `${secret.slice(0, 7)}••••••••••••${secret.slice(-4)}`;
-  }
-
-  function toggleSecret(id: string) {
-    visibleSecrets[id] = !visibleSecrets[id];
+    return `${secret.slice(0, 6)}****${secret.slice(-4)}`;
   }
 
   function copyText(text: string, label: string) {
@@ -214,8 +205,8 @@
 
   async function handleRotate(record: Recordable) {
     const updated = await rotateAdminApiKey(record.id);
-    visibleSecrets[record.id] = true;
-    createMessage.success(t('appUi.kf2d302a4', { p0: updated?.secretKey?.slice(0, 10) }));
+    const issued = updated?.issuedSecretKey || updated?.secretKey || '';
+    createMessage.success(t('appUi.kf2d302a4', { p0: issued.slice(0, 10) }));
     reload();
   }
 

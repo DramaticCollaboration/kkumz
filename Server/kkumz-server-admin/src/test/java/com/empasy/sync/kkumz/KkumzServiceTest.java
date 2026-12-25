@@ -5,6 +5,7 @@ import com.empasy.sync.kkumz.config.AuthCaptchaPolicy;
 import com.empasy.sync.kkumz.domain.KkumzController;
 import com.empasy.sync.kkumz.domain.KkumzDTO.*;
 import com.empasy.sync.kkumz.domain.KkumzService;
+import com.empasy.sync.kkumz.domain.SyncServiceApiClient;
 import com.empasy.sync.kkumz.system.KkumzCaptchaService;
 import com.empasy.sync.kkumz.system.KkumzSystemController;
 import com.empasy.sync.kkumz.system.KkumzSystemService;
@@ -38,8 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class KkumzServiceTest {
 
     private JdbcTemplate jdbcTemplate;
-    private JdbcTemplate shopJdbcTemplate;
-    private JdbcTemplate cmsJdbcTemplate;
+    private SyncServiceApiClient syncServiceApiClient;
     private KkumzService kkumzService;
     private KkumzSystemService systemService;
     private MockMvc mockMvc;
@@ -47,12 +47,18 @@ class KkumzServiceTest {
     @BeforeEach
     void setUp() {
         jdbcTemplate = Mockito.mock(JdbcTemplate.class);
-        shopJdbcTemplate = Mockito.mock(JdbcTemplate.class);
-        cmsJdbcTemplate = Mockito.mock(JdbcTemplate.class);
+        syncServiceApiClient = Mockito.mock(SyncServiceApiClient.class);
 
-        kkumzService = new KkumzService(jdbcTemplate, new ObjectMapper(), null);
-        ReflectionTestUtils.setField(kkumzService, "shopJdbcTemplate", shopJdbcTemplate);
-        ReflectionTestUtils.setField(kkumzService, "cmsJdbcTemplate", cmsJdbcTemplate);
+        kkumzService = new KkumzService(jdbcTemplate, new ObjectMapper(), null, null, null);
+        kkumzService.setSyncServiceApiClient(syncServiceApiClient);
+        when(syncServiceApiClient.provisionShopSite(anyString(), anyString(), anyString(), anyString(), anyString()))
+                .thenReturn(Map.of("shopSiteId", 10L));
+        when(syncServiceApiClient.provisionCmsSite(anyString(), anyString(), anyString()))
+                .thenReturn(Map.of("cmsSiteId", 105L));
+        when(syncServiceApiClient.fetchShopBootstrap(any(), any()))
+                .thenReturn(new LinkedHashMap<>(Map.of("products", List.of(), "banners", List.of(), "categories", List.of(), "coupons", List.of())));
+        when(syncServiceApiClient.fetchCmsBootstrap(any(), any()))
+                .thenReturn(new LinkedHashMap<>(Map.of("articles", List.of(), "banners", List.of(), "forms", List.of())));
 
         MockEnvironment testEnv = new MockEnvironment().withProperty(AuthCaptchaPolicy.PROPERTY_KEY, "false");
         testEnv.setActiveProfiles("local");
@@ -159,10 +165,12 @@ class KkumzServiceTest {
 
         when(jdbcTemplate.queryForList(contains("FROM kkumz_site s"), any(Object[].class)))
                 .thenReturn(List.of(siteRow));
-        when(jdbcTemplate.queryForList(contains("FROM kkumz_site WHERE site_slug = ?"), eq("site-kkumz-001"), eq("site-kkumz-001")))
-                .thenReturn(List.of(siteRow));
-        when(jdbcTemplate.queryForList(contains("FROM kkumz_team_recruit"), eq("site-kkumz-001")))
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_team_recruit"), any(Object[].class)))
                 .thenReturn(List.of(recruitRow));
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_team_member"), any(Object[].class)))
+                .thenReturn(List.of());
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_feed_comment"), any(Object[].class)))
+                .thenReturn(List.of());
 
         List<Map<String, Object>> feed = kkumzService.getCommunityFeed("COMMERCE", null, "POPULAR", null);
         assertEquals(1, feed.size());
@@ -171,10 +179,12 @@ class KkumzServiceTest {
         List<Map<String, Object>> recruits = (List<Map<String, Object>>) feed.get(0).get("openRecruits");
         assertEquals(1, recruits.size());
         assertEquals("FRONTEND", recruits.get(0).get("positionRole"));
+        // 배치 IN 절로 recruits/members/comments 각 1회씩 총 3회만 조회됨을 검증 (N+1 차단)
+        verify(jdbcTemplate, times(3)).queryForList(contains("WHERE site_id IN"), any(Object[].class));
     }
 
     @Test
-    @DisplayName("4. [멀티사이트 실주문 처리] SyncShop oms_order PENDING_PAYMENT 생성, 원자적 재고 차감 및 Toss PG 승인 검증")
+    @DisplayName("4. [멀티사이트 실주문 처리] SyncShop REST API PENDING_PAYMENT 생성 및 Toss PG 서버 원장 검증 후 결제 확정 검증")
     void testCreateCommerceOrder() {
         Map<String, Object> siteRow = new LinkedHashMap<>();
         siteRow.put("id", "site-kkumz-001");
@@ -183,25 +193,23 @@ class KkumzServiceTest {
         siteRow.put("ownerUsername", "soyeon.jeju");
         siteRow.put("shopSiteId", 2L);
 
-        Map<String, Object> prodRow = new LinkedHashMap<>();
-        prodRow.put("id", 201L);
-        prodRow.put("name", "첫물 유기농 세레모니얼 말차 40g 틴케이스");
-        prodRow.put("pic", "/images/studio/prod-balmuda-brew.jpg");
-        prodRow.put("product_sn", "MTC-201");
-        prodRow.put("brand_name", "MATCHA ATELIER");
-        prodRow.put("product_category_id", 201L);
-        prodRow.put("price", new BigDecimal("42000.00"));
-        prodRow.put("promotion_price", new BigDecimal("36000.00"));
-        prodRow.put("stock", 120);
-
         when(jdbcTemplate.queryForList(contains("FROM kkumz_site"), eq("matcha-atelier"), eq("matcha-atelier")))
                 .thenReturn(List.of(siteRow));
-        when(shopJdbcTemplate.queryForList(contains("FROM pms_product WHERE id = ?"), eq(201L), eq(2L)))
-                .thenReturn(List.of(prodRow));
-        when(shopJdbcTemplate.update(contains("UPDATE pms_product SET stock = stock - ?"), eq(2), eq(201L), eq(2L), eq(2)))
-                .thenReturn(1);
-        when(shopJdbcTemplate.queryForObject(contains("INSERT INTO oms_order"), eq(Long.class), any(Object[].class)))
-                .thenReturn(9001L);
+
+        String createdOrderSn = "KKUMZ-20261122-001";
+        Map<String, Object> apiOrderResp = new LinkedHashMap<>();
+        apiOrderResp.put("orderId", 9001L);
+        apiOrderResp.put("orderSn", createdOrderSn);
+        apiOrderResp.put("productId", 201L);
+        apiOrderResp.put("productName", "첫물 유기농 세레모니얼 말차 40g 틴케이스");
+        apiOrderResp.put("totalAmount", new BigDecimal("72000"));
+        apiOrderResp.put("discountAmount", BigDecimal.ZERO);
+        apiOrderResp.put("payAmount", new BigDecimal("72000"));
+        apiOrderResp.put("remainingStock", 118);
+
+        org.mockito.ArgumentCaptor<Map<String, Object>> orderPayloadCaptor = org.mockito.ArgumentCaptor.forClass(Map.class);
+        when(syncServiceApiClient.createShopOrder(eq(2L), eq("matcha-atelier"), orderPayloadCaptor.capture()))
+                .thenReturn(apiOrderResp);
 
         CommerceOrderRequest req = CommerceOrderRequest.builder()
                 .productId(201L)
@@ -209,7 +217,7 @@ class KkumzServiceTest {
                 .receiverName("홍길동")
                 .receiverPhone("010-1111-2222")
                 .receiverAddress("서울특별시 성동구 성수이로 77")
-                .discountAmount(new BigDecimal("50000")) // 미검증 클라이언트 할인액은 무시되어야 함
+                .discountAmount(new BigDecimal("50000")) // 미검증 클라이언트 할인액은 SyncShop API로 전송되지 않아야 함
                 .build();
 
         Map<String, Object> orderResult = kkumzService.createCommerceOrder("matcha-atelier", req);
@@ -217,11 +225,9 @@ class KkumzServiceTest {
         assertEquals(0, new BigDecimal("72000").compareTo((BigDecimal) orderResult.get("payAmount")));
         assertEquals(0, BigDecimal.ZERO.compareTo((BigDecimal) orderResult.get("discountAmount")));
         assertEquals("PENDING_PAYMENT", orderResult.get("status"));
-        verify(shopJdbcTemplate, times(1)).update(contains("INSERT INTO oms_order_item"), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any());
-        verify(shopJdbcTemplate, times(1)).update(contains("UPDATE pms_product SET stock = stock - ?"), eq(2), eq(201L), eq(2L), eq(2));
+        assertFalse(orderPayloadCaptor.getValue().containsKey("discountAmount"), "미검증 클라이언트 discountAmount는 전송되어서는 안 됩니다.");
 
-        // Toss Payments PG 검증 후 PAID_READY_FOR_SHIPMENT 전이 검증
-        String createdOrderSn = String.valueOf(orderResult.get("orderSn"));
+        // Toss Payments PG 검증 후 SyncShop REST API로 PAID_READY_FOR_SHIPMENT 전이 검증
         com.empasy.sync.core.payment.TossPaymentsClient mockToss = Mockito.mock(com.empasy.sync.core.payment.TossPaymentsClient.class);
         when(mockToss.confirmPayment("pay_key_test_001", createdOrderSn, 72000L))
                 .thenReturn(com.empasy.sync.core.payment.TossPaymentConfirmResponse.builder()
@@ -241,43 +247,88 @@ class KkumzServiceTest {
         orderRow.put("payAmount", new BigDecimal("72000"));
         orderRow.put("status", 0);
         orderRow.put("receiverName", "홍길동");
-        when(shopJdbcTemplate.queryForList(contains("FROM oms_order"), eq(createdOrderSn), eq(2L)))
-                .thenReturn(List.of(orderRow));
-        when(shopJdbcTemplate.update(contains("UPDATE oms_order"), eq(9001L)))
-                .thenReturn(1);
-        when(shopJdbcTemplate.queryForList(contains("FROM oms_order_item"), eq(9001L)))
-                .thenReturn(List.of(Map.of("productId", 201L, "productName", "첫물 유기농 세레모니얼 말차 40g 틴케이스", "quantity", 2)));
+        orderRow.put("productName", "첫물 유기농 세레모니얼 말차 40g 틴케이스");
+        orderRow.put("quantity", 2);
+        when(syncServiceApiClient.fetchShopOrder(eq(2L), eq("matcha-atelier"), eq(createdOrderSn)))
+                .thenReturn(orderRow);
+        when(syncServiceApiClient.confirmShopOrderPayment(eq(2L), eq("matcha-atelier"), anyMap()))
+                .thenReturn(new LinkedHashMap<>(Map.of("orderId", 9001L, "productName", "첫물 유기농 세레모니얼 말차 40g 틴케이스")));
 
         Map<String, Object> confirmed = kkumzService.confirmCommerceOrderPayment("matcha-atelier",
                 ConfirmCommercePaymentRequest.builder().paymentKey("pay_key_test_001").orderSn(createdOrderSn).build());
         assertEquals("PAID_READY_FOR_SHIPMENT", confirmed.get("status"));
         verify(mockToss, times(1)).confirmPayment("pay_key_test_001", createdOrderSn, 72000L);
-        verify(jdbcTemplate, times(1)).update(contains("INSERT INTO kkumz_notification"), anyString(), eq("soyeon.jeju"), eq("COMMERCE_ORDER"), anyString(), anyString(), anyString());
+        verify(syncServiceApiClient, times(1)).confirmShopOrderPayment(eq(2L), eq("matcha-atelier"), anyMap());
+        verify(jdbcTemplate, times(2)).update(contains("INSERT INTO kkumz_notification"), anyString(), eq("soyeon.jeju"), eq("COMMERCE_ORDER"), anyString(), anyString(), anyString());
     }
 
     @Test
-    @DisplayName("5. [모더레이션 신고 심사] RESOLVED 처리 및 사이트 정지 연동 검증")
+    @DisplayName("5. [모더레이션 신고 심사] 명시적 suspendSite/actionCode만 사이트 정지 수행 및 텍스트 '정지' 문자열 오탐 차단 검증")
     void testResolveModerationReport() {
         when(jdbcTemplate.queryForList(contains("FROM kkumz_moderation_report"), any(Object[].class)))
                 .thenReturn(List.of(Map.of("id", "rep-kkumz-001", "status", "RESOLVED")));
 
-        ResolveReportRequest req = ResolveReportRequest.builder()
+        // 1) actionTaken 텍스트에 '정지'/'SUSPEND'가 포함되어도 suspendSite=false이고 actionCode가 없으면 절대 정지되지 않음
+        ResolveReportRequest noSuspendReq = ResolveReportRequest.builder()
                 .status("RESOLVED")
-                .actionTaken("커뮤니티 운영 정책에 따라 게시물 수정 권고 완료")
+                .actionTaken("심사 결과 사이트 정지 사유에 해당하지 않음 (SUSPEND not warranted)")
+                .suspendSite(false)
+                .moderatorUsername("admin")
+                .build();
+        kkumzService.resolveModerationReport("rep-kkumz-001", noSuspendReq);
+        verify(jdbcTemplate, never()).update(contains("UPDATE kkumz_site SET status = 'SUSPENDED'"), anyString());
+
+        // 2) 명시적 suspendSite=true 시 사이트 정지 수행
+        ResolveReportRequest explicitSuspendReq = ResolveReportRequest.builder()
+                .status("RESOLVED")
+                .actionTaken("커뮤니티 운영 정책에 따라 사이트 일시 정지 조치")
                 .suspendSite(true)
                 .moderatorUsername("admin")
                 .build();
 
-        List<Map<String, Object>> updated = kkumzService.resolveModerationReport("rep-kkumz-001", req);
+        List<Map<String, Object>> updated = kkumzService.resolveModerationReport("rep-kkumz-001", explicitSuspendReq);
         assertEquals(1, updated.size());
-        verify(jdbcTemplate, times(1)).update(contains("UPDATE kkumz_moderation_report"), eq("RESOLVED"), anyString(), eq("admin"), eq("rep-kkumz-001"));
+        verify(jdbcTemplate, times(2)).update(contains("UPDATE kkumz_moderation_report"), eq("RESOLVED"), anyString(), eq("admin"), eq("rep-kkumz-001"));
         verify(jdbcTemplate, times(1)).update(contains("UPDATE kkumz_site SET status = 'SUSPENDED'"), eq("rep-kkumz-001"));
+
+        // 3) 명시적 actionCode="SUSPEND_SITE" 시에도 사이트 정지 수행
+        ResolveReportRequest actionCodeSuspendReq = ResolveReportRequest.builder()
+                .status("RESOLVED")
+                .actionCode("SUSPEND_SITE")
+                .actionTaken("정책 위반으로 접근 차단")
+                .suspendSite(false)
+                .moderatorUsername("moderator.kim")
+                .build();
+        kkumzService.resolveModerationReport("rep-kkumz-002", actionCodeSuspendReq);
+        verify(jdbcTemplate, times(1)).update(contains("UPDATE kkumz_site SET status = 'SUSPENDED'"), eq("rep-kkumz-002"));
     }
 
     @Test
-    @DisplayName("6. [운영 종합 대시보드 요약] GET /api/v1/kkumz/admin/dashboard/summary KPI 및 파이프라인 집계 검증")
+    @DisplayName("6. [운영 종합 대시보드 요약] GET /api/v1/kkumz/admin/dashboard/summary 단일 SQL 집계 및 LIMIT 5 검증")
     void testGetAdminDashboardSummary() throws Exception {
-        when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class))).thenReturn(4);
+        Map<String, Object> kpiRow = new LinkedHashMap<>();
+        kpiRow.put("totalIdeas", 4);
+        kpiRow.put("publishedIdeas", 4);
+        kpiRow.put("specVersionCount", 4);
+        kpiRow.put("totalSites", 4);
+        kpiRow.put("activeSites", 4);
+        kpiRow.put("totalViews", 4530);
+        kpiRow.put("totalLikes", 363);
+        kpiRow.put("totalBuilds", 4);
+        kpiRow.put("successBuilds", 4);
+        kpiRow.put("aiHealedBuilds", 4);
+        kpiRow.put("avgBuildDurationMs", 1200);
+        kpiRow.put("openRecruits", 4);
+        kpiRow.put("activeTeamMembers", 4);
+        kpiRow.put("totalReports", 4);
+        kpiRow.put("pendingReports", 4);
+        kpiRow.put("totalComments", 4);
+        kpiRow.put("activePrompts", 18);
+        kpiRow.put("totalNameSuggestions", 4);
+        kpiRow.put("totalLogoSuggestions", 4);
+        kpiRow.put("totalScreenSpecs", 4);
+
+        when(jdbcTemplate.queryForMap(contains("AS \"totalIdeas\""))).thenReturn(kpiRow);
         when(jdbcTemplate.queryForList(contains("GROUP BY site_type")))
                 .thenReturn(List.of(Map.of("siteType", "COMMERCE", "count", 2, "totalViews", 4530, "totalLikes", 363)));
         when(jdbcTemplate.queryForList(contains("GROUP BY deploy_mode")))
@@ -287,7 +338,7 @@ class KkumzServiceTest {
         when(jdbcTemplate.queryForList(contains("FROM kkumz_moderation_report r"), any(Object[].class)))
                 .thenReturn(List.of(Map.of("id", "rep-kkumz-001", "siteName", "데스크 오빗", "status", "PENDING", "reasonCategory", "SPAM_PROMOTION")));
         when(jdbcTemplate.queryForList(contains("FROM kkumz_idea i"), any(Object[].class)))
-                .thenReturn(List.of(Map.of("id", "idea-kkumz-001", "selectedBrandName", "말차 아뜰리에 제주", "status", "PUBLISHED")));
+                .thenReturn(List.of(new LinkedHashMap<>(Map.of("id", "idea-kkumz-001", "selectedBrandName", "말차 아뜰리에 제주", "status", "PUBLISHED"))));
         when(jdbcTemplate.queryForList(contains("FROM kkumz_site s"), any(Object[].class)))
                 .thenReturn(List.of(Map.of("id", "site-kkumz-001", "siteName", "말차 아뜰리에 제주", "viewCount", 1890)));
 
@@ -297,6 +348,7 @@ class KkumzServiceTest {
                 .andExpect(jsonPath("$.result.totalIdeas").value(4))
                 .andExpect(jsonPath("$.result.buildSuccessRate").value(100))
                 .andExpect(jsonPath("$.result.totalAiPromptCalls").value(16))
+                .andExpect(jsonPath("$.result.activePrompts").value(18))
                 .andExpect(jsonPath("$.result.siteTypeDistribution[0].siteType").value("COMMERCE"))
                 .andExpect(jsonPath("$.result.recentBuilds[0].siteName").value("말차 아뜰리에 제주"))
                 .andExpect(jsonPath("$.result.recentReports[0].siteName").value("데스크 오빗"));
@@ -370,12 +422,13 @@ class KkumzServiceTest {
                 .thenReturn(List.of(siteRow));
         when(jdbcTemplate.queryForList(contains("FROM kkumz_site_release"), eq("site-kkumz-003"), eq(1)))
                 .thenReturn(List.of(releaseRow));
-        when(cmsJdbcTemplate.queryForList(contains("FROM cms_content c"), eq(101L)))
-                .thenReturn(List.of(Map.of("id", 101001L, "title", "반포 한강 나이트 런", "summary", "7.5K 템포런")));
-        when(cmsJdbcTemplate.queryForList(contains("FROM cms_banner"), eq(101L)))
-                .thenReturn(List.of(Map.of("id", 10101L, "title", "목요일 세션 오픈")));
-        when(cmsJdbcTemplate.queryForList(contains("FROM cms_form"), eq(101L)))
-                .thenReturn(List.of(new LinkedHashMap<>(Map.of("id", 101L, "title", "게스트 런 신청", "fieldsJson", "[]"))));
+        when(syncServiceApiClient.fetchCmsBootstrap(eq(101L), eq("seoul-run-club")))
+                .thenReturn(new LinkedHashMap<>(Map.of(
+                        "cmsSiteId", 101L,
+                        "articles", List.of(Map.of("id", 101001L, "title", "반포 한강 나이트 런", "summary", "7.5K 템포런")),
+                        "banners", List.of(Map.of("id", 10101L, "title", "목요일 세션 오픈")),
+                        "forms", List.of(new LinkedHashMap<>(Map.of("id", 101L, "title", "게스트 런 신청", "fields", List.of())))
+                )));
 
         Map<String, Object> runtime = kkumzService.getSiteRuntime("seoul-run-club");
         assertNotNull(runtime.get("cms"));
@@ -386,10 +439,8 @@ class KkumzServiceTest {
         assertEquals(1, articles.size());
         assertEquals("반포 한강 나이트 런", articles.get(0).get("title"));
 
-        when(cmsJdbcTemplate.queryForObject(contains("INSERT INTO cms_form_data"), eq(Long.class), eq(101L), anyString(), anyString()))
-                .thenReturn(5001L);
-        when(cmsJdbcTemplate.queryForObject(contains("SELECT COUNT(*) FROM cms_form_data"), eq(Integer.class), eq(101L)))
-                .thenReturn(2);
+        when(syncServiceApiClient.submitCmsForm(eq(101L), eq("seoul-run-club"), anyMap()))
+                .thenReturn(new LinkedHashMap<>(Map.of("submissionId", 5001L, "totalSubmissions", 2)));
 
         CmsFormSubmitRequest submitReq = CmsFormSubmitRequest.builder()
                 .applicantName("김러너")
@@ -403,7 +454,7 @@ class KkumzServiceTest {
     }
 
     @Test
-    @DisplayName("10. [API 연동·액세스키 관제] GET/POST /api/v1/kkumz/admin/api-keys 키 목록 및 신규 발급 검증")
+    @DisplayName("10. [API 연동·액세스키 관제] GET /api/v1/kkumz/admin/api-keys 평문 시크릿 마스킹 및 인바운드 키 단건 조회/실측 latency 검증")
     void testAdminApiKeyManagement() throws Exception {
         Map<String, Object> keyRow = new LinkedHashMap<>();
         keyRow.put("id", "ak-kkumz-out-cms");
@@ -412,7 +463,7 @@ class KkumzServiceTest {
         keyRow.put("serviceCode", "SYNC_CMS");
         keyRow.put("baseUrl", "http://localhost:18085");
         keyRow.put("accessKey", "ak_cms_kkumz_live_01");
-        keyRow.put("secretKey", "sk_cms_kkumz_secret_2026_prod_99");
+        keyRow.put("secretKey", "sk_cms_kkumz_test_secret_value_99");
         keyRow.put("scopesJson", "[\"cms:site:read\",\"cms:site:provision\"]");
         keyRow.put("rateLimitPerMin", 1000);
         keyRow.put("status", "ACTIVE");
@@ -427,7 +478,32 @@ class KkumzServiceTest {
                 .andExpect(jsonPath("$.result[0].id").value("ak-kkumz-out-cms"))
                 .andExpect(jsonPath("$.result[0].serviceCode").value("SYNC_CMS"))
                 .andExpect(jsonPath("$.result[0].accessKey").value("ak_cms_kkumz_live_01"))
+                .andExpect(jsonPath("$.result[0].secretKey").value("sk_cms****e_99"))
                 .andExpect(jsonPath("$.result[0].scopes[0]").value("cms:site:read"));
+
+        // 인바운드 키 검증 시 WHERE id = ? 단건 조회 및 실측 latencyMs >= 0 반환
+        Map<String, Object> inboundRow = new LinkedHashMap<>(keyRow);
+        inboundRow.put("id", "ak-kkumz-in-01");
+        inboundRow.put("direction", "INBOUND");
+        inboundRow.put("serviceCode", "SYNC_VERSE");
+        when(jdbcTemplate.queryForList(contains("WHERE id = ?"), eq("ak-kkumz-in-01")))
+                .thenReturn(List.of(new LinkedHashMap<>(inboundRow)));
+        Map<String, Object> verifyRes = kkumzService.verifyAdminApiKey("ak-kkumz-in-01");
+        assertEquals(Boolean.TRUE, verifyRes.get("verified"));
+        assertTrue(((Number) verifyRes.get("latencyMs")).longValue() >= 0L);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> updatedKey = (Map<String, Object>) verifyRes.get("updatedKey");
+        assertEquals("sk_cms****e_99", updatedKey.get("secretKey"));
+    }
+
+    @Test
+    @DisplayName("10-2. [신원 권한 상승 차단] username 누락 시 admin 폴백 없이 Fail-Fast 예외 발생 검증")
+    void testMissingUsernameFailsFastWithoutAdminEscalation() {
+        CreateIdeaRequest req = CreateIdeaRequest.builder()
+                .promptText("신원 누락 테스트 아이디어")
+                .authorUsername("   ")
+                .build();
+        assertThrows(IllegalArgumentException.class, () -> kkumzService.createIdea(req));
     }
 
     @Test
@@ -1047,22 +1123,18 @@ class KkumzServiceTest {
         when(jdbcTemplate.queryForList(contains("kkumz_content_category"), eq("FOOD_BEVERAGE")))
                 .thenReturn(List.of(Map.of("label", "F&B & 로스터리")));
 
-        when(shopJdbcTemplate.queryForList(contains("FROM pms_product"), eq(2L)))
-                .thenReturn(List.of(new LinkedHashMap<>(Map.of("id", 201L, "name", "첫물 말차 40g 틴캔", "pic", "/images/studio/prod-matcha-tin.jpg", "price", 38000))));
-        when(shopJdbcTemplate.queryForList(contains("FROM sms_home_advertise"), eq(2L)))
-                .thenReturn(List.of(Map.of("id", 201L, "name", "햇차 오픈", "pic", "/images/studio/banner-matcha-jeju.jpg")));
-        when(shopJdbcTemplate.queryForList(contains("FROM pms_product_category"), eq(2L)))
-                .thenReturn(List.of(Map.of("id", 201L, "name", "세레모니얼 말차")));
-        when(shopJdbcTemplate.queryForList(contains("FROM sms_coupon"), eq(2L)))
-                .thenReturn(List.of(Map.of("id", 201L, "name", "웰컴 바우처", "amount", 5000, "code", "MATCHA-JEJU-5K")));
-        when(shopJdbcTemplate.queryForList(contains("FROM pms_comment"), eq(2L)))
-                .thenReturn(List.of(Map.of("id", 201L, "author", "최*우 티소믈리에", "rating", 5, "comment", "에메랄드빛 수색과 깊은 감칠맛이 일품입니다.")));
-        when(shopJdbcTemplate.queryForList(contains("FROM cms_help"), eq(2L)))
-                .thenReturn(List.of(Map.of("id", 201L, "q", "개봉 후 말차 가루 보관 방법이 궁금합니다.", "a", "밀봉 후 냉장 보관을 권장합니다.")));
-        when(shopJdbcTemplate.queryForList(contains("FROM cms_subject"), eq(2L)))
-                .thenReturn(List.of(Map.of("id", 201L, "title", "제주 서귀포 21일 차광 재배의 비밀", "cover", "/images/studio/banner-matcha-jeju.jpg")));
-        when(shopJdbcTemplate.queryForList(contains("FROM pms_sku_stock"), eq(2L)))
-                .thenReturn(List.of(Map.of("id", 2001L, "productId", 201L, "skuCode", "MA-40G", "spData", "[{\"key\":\"용량\",\"value\":\"40g 틴캔\"}]")));
+        Map<String, Object> shopBootstrap = new LinkedHashMap<>();
+        shopBootstrap.put("shopSiteId", 2L);
+        shopBootstrap.put("products", List.of(new LinkedHashMap<>(Map.of("id", 201L, "name", "첫물 말차 40g 틴캔", "pic", "/images/studio/prod-matcha-tin.jpg", "price", 38000))));
+        shopBootstrap.put("banners", List.of(Map.of("id", 201L, "name", "햇차 오픈", "pic", "/images/studio/banner-matcha-jeju.jpg")));
+        shopBootstrap.put("categories", List.of(Map.of("id", 201L, "name", "세레모니얼 말차")));
+        shopBootstrap.put("coupons", List.of(Map.of("id", 201L, "name", "웰컴 바우처", "amount", 5000, "code", "MATCHA-JEJU-5K")));
+        shopBootstrap.put("reviews", List.of(Map.of("id", 201L, "author", "최*우 티소믈리에", "rating", 5, "comment", "에메랄드빛 수색과 깊은 감칠맛이 일품입니다.")));
+        shopBootstrap.put("faqs", List.of(Map.of("id", 201L, "q", "개봉 후 말차 가루 보관 방법이 궁금합니다.", "a", "밀봉 후 냉장 보관을 권장합니다.")));
+        shopBootstrap.put("subjects", List.of(Map.of("id", 201L, "title", "제주 서귀포 21일 차광 재배의 비밀", "cover", "/images/studio/banner-matcha-jeju.jpg")));
+        shopBootstrap.put("skus", List.of(Map.of("id", 2001L, "productId", 201L, "skuCode", "MA-40G", "spData", "[{\"key\":\"용량\",\"value\":\"40g 틴캔\"}]")));
+        when(syncServiceApiClient.fetchShopBootstrap(eq(2L), eq("matcha-atelier")))
+                .thenReturn(shopBootstrap);
 
         Map<String, Object> runtime = kkumzService.getSiteRuntime("matcha-atelier");
 
@@ -1106,7 +1178,7 @@ class KkumzServiceTest {
     }
 
     @Test
-    @DisplayName("20. [장바구니 쿠폰 할인 & 옵션 메모 반영] createCommerceOrder 로컬 JDBC 결제 시 할인액 차감 및 옵션·쿠폰 메모 영속화 검증")
+    @DisplayName("20. [장바구니 쿠폰 할인 & 옵션 메모 반영] createCommerceOrder SyncShop REST API 전달 및 장애 시 Fail-Fast 전파 검증")
     void testCreateCommerceOrderAppliesCouponDiscountAndOptionNote() {
         Map<String, Object> siteRow = new LinkedHashMap<>();
         siteRow.put("id", "site-kkumz-001");
@@ -1115,27 +1187,21 @@ class KkumzServiceTest {
         siteRow.put("shopSiteId", 2L);
         siteRow.put("ownerUsername", "soyeon.jeju");
 
-        Map<String, Object> prodRow = new LinkedHashMap<>();
-        prodRow.put("id", 201L);
-        prodRow.put("name", "첫물 세레모니얼 말차 40g");
-        prodRow.put("pic", "/images/studio/prod-matcha-tin.jpg");
-        prodRow.put("product_sn", "MA-CER-040");
-        prodRow.put("brand_name", "말차 아뜰리에 제주");
-        prodRow.put("product_category_id", 201L);
-        prodRow.put("price", new java.math.BigDecimal("42000"));
-        prodRow.put("promotion_price", new java.math.BigDecimal("38000"));
-        prodRow.put("stock", 25);
-
         when(jdbcTemplate.queryForList(contains("FROM kkumz_site WHERE site_slug = ?"), eq("matcha-atelier"), eq("matcha-atelier")))
                 .thenReturn(List.of(siteRow));
-        when(shopJdbcTemplate.queryForList(contains("FROM pms_product WHERE id = ? AND site_id = ?"), eq(201L), eq(2L)))
-                .thenReturn(List.of(prodRow));
-        when(shopJdbcTemplate.queryForList(contains("FROM sms_coupon"), eq(2L), eq("MATCHA-JEJU-5K")))
-                .thenReturn(List.of(Map.of("amount", new BigDecimal("5000"), "minPoint", new BigDecimal("30000"))));
-        when(shopJdbcTemplate.update(contains("UPDATE pms_product SET stock = stock - ?"), eq(2), eq(201L), eq(2L), eq(2)))
-                .thenReturn(1);
-        when(shopJdbcTemplate.queryForObject(contains("INSERT INTO oms_order"), eq(Long.class), any(Object[].class)))
-                .thenReturn(9001L);
+
+        Map<String, Object> apiOrderResult = new LinkedHashMap<>();
+        apiOrderResult.put("orderId", 9001L);
+        apiOrderResult.put("orderSn", "KKUMZ-COUPON-001");
+        apiOrderResult.put("productName", "첫물 세레모니얼 말차 40g");
+        apiOrderResult.put("totalAmount", new BigDecimal("76000"));
+        apiOrderResult.put("discountAmount", new BigDecimal("5000"));
+        apiOrderResult.put("payAmount", new BigDecimal("71000"));
+        apiOrderResult.put("note", "[옵션: 40g 틴캔] [쿠폰: MATCHA-JEJU-5K (-5,000원)]");
+        apiOrderResult.put("remainingStock", 23);
+
+        when(syncServiceApiClient.createShopOrder(eq(2L), eq("matcha-atelier"), anyMap()))
+                .thenReturn(apiOrderResult);
 
         CommerceOrderRequest req = new CommerceOrderRequest();
         req.setProductId(201L);
@@ -1154,6 +1220,11 @@ class KkumzServiceTest {
         assertEquals("PENDING_PAYMENT", res.get("status"));
         assertEquals("[옵션: 40g 틴캔] [쿠폰: MATCHA-JEJU-5K (-5,000원)]", res.get("note"));
         assertEquals(23, res.get("remainingStock"));
+
+        // SyncShop 원격 API 오류 시 cross-DB 폴백 없이 투명하게 예외 전파
+        when(syncServiceApiClient.createShopOrder(eq(2L), eq("matcha-atelier"), anyMap()))
+                .thenThrow(new IllegalStateException("SYNC_SHOP API 연동 오류: HTTP 503"));
+        assertThrows(IllegalStateException.class, () -> kkumzService.createCommerceOrder("matcha-atelier", req));
     }
 
     @Test
@@ -1186,7 +1257,8 @@ class KkumzServiceTest {
                           "tags": ["디자인스튜디오", "포트폴리오", "견적문의"]
                         }
                         """);
-        KkumzService aiEnabledService = new KkumzService(jdbcTemplate, new ObjectMapper(), aiProvider);
+        KkumzService aiEnabledService = new KkumzService(jdbcTemplate, new ObjectMapper(), aiProvider, null, null);
+        aiEnabledService.setSyncServiceApiClient(syncServiceApiClient);
 
         Map<String, Object> ideaRow = new LinkedHashMap<>();
         ideaRow.put("id", "idea-corp-001");
@@ -1318,8 +1390,11 @@ class KkumzServiceTest {
                     return List.of(relV2);
                 });
         // SyncShop에 기존 리뷰가 있더라도 SHOP_PHOTO_REVIEWS를 뺐으면 런타임에 다시 주입되지 않아야 함
-        when(shopJdbcTemplate.queryForList(contains("FROM pms_comment"), eq(5L)))
-                .thenReturn(List.of(Map.of("id", 1L, "author", "기존리뷰어", "rating", 5, "comment", "재주입 금지")));
+        when(syncServiceApiClient.fetchShopBootstrap(eq(5L), eq("studio-clean")))
+                .thenReturn(new LinkedHashMap<>(Map.of(
+                        "shopSiteId", 5L,
+                        "reviews", List.of(Map.of("id", 1L, "author", "기존리뷰어", "rating", 5, "comment", "재주입 금지"))
+                )));
         when(jdbcTemplate.update(contains("SET site_name = ?, brand_slogan = ?, logo_svg = ?, active_version = ?"),
                 any(), any(), any(), eq(2), eq("site-clean-01")))
                 .thenAnswer(inv -> {
@@ -1452,7 +1527,8 @@ class KkumzServiceTest {
                         }
                         """);
 
-        KkumzService aiEnabledService = new KkumzService(jdbcTemplate, new ObjectMapper(), aiProvider);
+        KkumzService aiEnabledService = new KkumzService(jdbcTemplate, new ObjectMapper(), aiProvider, null, null);
+        aiEnabledService.setSyncServiceApiClient(syncServiceApiClient);
         Map<String, Object> stayIdea = new LinkedHashMap<>();
         stayIdea.put("id", "idea-stay-02");
         stayIdea.put("authorUsername", "admin");

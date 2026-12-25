@@ -28,11 +28,6 @@ kkumz:
     shop-secret-key: ${KKUMZ_SHOP_SECRET_KEY}
     crawl-base-url: ${KKUMZ_CRAWL_BASE_URL:}
     crawl-internal-token: ${KKUMZ_CRAWL_INTERNAL_TOKEN:}
-  cross-db:
-    shop-url: ${KKUMZ_SHOP_DB_URL}
-    cms-url: ${KKUMZ_CMS_DB_URL}
-    username: ${SPRING_DATASOURCE_USERNAME}
-    password: ${SPRING_DATASOURCE_PASSWORD}
   ai:
     llm:
       base-url: ${SYNC_LLM_GATEWAY_URL}

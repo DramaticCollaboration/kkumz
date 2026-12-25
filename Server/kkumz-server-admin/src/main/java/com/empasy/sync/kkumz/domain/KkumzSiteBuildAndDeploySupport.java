@@ -1088,17 +1088,14 @@ class KkumzSiteBuildAndDeploySupport {
             }
         }
 
-        if (aiContent.get("brandSlogan") != null && !String.valueOf(aiContent.get("brandSlogan")).isBlank()
-                && !isConversationalRawPrompt(String.valueOf(aiContent.get("brandSlogan")))) {
+        if (aiContent.get("brandSlogan") != null && !String.valueOf(aiContent.get("brandSlogan")).isBlank()) {
             brandSlogan = String.valueOf(aiContent.get("brandSlogan")).trim();
             layoutSchema.put("brandSlogan", brandSlogan);
         }
-        if (aiContent.get("heroTitle") != null && !String.valueOf(aiContent.get("heroTitle")).isBlank()
-                && !isConversationalRawPrompt(String.valueOf(aiContent.get("heroTitle")))) {
+        if (aiContent.get("heroTitle") != null && !String.valueOf(aiContent.get("heroTitle")).isBlank()) {
             layoutSchema.put("heroTitle", String.valueOf(aiContent.get("heroTitle")).trim());
         }
-        if (aiContent.get("heroSubtitle") != null && !String.valueOf(aiContent.get("heroSubtitle")).isBlank()
-                && !isConversationalRawPrompt(String.valueOf(aiContent.get("heroSubtitle")))) {
+        if (aiContent.get("heroSubtitle") != null && !String.valueOf(aiContent.get("heroSubtitle")).isBlank()) {
             layoutSchema.put("heroSubtitle", String.valueOf(aiContent.get("heroSubtitle")).trim());
         }
         if (aiContent.get("customBadge") != null && !String.valueOf(aiContent.get("customBadge")).isBlank()) {
@@ -1206,29 +1203,11 @@ class KkumzSiteBuildAndDeploySupport {
             );
         }
 
-        // 6. 동적 폼(customCmsForm) 및 SyncCMS cms_form.schema_json 동기화
+        // 6. 동적 폼(customCmsForm) 스키마 반영
         if (aiContent.get("cmsForm") instanceof Map<?, ?> aiForm && !aiForm.isEmpty()) {
             Map<String, Object> formMap = new LinkedHashMap<>();
             aiForm.forEach((k, v) -> formMap.put(String.valueOf(k), v));
             layoutSchema.put("customCmsForm", formMap);
-            if (cmsSiteId != null && root.cmsJdbcTemplate() != null && formMap.get("fields") instanceof List<?> fieldsList) {
-                try {
-                    root.cmsJdbcTemplate().update("""
-                            UPDATE cms_form
-                            SET title = COALESCE(?, title),
-                                description = COALESCE(?, description),
-                                schema_json = ?::jsonb
-                            WHERE site_id = ? AND status = 1
-                            """,
-                            formMap.get("title") != null ? String.valueOf(formMap.get("title")) : null,
-                            formMap.get("description") != null ? String.valueOf(formMap.get("description")) : null,
-                            toJson(fieldsList),
-                            cmsSiteId.shortValue()
-                    );
-                } catch (Exception e) {
-                    log.debug("cms_form 동적 스키마 업데이트 생략: {}", e.getMessage());
-                }
-            }
         } else if (!layoutSchema.containsKey("customCmsForm") && hasAnyFormFeature(enabledFeatures)) {
             final String resolvedFormDescription = brandSlogan;
             // 선택된 폼 기능이 활성화된 경우에만 DB kkumz_feature_catalog defaultConfig 기반 폼 구성
@@ -1294,43 +1273,6 @@ class KkumzSiteBuildAndDeploySupport {
             String imagePrompt = rp.get("imagePrompt") != null ? String.valueOf(rp.get("imagePrompt")).trim() : "";
 
             Long prodId = rp.get("id") instanceof Number n ? n.longValue() : (long) (91000 + idx);
-            if (shopSiteId != null && root.shopJdbcTemplate() != null) {
-                try {
-                    List<Map<String, Object>> exist = root.shopJdbcTemplate().queryForList(
-                            "SELECT id FROM pms_product WHERE site_id = ? AND name = ? AND delete_status = 0 LIMIT 1",
-                            shopSiteId, name
-                    );
-                    if (!exist.isEmpty()) {
-                        prodId = ((Number) exist.get(0).get("id")).longValue();
-                        root.shopJdbcTemplate().update("""
-                                UPDATE pms_product
-                                SET pic = ?, price = ?, promotion_price = ?, original_price = ?,
-                                    sub_title = ?, description = ?, unit = ?, product_category_name = ?, note = ?
-                                WHERE id = ?
-                                """,
-                                pic, BigDecimal.valueOf(price), BigDecimal.valueOf(promoPrice), BigDecimal.valueOf(originalPrice),
-                                subTitle, detailDesc, unit, catName, badge, prodId
-                        );
-                    } else {
-                        prodId = root.shopJdbcTemplate().queryForObject("""
-                                INSERT INTO pms_product (
-                                    site_id, brand_name, name, pic, product_sn, delete_status, publish_status,
-                                    new_status, recommand_status, verify_status, sort, sale, price, promotion_price,
-                                    original_price, sub_title, description, stock, low_stock, unit, product_category_name, note
-                                ) VALUES (?, ?, ?, ?, ?, 0, 1, 1, 1, 1, ?, ?, ?, ?, ?, ?, ?, ?, 2, ?, ?, ?)
-                                RETURNING id
-                                """,
-                                Long.class,
-                                shopSiteId, brandName, name, pic, "SKU-" + shopSiteId + "-" + idx,
-                                idx, 15 + idx * 3,
-                                BigDecimal.valueOf(price), BigDecimal.valueOf(promoPrice), BigDecimal.valueOf(originalPrice),
-                                subTitle, detailDesc, stock, unit, catName, badge
-                        );
-                    }
-                } catch (Exception e) {
-                    log.debug("pms_product 동기화 생략: {}", e.getMessage());
-                }
-            }
 
             Map<String, Object> item = new LinkedHashMap<>(rp);
             item.put("id", prodId);
@@ -1379,33 +1321,6 @@ class KkumzSiteBuildAndDeploySupport {
         for (Map.Entry<String, Integer> entry : counts.entrySet()) {
             String catName = entry.getKey();
             Long catId = 71000L + seq;
-            if (shopSiteId != null && root.shopJdbcTemplate() != null) {
-                try {
-                    List<Map<String, Object>> existing = root.shopJdbcTemplate().queryForList(
-                            "SELECT id FROM pms_product_category WHERE site_id = ? AND name = ? LIMIT 1",
-                            shopSiteId, catName
-                    );
-                    if (!existing.isEmpty()) {
-                        catId = ((Number) existing.get(0).get("id")).longValue();
-                        root.shopJdbcTemplate().update(
-                                "UPDATE pms_product_category SET product_count = ? WHERE id = ?",
-                                entry.getValue(), catId
-                        );
-                    } else {
-                        catId = root.shopJdbcTemplate().queryForObject("""
-                                INSERT INTO pms_product_category (
-                                    site_id, parent_id, name, level, product_count, product_unit, nav_status, show_status, sort, description
-                                ) VALUES (?, 0, ?, 0, ?, '개', 1, 1, ?, ?)
-                                RETURNING id
-                                """,
-                                Long.class,
-                                shopSiteId, catName, entry.getValue(), (int) seq, catName + " 카테고리"
-                        );
-                    }
-                } catch (Exception e) {
-                    log.debug("pms_product_category 동기화 생략: {}", e.getMessage());
-                }
-            }
             Map<String, Object> c = new LinkedHashMap<>();
             c.put("id", catId);
             c.put("name", catName);
@@ -1426,8 +1341,8 @@ class KkumzSiteBuildAndDeploySupport {
         int idx = 1;
         for (Map<String, Object> ra : rawArticles) {
             String title = String.valueOf(ra.getOrDefault("title", "[" + brandName + "] 브랜드 저널 #" + idx)).trim();
-            if (isConversationalRawPrompt(title)) {
-                title = "[" + brandName + " 스토리] 자연과 일상을 잇는 시그니처 공간 이야기";
+            if (title.isBlank()) {
+                title = "[" + brandName + " 스토리] 브랜드 저널 #" + idx;
             }
             String summary = String.valueOf(ra.getOrDefault("summary", ra.getOrDefault("description", title))).trim();
             String cover = String.valueOf(ra.getOrDefault("cover", ra.getOrDefault("thumbnailUrl", ""))).trim();

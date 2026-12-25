@@ -339,6 +339,7 @@ public class KkumzDTO {
     @AllArgsConstructor
     public static class ResolveReportRequest {
         private String status;
+        private String actionCode;
         private String actionTaken;
         private Boolean suspendSite;
         private String moderatorUsername;

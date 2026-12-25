@@ -121,23 +121,6 @@ export default class signMd5Utils {
     return new Date().getTime();
   }
 
-  // static getDateTimeToString() {
-  //   const date_ = new Date()
-  //   const year = date_.getFullYear()
-  //   let month = date_.getMonth() + 1
-  //   let day = date_.getDate()
-  //   if (month < 10) month = '0' + month
-  //   if (day < 10) day = '0' + day
-  //   let hours = date_.getHours()
-  //   let mins = date_.getMinutes()
-  //   let secs = date_.getSeconds()
-  //   const msecs = date_.getMilliseconds()
-  //   if (hours < 10) hours = '0' + hours
-  //   if (mins < 10) mins = '0' + mins
-  //   if (secs < 10) secs = '0' + secs
-  //   if (msecs < 10) secs = '0' + msecs
-  //   return year + '' + month + '' + day + '' + hours + '' + mins + '' + secs
-  // }
   // 참: 숫자, 거짓：숫자가 아닌 유형
   static myIsNaN(value) {
     return typeof value === 'number' && !isNaN(value);

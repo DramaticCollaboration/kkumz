@@ -294,14 +294,6 @@ final class KkumzJsonAndTextUtils {
         return new SiteEngineCapabilities(commerceEnabled, contentEnabled, derivedType);
     }
 
-    static boolean isConversationalRawPrompt(String text) {
-        return text == null || text.isBlank();
-    }
-
-    static String stripConversationalTail(String text) {
-        return text == null ? "" : text.trim();
-    }
-
     static String cleanConversationalPromptToHeadline(String rawPrompt, String brandName, String category) {
         if (rawPrompt == null || rawPrompt.isBlank()) {
             return brandName + " 공식 브랜드 플랫폼";
@@ -327,7 +319,7 @@ final class KkumzJsonAndTextUtils {
     ) {
         if (aiIntentAnalysis != null && aiIntentAnalysis.get("brandSlogan") != null) {
             String aiSlogan = String.valueOf(aiIntentAnalysis.get("brandSlogan")).trim();
-            if (!aiSlogan.isBlank() && !isConversationalRawPrompt(aiSlogan)) {
+            if (!aiSlogan.isBlank()) {
                 return aiSlogan;
             }
         }
@@ -337,20 +329,20 @@ final class KkumzJsonAndTextUtils {
             for (Map<String, Object> n : names) {
                 if (Boolean.TRUE.equals(n.get("isSelected")) && n.get("brandStory") != null) {
                     String story = String.valueOf(n.get("brandStory")).trim();
-                    if (!story.isBlank() && !isConversationalRawPrompt(story)) {
+                    if (!story.isBlank()) {
                         return story.length() > 110 ? story.substring(0, 110) : story;
                     }
                 }
             }
             if (!names.isEmpty() && names.get(0).get("brandStory") != null) {
                 String story = String.valueOf(names.get(0).get("brandStory")).trim();
-                if (!story.isBlank() && !isConversationalRawPrompt(story)) {
+                if (!story.isBlank()) {
                     return story.length() > 110 ? story.substring(0, 110) : story;
                 }
             }
         }
         String title = String.valueOf(idea.getOrDefault("title", "")).trim();
-        if (!title.isBlank() && !isConversationalRawPrompt(title)) {
+        if (!title.isBlank()) {
             return title;
         }
         return cleanConversationalPromptToHeadline(String.valueOf(idea.getOrDefault("promptText", "")), brandName, category);

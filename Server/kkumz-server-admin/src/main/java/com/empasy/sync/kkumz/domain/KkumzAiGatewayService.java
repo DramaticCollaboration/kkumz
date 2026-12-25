@@ -1,14 +1,12 @@
 package com.empasy.sync.kkumz.domain;
 
-import com.empasy.sync.ai.harness.compaction.HarnessCompactionAdapter;
 import com.empasy.sync.core.common.config.SystemConfigHolder;
 import com.empasy.sync.core.i18n.SyncI18nPromptHelper;
-import io.agentscope.harness.agent.HarnessAgent;
-import org.springframework.beans.BeansException;
-import org.springframework.context.ApplicationContext;
-import org.springframework.context.ApplicationContextAware;
-import org.springframework.lang.Nullable;
-import reactor.core.publisher.Mono;
+import com.empasy.sync.core.prompt.dto.SysPromptDTO;
+import com.empasy.sync.core.prompt.dto.SysPromptRenderResultDTO;
+import com.empasy.sync.core.prompt.service.SystemPromptHolder;
+import com.empasy.sync.core.prompt.service.SystemPromptService;
+import com.empasy.sync.kkumz.common.LlmGatewayException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -39,73 +37,26 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 
 /**
- * Kkumz AI 스튜디오 및 멀티사이트 에이전트 실행 게이트웨이 (AgentScope Java Harness 기반)
- * - DB(kkumz_ai_prompt_template)에 등록된 단계별 프롬프트 템플릿 및 금지어 정책을 단일 원천으로 조회하여 실행
- * - SyncHarnessAgentFactory + CompactionConfig + SyncAgentGuardrailMiddleware 연동
+ * Kkumz AI 스튜디오 및 멀티사이트 에이전트 실행 게이트웨이 (AgentScope Java 기반)
+ * - 전사 표준 DB(sys_prompt_template / SystemPromptHolder)에 등록된 프롬프트 템플릿을 단일 원천으로 조회하여 실행
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class KkumzAiGatewayService implements ApplicationContextAware {
+public class KkumzAiGatewayService {
 
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final ObjectProvider<Model> agentScopeModelProvider;
 
-    @Nullable
-    private volatile KkumzHarnessRuntimeService harnessRuntimeService;
-
-    @Override
-    public void setApplicationContext(ApplicationContext ctx) throws BeansException {
-        this.harnessRuntimeService = ctx.getBeanProvider(KkumzHarnessRuntimeService.class).getIfAvailable();
-    }
-
-    public void setHarnessRuntimeService(@Nullable KkumzHarnessRuntimeService harnessRuntimeService) {
-        this.harnessRuntimeService = harnessRuntimeService;
-    }
-
-    /**
-     * Kkumz AI 스튜디오 단계용 {@link HarnessAgent}를 전사 공통 팩토리({@code SyncHarnessAgentFactory})로 생성합니다.
-     */
-    public HarnessAgent createStudioHarnessAgent(String siteId, String stageType, String systemPrompt, Path workspaceDir) {
-        KkumzHarnessRuntimeService svc = this.harnessRuntimeService;
-        if (svc == null) {
-            throw new IllegalStateException("KkumzHarnessRuntimeService가 구성되지 않았습니다.");
-        }
-        return svc.createStudioHarnessAgent(siteId, stageType, systemPrompt, workspaceDir);
-    }
-
-    /**
-     * {@code SyncAgentGuardrailMiddleware} 인젝션 검증 및 {@code CompactionConfig} 적용 하에 스튜디오 턴을 실행합니다.
-     */
-    public Mono<String> runGuardedStudioHarnessTurn(
-            HarnessAgent agent, String userId, String sessionId, String userPrompt) {
-        KkumzHarnessRuntimeService svc = this.harnessRuntimeService;
-        if (svc == null) {
-            return Mono.error(new IllegalStateException("KkumzHarnessRuntimeService가 구성되지 않았습니다."));
-        }
-        return svc.runGuardedStudioTurn(agent, userId, sessionId, userPrompt);
-    }
-
-    public Mono<HarnessCompactionAdapter.CompactionOutcome> compactStudioConversation(
-            com.empasy.sync.ai.core.memory.SlidingWindowMemory memory,
-            Model model,
-            String sessionId,
-            @Nullable Path workspaceDir) {
-        KkumzHarnessRuntimeService svc = this.harnessRuntimeService;
-        if (svc == null) {
-            return Mono.error(new IllegalStateException("KkumzHarnessRuntimeService가 구성되지 않았습니다."));
-        }
-        return svc.compactStudioHistory(memory, model, sessionId, workspaceDir, null);
-    }
     private final HttpClient httpClient = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(15))
             .build();
@@ -181,35 +132,158 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
     }
 
     public Map<String, Object> loadActiveTemplateByStage(String stageType) {
+        if (stageType == null || stageType.isBlank()) {
+            throw new IllegalArgumentException("프롬프트 단계 또는 코드(stageType)는 필수입니다.");
+        }
+        String key = stageType.trim();
+
+        // 1. 전사 표준 SystemPromptHolder(sys_prompt_template 런타임 캐시/카탈로그) 우선 조회
+        SysPromptDTO holderDto = findInSystemPromptHolder(key);
+        if (holderDto != null) {
+            return toTemplateMap(holderDto);
+        }
+
+        // 2. 전사 표준 sys_prompt_template 테이블 단일 원천 조회 (category 또는 prompt_code 일치)
         List<Map<String, Object>> rows = jdbcTemplate.queryForList("""
                 SELECT id,
-                       template_code AS "templateCode",
-                       template_name AS "templateName",
-                       stage_type AS "stageType",
-                       model_name AS "modelName",
+                       prompt_code AS "templateCode",
+                       prompt_name AS "templateName",
+                       category AS "stageType",
+                       model_override AS "modelName",
                        temperature,
                        system_prompt AS "systemPrompt",
-                       user_prompt_template AS "userPromptTemplate",
-                       forbidden_words_json::text AS "forbiddenWordsJson"
-                FROM kkumz_ai_prompt_template
-                WHERE stage_type = ? AND status = 'ACTIVE'
-                ORDER BY updated_at DESC
+                       user_prompt_template AS "userPromptTemplate"
+                FROM sys_prompt_template
+                WHERE app_code = 'KKUMZ'
+                  AND (category = ? OR prompt_code = ?)
+                  AND status = 'ACTIVE'
+                  AND del_flag = 0
+                ORDER BY update_time DESC
                 LIMIT 1
-                """, stageType);
+                """, key, key);
         if (rows.isEmpty()) {
-            throw new IllegalStateException("활성화된 AI 프롬프트 템플릿이 DB(kkumz_ai_prompt_template)에 존재하지 않습니다: stageType=" + stageType);
+            throw new IllegalStateException("활성화된 AI 프롬프트 템플릿이 DB(sys_prompt_template)에 존재하지 않습니다: stageType=" + key);
         }
         return rows.get(0);
     }
 
+    private SysPromptDTO findInSystemPromptHolder(String stageOrCode) {
+        SystemPromptService activeSvc = SystemPromptHolder.getActiveService();
+        if (activeSvc != null) {
+            try {
+                SysPromptDTO byCode = activeSvc.getByPromptCode(stageOrCode);
+                if (byCode != null && "ACTIVE".equalsIgnoreCase(byCode.getStatus())) {
+                    return byCode;
+                }
+            } catch (Exception e) {
+                log.debug("SystemPromptHolder 코드 조회 생략 ({}): {}", stageOrCode, e.getMessage());
+            }
+        }
+        Map<String, SysPromptDTO> builtIn = SystemPromptHolder.getBuiltInCatalog();
+        SysPromptDTO direct = builtIn.get(stageOrCode);
+        if (direct != null && !"INACTIVE".equalsIgnoreCase(direct.getStatus())) {
+            return direct;
+        }
+        for (SysPromptDTO candidate : builtIn.values()) {
+            if (candidate != null
+                    && !"INACTIVE".equalsIgnoreCase(candidate.getStatus())
+                    && stageOrCode.equalsIgnoreCase(candidate.getCategory())) {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private Map<String, Object> toTemplateMap(SysPromptDTO dto) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", dto.getId());
+        map.put("templateCode", dto.getPromptCode());
+        map.put("templateName", dto.getPromptName());
+        map.put("stageType", dto.getCategory());
+        map.put("modelName", dto.getModelOverride() != null ? dto.getModelOverride() : "");
+        map.put("temperature", dto.getTemperature() != null ? dto.getTemperature() : 0.7);
+        map.put("systemPrompt", dto.getSystemPrompt() != null ? dto.getSystemPrompt() : "");
+        map.put("userPromptTemplate", dto.getUserPromptTemplate() != null ? dto.getUserPromptTemplate() : "");
+        return map;
+    }
+
+    /**
+     * 전사 표준 {@link SystemPromptHolder} / {@code sys_prompt_template}에서 프롬프트 코드로 렌더링해 실행합니다.
+     */
+    public String executePromptByCode(String promptCode, Map<String, Object> variables) {
+        SysPromptRenderResultDTO rendered = renderPromptByCode(promptCode, variables);
+        String systemPrompt = SyncI18nPromptHelper.appendCurrentLocaleDirective(
+                rendered.getRenderedSystemPrompt() != null ? rendered.getRenderedSystemPrompt() : "");
+        String userPrompt = rendered.getRenderedUserPrompt() != null ? rendered.getRenderedUserPrompt() : "";
+        String modelName = (rendered.getModelOverride() != null && !rendered.getModelOverride().isBlank())
+                ? rendered.getModelOverride().trim()
+                : resolveDefaultModelName();
+        double temperature = rendered.getTemperature() != null ? rendered.getTemperature().doubleValue() : 0.2;
+        return dispatchMessages(
+                List.of(createMsg(MsgRole.SYSTEM, systemPrompt), createMsg(MsgRole.USER, userPrompt)),
+                modelName,
+                temperature
+        );
+    }
+
+    /**
+     * {@link SystemPromptHolder} 우선 조회 후 DB {@code sys_prompt_template}을 통해 프롬프트 변수를 치환합니다.
+     * 템플릿이 존재하지 않으면 Fail-Fast {@link IllegalStateException}을 발생시킵니다.
+     */
+    public SysPromptRenderResultDTO renderPromptByCode(String promptCode, Map<String, Object> variables) {
+        if (promptCode == null || promptCode.isBlank()) {
+            throw new IllegalArgumentException("프롬프트 코드(promptCode)는 필수입니다.");
+        }
+        String key = promptCode.trim();
+        if (SystemPromptHolder.getActiveService() != null || SystemPromptHolder.getBuiltInCatalog().containsKey(key)) {
+            return SystemPromptHolder.requireRendered(key, variables);
+        }
+        Map<String, Object> tpl = loadActiveTemplateByStage(key);
+        String renderedSys = SystemPromptHolder.substituteVariables(
+                String.valueOf(tpl.getOrDefault("systemPrompt", "")), variables);
+        String renderedUsr = SystemPromptHolder.substituteVariables(
+                String.valueOf(tpl.getOrDefault("userPromptTemplate", "")), variables);
+        if (renderedSys.isBlank() && renderedUsr.isBlank()) {
+            throw new IllegalStateException("DB 프롬프트 템플릿(sys_prompt_template)의 내용이 비어 있습니다: " + key);
+        }
+        Double temp = tpl.get("temperature") instanceof Number n ? n.doubleValue() : 0.2;
+        return SysPromptRenderResultDTO.builder()
+                .promptCode(key)
+                .renderedSystemPrompt(renderedSys)
+                .renderedUserPrompt(renderedUsr)
+                .modelOverride(String.valueOf(tpl.getOrDefault("modelName", "")))
+                .temperature(temp)
+                .valid(true)
+                .build();
+    }
+
     public List<String> extractForbiddenWords(Map<String, Object> templateRow) {
-        if (templateRow == null || templateRow.get("forbiddenWordsJson") == null) {
+        if (templateRow == null) {
+            return List.of();
+        }
+        if (templateRow.get("forbiddenWordsJson") != null) {
+            try {
+                return objectMapper.readValue(String.valueOf(templateRow.get("forbiddenWordsJson")), new TypeReference<List<String>>() {});
+            } catch (Exception e) {
+                throw new IllegalStateException("금지어 JSON 파싱에 실패했습니다.", e);
+            }
+        }
+        String stageType = templateRow.get("stageType") != null
+                ? String.valueOf(templateRow.get("stageType")).trim().toUpperCase(Locale.ROOT)
+                : "";
+        if (stageType.isBlank()) {
+            return List.of();
+        }
+        String cfgJson = SystemConfigHolder.getValue("kkumz.ai.stage-forbidden-words-json", "");
+        if (cfgJson == null || cfgJson.isBlank()) {
             return List.of();
         }
         try {
-            return objectMapper.readValue(String.valueOf(templateRow.get("forbiddenWordsJson")), new TypeReference<List<String>>() {});
+            Map<String, List<String>> policyMap = objectMapper.readValue(cfgJson, new TypeReference<Map<String, List<String>>>() {});
+            List<String> words = policyMap.get(stageType);
+            return words != null ? words : List.of();
         } catch (Exception e) {
-            throw new IllegalStateException("금지어 JSON 파싱에 실패했습니다.", e);
+            throw new IllegalStateException("kkumz.ai.stage-forbidden-words-json 정책 파싱에 실패했습니다.", e);
         }
     }
 
@@ -375,14 +449,6 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
                 String.valueOf(template.getOrDefault("systemPrompt", "")));
         String userPrompt = interpolateTemplate(String.valueOf(template.getOrDefault("userPromptTemplate", "")), variables);
 
-        KkumzHarnessRuntimeService harnessSvc = this.harnessRuntimeService;
-        if (harnessSvc != null) {
-            String rawInput = variables.getOrDefault("promptText", userPrompt);
-            if (rawInput != null && !rawInput.isBlank()) {
-                harnessSvc.validatePromptInput(rawInput);
-            }
-        }
-
         String modelName = String.valueOf(template.getOrDefault("modelName", ""));
         if (modelName.isBlank()) {
             modelName = resolveDefaultModelName();
@@ -393,34 +459,7 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
                 : resolveDefaultTimeout();
         int safeMaxIters = Math.max(1, Math.min(maxIterations, 8));
 
-        // 1. AgentScope HarnessAgent가 완전히 구성된 환경에서는 HarnessAgent + Toolkit으로 직접 실행
-        Model registeredModel = agentScopeModelProvider != null ? agentScopeModelProvider.getIfAvailable() : null;
-        if (harnessSvc != null && registeredModel != null && toolkit != null) {
-            Path agentWorkspace = Path.of(System.getProperty("java.io.tmpdir"), "kkumz-agent-" + stageType.toLowerCase());
-            HarnessAgent agent = harnessSvc.createToolEnabledStudioAgent(
-                    sessionKey != null && !sessionKey.isBlank() ? sessionKey : "studio",
-                    stageType,
-                    systemPrompt,
-                    agentWorkspace,
-                    toolkit,
-                    safeMaxIters
-            );
-            try {
-                String reply = harnessSvc.runGuardedStudioTurn(
-                        agent,
-                        "kkumz-studio",
-                        (sessionKey != null && !sessionKey.isBlank() ? sessionKey : "studio") + "-" + stageType.toLowerCase(),
-                        userPrompt
-                ).block(effectiveTimeout);
-                if (reply != null && !reply.isBlank()) {
-                    return stripCodeFence(reply);
-                }
-            } finally {
-                agent.close();
-            }
-        }
-
-        // 2. SyncLLM 게이트웨이 직접 호출 환경: AgentScope Toolkit 스키마 기반 OpenAI-compatible ReAct Tool-Calling 루프 실행
+        // AgentScope Toolkit 스키마 기반 OpenAI-compatible ReAct Tool-Calling 루프 실행
         if (toolkit == null || toolkit.getToolSchemas().isEmpty()) {
             return executeStagePrompt(stageType, variables, effectiveTimeout, maxTokensOverride);
         }
@@ -560,7 +599,7 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
         if (!content.isBlank()) {
             return stripCodeFence(content);
         }
-        throw new IllegalStateException("LLM 게이트웨이 응답에 유효한 message.content가 없습니다.");
+        throw new LlmGatewayException("LLM 게이트웨이 응답에 유효한 message.content가 없습니다.");
     }
 
     private JsonNode dispatchRawOpenAiChatMessage(
@@ -572,10 +611,10 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
             List<Map<String, Object>> tools
     ) {
         if (llmBaseUrl == null || llmBaseUrl.isBlank()) {
-            throw new IllegalStateException("LLM 게이트웨이 URL(kkumz.ai.llm.base-url)이 설정되지 않았습니다.");
+            throw new LlmGatewayException("LLM 게이트웨이 URL(kkumz.ai.llm.base-url)이 설정되지 않았습니다.");
         }
         if (llmApiKey == null || llmApiKey.isBlank()) {
-            throw new IllegalStateException("LLM API Key(kkumz.ai.llm.api-key)가 설정되지 않았습니다.");
+            throw new LlmGatewayException("LLM API Key(kkumz.ai.llm.api-key)가 설정되지 않았습니다.");
         }
         String resolvedModel = (modelName != null && !modelName.isBlank()) ? modelName : resolveDefaultModelName();
         String endpoint = llmBaseUrl.endsWith("/chat/completions")
@@ -615,14 +654,14 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
                     log.info("[KkumzAiGateway] 멀티모달/에이전트 LLM 응답 완료: model={}, elapsedMs={}", resolvedModel, elapsedMs);
                     return choices.get(0).path("message");
                 }
-                throw new IllegalStateException("LLM 게이트웨이 응답에 유효한 choices가 없습니다.");
+                throw new LlmGatewayException("LLM 게이트웨이 응답에 유효한 choices가 없습니다.");
             }
-            throw new IllegalStateException("LLM 게이트웨이 호출 실패 (HTTP " + response.statusCode() + "): " + response.body());
+            throw new LlmGatewayException("LLM 게이트웨이 호출 실패 (HTTP " + response.statusCode() + "): " + response.body());
         } catch (IllegalStateException | IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
             String reason = (e.getMessage() != null && !e.getMessage().isBlank()) ? e.getMessage() : e.getClass().getSimpleName();
-            throw new IllegalStateException("LLM 게이트웨이 통신 중 오류가 발생했습니다 (" + endpoint + "): " + reason, e);
+            throw new LlmGatewayException("LLM 게이트웨이 통신 중 오류가 발생했습니다 (" + endpoint + "): " + reason, e);
         }
     }
 
@@ -660,14 +699,14 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
         }
 
         if (llmBaseUrl == null || llmBaseUrl.isBlank()) {
-            throw new IllegalStateException("LLM 게이트웨이 URL(kkumz.ai.llm.base-url)이 설정되지 않았습니다.");
+            throw new LlmGatewayException("LLM 게이트웨이 URL(kkumz.ai.llm.base-url)이 설정되지 않았습니다.");
         }
         if (llmApiKey == null || llmApiKey.isBlank()) {
-            throw new IllegalStateException("LLM API Key(kkumz.ai.llm.api-key)가 설정되지 않았습니다.");
+            throw new LlmGatewayException("LLM API Key(kkumz.ai.llm.api-key)가 설정되지 않았습니다.");
         }
         String resolvedModel = (modelName != null && !modelName.isBlank()) ? modelName : resolveDefaultModelName();
         if (resolvedModel == null || resolvedModel.isBlank()) {
-            throw new IllegalStateException("LLM 모델명이 설정되지 않았습니다.");
+            throw new LlmGatewayException("LLM 모델명이 설정되지 않았습니다.");
         }
 
         String endpoint = llmBaseUrl.endsWith("/chat/completions")
@@ -721,14 +760,14 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
                         return stripCodeFence(content);
                     }
                 }
-                throw new IllegalStateException("LLM 게이트웨이 응답에 유효한 choices 콘텐츠가 없습니다.");
+                throw new LlmGatewayException("LLM 게이트웨이 응답에 유효한 choices 콘텐츠가 없습니다.");
             }
-            throw new IllegalStateException("LLM 게이트웨이 호출 실패 (HTTP " + response.statusCode() + "): " + response.body());
+            throw new LlmGatewayException("LLM 게이트웨이 호출 실패 (HTTP " + response.statusCode() + "): " + response.body());
         } catch (IllegalStateException | IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
             String reason = (e.getMessage() != null && !e.getMessage().isBlank()) ? e.getMessage() : e.getClass().getSimpleName();
-            throw new IllegalStateException("LLM 게이트웨이 통신 중 오류가 발생했습니다 (" + endpoint + "): " + reason, e);
+            throw new LlmGatewayException("LLM 게이트웨이 통신 중 오류가 발생했습니다 (" + endpoint + "): " + reason, e);
         }
     }
 
@@ -740,10 +779,10 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
             throw new IllegalArgumentException("이미지 생성 프롬프트는 비어 있을 수 없습니다.");
         }
         if (llmBaseUrl == null || llmBaseUrl.isBlank()) {
-            throw new IllegalStateException("LLM 게이트웨이 URL(kkumz.ai.llm.base-url)이 설정되지 않았습니다.");
+            throw new LlmGatewayException("LLM 게이트웨이 URL(kkumz.ai.llm.base-url)이 설정되지 않았습니다.");
         }
         if (llmApiKey == null || llmApiKey.isBlank()) {
-            throw new IllegalStateException("LLM API Key(kkumz.ai.llm.api-key)가 설정되지 않았습니다.");
+            throw new LlmGatewayException("LLM API Key(kkumz.ai.llm.api-key)가 설정되지 않았습니다.");
         }
 
         String resolvedModel = (modelOverride != null && !modelOverride.isBlank())
@@ -777,13 +816,13 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
             long elapsedMs = System.currentTimeMillis() - startMs;
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new IllegalStateException("AI 이미지 게이트웨이 호출 실패 (HTTP " + response.statusCode() + "): " + response.body());
+                throw new LlmGatewayException("AI 이미지 게이트웨이 호출 실패 (HTTP " + response.statusCode() + "): " + response.body());
             }
 
             JsonNode root = objectMapper.readTree(response.body());
             JsonNode dataArr = root.path("data");
             if (!dataArr.isArray() || dataArr.isEmpty()) {
-                throw new IllegalStateException("AI 이미지 게이트웨이 응답에 data 항목이 비어 있습니다.");
+                throw new LlmGatewayException("AI 이미지 게이트웨이 응답에 data 항목이 비어 있습니다.");
             }
             JsonNode first = dataArr.get(0);
             String actualModel = root.path("model").asText(resolvedModel);
@@ -824,7 +863,7 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
             }
 
             if (imageBytes == null || imageBytes.length == 0) {
-                throw new IllegalStateException("AI 이미지 게이트웨이에서 유효한 이미지 바이너리를 수신하지 못했습니다.");
+                throw new LlmGatewayException("AI 이미지 게이트웨이에서 유효한 이미지 바이너리를 수신하지 못했습니다.");
             }
             log.info("[KkumzAiGateway] AI 이미지 생성 완료: model={}, elapsedMs={}, bytes={}, mime={}",
                     actualModel, elapsedMs, imageBytes.length, mimeType);
@@ -838,7 +877,7 @@ public class KkumzAiGatewayService implements ApplicationContextAware {
             throw e;
         } catch (Exception e) {
             String reason = (e.getMessage() != null && !e.getMessage().isBlank()) ? e.getMessage() : e.getClass().getSimpleName();
-            throw new IllegalStateException("AI 이미지 생성 게이트웨이 통신 오류 (" + endpoint + "): " + reason, e);
+            throw new LlmGatewayException("AI 이미지 생성 게이트웨이 통신 오류 (" + endpoint + "): " + reason, e);
         }
     }
 

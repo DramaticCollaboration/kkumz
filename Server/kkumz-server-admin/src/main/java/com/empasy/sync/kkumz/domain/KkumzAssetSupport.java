@@ -579,30 +579,6 @@ class KkumzAssetSupport {
                 String picUrl = String.valueOf(pa.get("fileUrl"));
                 Long prodId = (long) (90000 + idx);
 
-                if (shopSiteId != null && root.shopJdbcTemplate() != null) {
-                    List<Map<String, Object>> existProd = root.shopJdbcTemplate().queryForList(
-                            "SELECT id, price, promotion_price AS \"promotionPrice\", stock, sub_title AS \"subTitle\", product_category_name AS \"categoryName\" FROM pms_product WHERE site_id = ? AND pic = ? LIMIT 1",
-                            shopSiteId, picUrl
-                    );
-                    if (!existProd.isEmpty()) {
-                        prodId = ((Number) existProd.get(0).get("id")).longValue();
-                    } else {
-                        prodId = root.shopJdbcTemplate().queryForObject("""
-                                INSERT INTO pms_product (
-                                    site_id, brand_name, name, pic, product_sn, delete_status, publish_status,
-                                    new_status, recommand_status, verify_status, sort, sale, price, promotion_price,
-                                    original_price, sub_title, description, stock, low_stock, unit, product_category_name
-                                ) VALUES (?, ?, ?, ?, ?, 0, 1, 1, 1, 1, ?, 0, 0, 0, 0, ?, ?, 50, 5, '건', ?)
-                                RETURNING id
-                                """,
-                                Long.class,
-                                shopSiteId, brandName, prodName, picUrl,
-                                "AST-" + pa.get("id"), idx,
-                                prodName, prodName, brandName
-                        );
-                    }
-                }
-
                 Map<String, Object> prodMap = new LinkedHashMap<>();
                 prodMap.put("id", prodId);
                 prodMap.put("name", prodName);
@@ -629,56 +605,6 @@ class KkumzAssetSupport {
                         : stripExtension(String.valueOf(aa.get("originalName")));
                 String coverUrl = String.valueOf(aa.get("fileUrl"));
                 Long artId = (long) (80000 + idx);
-
-                if (cmsSiteId != null && root.cmsJdbcTemplate() != null) {
-                    List<Map<String, Object>> existArt = root.cmsJdbcTemplate().queryForList(
-                            "SELECT id FROM cms_content WHERE site_id = ? AND cover = ? LIMIT 1",
-                            cmsSiteId, coverUrl
-                    );
-                    if (!existArt.isEmpty()) {
-                        artId = ((Number) existArt.get(0).get("id")).longValue();
-                    } else {
-                        List<Map<String, Object>> cats = root.cmsJdbcTemplate().queryForList(
-                                "SELECT id FROM cms_category WHERE site_id = ? ORDER BY id ASC LIMIT 1",
-                                cmsSiteId
-                        );
-                        Integer categoryId;
-                        if (!cats.isEmpty()) {
-                            categoryId = ((Number) cats.get(0).get("id")).intValue();
-                        } else {
-                            categoryId = root.cmsJdbcTemplate().queryForObject("""
-                                    INSERT INTO cms_category (
-                                        site_id, name, code, only_url, has_static, contain_child, allow_contribute, sort, hidden, disabled
-                                    ) VALUES (?, '브랜드 매거진', ?, FALSE, FALSE, TRUE, TRUE, 1, FALSE, FALSE)
-                                    RETURNING id
-                                    """,
-                                    Integer.class,
-                                    cmsSiteId, "cat-" + cmsSiteId
-                            );
-                        }
-                        String safeAuthor = brandName != null && brandName.length() > 50 ? brandName.substring(0, 50) : brandName;
-                        String safeDesc = artTitle != null && artTitle.length() > 300 ? artTitle.substring(0, 300) : artTitle;
-                        artId = root.cmsJdbcTemplate().queryForObject("""
-                                INSERT INTO cms_content (
-                                    site_id, title, user_id, category_id, model_id, copied, contribute,
-                                    author, only_url, has_images, has_files, has_products, has_static,
-                                    description, cover, childs, scores, comments, clicks,
-                                    publish_date, create_date, sort, status, disabled
-                                ) VALUES (?, ?, 1, ?, 'article', FALSE, FALSE, ?, FALSE, TRUE, FALSE, FALSE, FALSE, ?, ?, 0, 100, 0, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, ?, 1, FALSE)
-                                RETURNING id
-                                """,
-                                Long.class,
-                                cmsSiteId, artTitle, categoryId, safeAuthor, safeDesc, coverUrl, 100 - idx
-                        );
-                        String bodyHtml = "<p>" + escapeXml(artTitle) + "</p>";
-                        root.cmsJdbcTemplate().update("""
-                                INSERT INTO cms_content_attribute (content_id, text, word_count)
-                                VALUES (?, ?, ?)
-                                """,
-                                artId, bodyHtml, artTitle != null ? artTitle.length() : 0
-                        );
-                    }
-                }
 
                 Map<String, Object> artMap = new LinkedHashMap<>();
                 artMap.put("id", artId);

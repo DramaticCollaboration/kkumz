@@ -115,6 +115,28 @@ public class GlobalExceptionHandler {
                 .body(Result.error(400, e.getMessage() != null ? e.getMessage() : SyncMessageResolver.resolve("common.param.invalid")));
     }
 
+    @ExceptionHandler(LlmGatewayException.class)
+    public ResponseEntity<Result<Void>> handleLlmGatewayException(LlmGatewayException e) {
+        if (hasTimeoutCause(e)) {
+            log.warn("외부 AI 게이트웨이 응답 시간 초과 (504): {}", e.getMessage());
+            String timeoutMsg = resolveMessageWithFallback(
+                    "kkumz.ai.timeout",
+                    "AI 응답 생성 시간이 초과되었습니다. 잠시 후 다시 시도해 주세요."
+            );
+            return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Result.error(504, timeoutMsg));
+        }
+        log.error("LLM 게이트웨이 연동 오류 (502): {}", e.getMessage(), e);
+        String gatewayMsg = resolveMessageWithFallback(
+                "kkumz.ai.gateway.error",
+                "AI 생성 서버와의 통신 중 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."
+        );
+        return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Result.error(502, gatewayMsg));
+    }
+
     @ExceptionHandler(IllegalStateException.class)
     public ResponseEntity<Result<Void>> handleIllegalState(IllegalStateException e) {
         if (hasTimeoutCause(e)) {
@@ -126,17 +148,6 @@ public class GlobalExceptionHandler {
             return ResponseEntity.status(HttpStatus.GATEWAY_TIMEOUT)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(Result.error(504, timeoutMsg));
-        }
-        String msg = e.getMessage() != null ? e.getMessage() : "";
-        if (msg.contains("LLM 게이트웨이")) {
-            log.error("LLM 게이트웨이 연동 오류 (502): {}", msg, e);
-            String gatewayMsg = resolveMessageWithFallback(
-                    "kkumz.ai.gateway.error",
-                    "AI 생성 서버와의 통신 중 일시적인 오류가 발생했습니다. 잠시 후 다시 시도해 주세요."
-            );
-            return ResponseEntity.status(HttpStatus.BAD_GATEWAY)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(Result.error(502, gatewayMsg));
         }
         log.error("서버 상태 처리 중 오류 발생", e);
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

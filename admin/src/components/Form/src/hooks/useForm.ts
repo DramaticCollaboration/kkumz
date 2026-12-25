@@ -92,7 +92,6 @@ export function useForm(props?: Props): UseFormReturnType {
       unref(formRef)?.removeSchemaByFiled(field);
     },
 
-    // TODO promisify
     getFieldsValue: <T>() => {
       let values = unref(formRef)?.getFieldsValue() as T;
       if(values){

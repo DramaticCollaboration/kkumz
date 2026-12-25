@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -181,37 +182,100 @@ public class SyncServiceApiClient {
         private final String secretKey;
     }
 
-    private record ServiceEndpointProfile(
-            String serviceCode,
-            java.util.function.Supplier<String> baseUrlSupplier,
-            java.util.function.Supplier<String> accessKeySupplier,
-            java.util.function.Supplier<String> secretKeySupplier,
-            String verifyPath
-    ) {}
+    @Getter
+    @Builder
+    public static class ServiceRegistryEntry {
+        private final String serviceCode;
+        private final String verifyPath;
+        private final String baseUrlConfigKey;
+        private final String accessKeyConfigKey;
+        private final String secretKeyConfigKey;
+        private final String keyPrefix;
+        private final String secretPrefix;
+        private final List<String> defaultOutboundScopes;
+    }
 
-    private ServiceEndpointProfile resolveServiceProfile(String serviceCode) {
-        String normalized = StringUtils.hasText(serviceCode) ? serviceCode.trim().toUpperCase(java.util.Locale.ROOT) : "";
-        Map<String, ServiceEndpointProfile> registry = Map.of(
-                "SYNC_CMS", new ServiceEndpointProfile(
-                        "SYNC_CMS",
-                        this::resolveCmsBaseUrl,
-                        this::resolveCmsAccessKey,
-                        this::resolveCmsSecretKey,
-                        "/api/v1/cms/multisite/auth-verify"
-                ),
-                "SYNC_SHOP", new ServiceEndpointProfile(
-                        "SYNC_SHOP",
-                        this::resolveShopBaseUrl,
-                        this::resolveShopAccessKey,
-                        this::resolveShopSecretKey,
-                        "/api/v1/shop/portal/site/auth-verify"
-                )
-        );
-        return registry.getOrDefault(normalized, registry.get("SYNC_SHOP"));
+    public ServiceRegistryEntry resolveServiceRegistryEntry(String serviceCode) {
+        if (!StringUtils.hasText(serviceCode)) {
+            throw new IllegalArgumentException("외부 서비스 코드(serviceCode)는 필수입니다.");
+        }
+        String normalized = serviceCode.trim().toUpperCase(Locale.ROOT);
+        Map<String, ServiceRegistryEntry> registry = loadServiceRegistry();
+        ServiceRegistryEntry entry = registry.get(normalized);
+        if (entry == null) {
+            throw new IllegalArgumentException("등록되지 않은 외부 서비스 코드입니다: " + normalized);
+        }
+        return entry;
+    }
+
+    private Map<String, ServiceRegistryEntry> loadServiceRegistry() {
+        String registryJson = SystemConfigHolder.getValue("kkumz.integration.service-registry-json", "");
+        if (!StringUtils.hasText(registryJson) && jdbcTemplate != null) {
+            try {
+                List<Map<String, Object>> cfgRows = jdbcTemplate.queryForList(
+                        "SELECT config_value FROM sys_config WHERE config_key = 'kkumz.integration.service-registry-json' AND status = 1 LIMIT 1"
+                );
+                if (!cfgRows.isEmpty() && cfgRows.get(0).get("config_value") != null) {
+                    registryJson = String.valueOf(cfgRows.get(0).get("config_value"));
+                }
+            } catch (Exception e) {
+                log.debug("sys_config 서비스 레지스트리 DB 조회 생략: {}", e.getMessage());
+            }
+        }
+
+        Map<String, ServiceRegistryEntry> parsed = new LinkedHashMap<>();
+        if (StringUtils.hasText(registryJson)) {
+            try {
+                Map<String, Map<String, Object>> raw = objectMapper.readValue(
+                        registryJson, new TypeReference<Map<String, Map<String, Object>>>() {});
+                for (Map.Entry<String, Map<String, Object>> e : raw.entrySet()) {
+                    String code = e.getKey().trim().toUpperCase(Locale.ROOT);
+                    Map<String, Object> v = e.getValue() != null ? e.getValue() : Map.of();
+                    List<String> scopes = v.get("defaultOutboundScopes") instanceof List<?> sl
+                            ? sl.stream().map(String::valueOf).toList()
+                            : List.of();
+                    parsed.put(code, ServiceRegistryEntry.builder()
+                            .serviceCode(code)
+                            .verifyPath(String.valueOf(v.getOrDefault("verifyPath", "")))
+                            .baseUrlConfigKey(String.valueOf(v.getOrDefault("baseUrlConfigKey", "")))
+                            .accessKeyConfigKey(String.valueOf(v.getOrDefault("accessKeyConfigKey", "")))
+                            .secretKeyConfigKey(String.valueOf(v.getOrDefault("secretKeyConfigKey", "")))
+                            .keyPrefix(String.valueOf(v.getOrDefault("keyPrefix", "ak_")))
+                            .secretPrefix(String.valueOf(v.getOrDefault("secretPrefix", "sk_")))
+                            .defaultOutboundScopes(scopes)
+                            .build());
+                }
+            } catch (Exception e) {
+                throw new IllegalStateException("kkumz.integration.service-registry-json 설정 파싱에 실패했습니다.", e);
+            }
+        }
+        return parsed;
+    }
+
+    public String resolveConfiguredBaseUrl(String serviceCode) {
+        ServiceRegistryEntry entry = resolveServiceRegistryEntry(serviceCode);
+        String envDefault = resolveEnvFallback(entry.getBaseUrlConfigKey());
+        return resolveEffectiveBaseUrl(SystemConfigHolder.getValue(entry.getBaseUrlConfigKey(), envDefault), envDefault);
+    }
+
+    private String resolveEnvFallback(String configKey) {
+        if (!StringUtils.hasText(configKey)) {
+            return "";
+        }
+        Map<String, String> envDefaults = new LinkedHashMap<>();
+        envDefaults.put("kkumz.integration.cms.base-url", defaultCmsBaseUrl != null ? defaultCmsBaseUrl : "");
+        envDefaults.put("kkumz.integration.cms.access-key", defaultCmsAccessKey != null ? defaultCmsAccessKey : "");
+        envDefaults.put("kkumz.integration.cms.secret-key", defaultCmsSecretKey != null ? defaultCmsSecretKey : "");
+        envDefaults.put("kkumz.integration.shop.base-url", defaultShopBaseUrl != null ? defaultShopBaseUrl : "");
+        envDefaults.put("kkumz.integration.shop.access-key", defaultShopAccessKey != null ? defaultShopAccessKey : "");
+        envDefaults.put("kkumz.integration.shop.secret-key", defaultShopSecretKey != null ? defaultShopSecretKey : "");
+        return envDefaults.getOrDefault(configKey.trim(), "");
     }
 
     public ServiceEndpointCredentials resolveCredentials(String serviceCode) {
-        ServiceEndpointProfile profile = resolveServiceProfile(serviceCode);
+        ServiceRegistryEntry entry = resolveServiceRegistryEntry(serviceCode);
+        String normalizedCode = entry.getServiceCode();
+        String fallbackBaseUrl = resolveConfiguredBaseUrl(normalizedCode);
         try {
             List<Map<String, Object>> rows = jdbcTemplate.queryForList(
                     """
@@ -223,31 +287,35 @@ public class SyncServiceApiClient {
                     ORDER BY updated_at DESC
                     LIMIT 1
                     """,
-                    serviceCode
+                    normalizedCode
             );
             if (!rows.isEmpty()) {
                 Map<String, Object> row = rows.get(0);
                 String dbBaseUrl = row.get("base_url") != null ? String.valueOf(row.get("base_url")).trim() : "";
-                String fallbackBaseUrl = profile.baseUrlSupplier().get();
                 String effectiveBaseUrl = resolveEffectiveBaseUrl(dbBaseUrl, fallbackBaseUrl);
                 return ServiceEndpointCredentials.builder()
                         .keyId(String.valueOf(row.get("id")))
-                        .serviceCode(serviceCode)
+                        .serviceCode(normalizedCode)
                         .baseUrl(effectiveBaseUrl)
                         .accessKey(String.valueOf(row.get("access_key")))
                         .secretKey(String.valueOf(row.get("secret_key")))
                         .build();
             }
         } catch (Exception e) {
-            log.debug("kkumz_api_access_key 조회 생략 또는 폴백 사용 ({}): {}", serviceCode, e.getMessage());
+            log.debug("kkumz_api_access_key 조회 생략 또는 설정값 사용 ({}): {}", normalizedCode, e.getMessage());
         }
+
+        String fallbackAccessKey = SystemConfigHolder.getValue(
+                entry.getAccessKeyConfigKey(), resolveEnvFallback(entry.getAccessKeyConfigKey()));
+        String fallbackSecretKey = SystemConfigHolder.getValue(
+                entry.getSecretKeyConfigKey(), resolveEnvFallback(entry.getSecretKeyConfigKey()));
 
         return ServiceEndpointCredentials.builder()
                 .keyId(null)
-                .serviceCode(profile.serviceCode())
-                .baseUrl(trimTrailingSlash(profile.baseUrlSupplier().get()))
-                .accessKey(profile.accessKeySupplier().get())
-                .secretKey(profile.secretKeySupplier().get())
+                .serviceCode(normalizedCode)
+                .baseUrl(trimTrailingSlash(fallbackBaseUrl))
+                .accessKey(fallbackAccessKey)
+                .secretKey(fallbackSecretKey)
                 .build();
     }
 
@@ -279,7 +347,11 @@ public class SyncServiceApiClient {
         String accessKey = StringUtils.hasText(accessKeyOverride) ? accessKeyOverride.trim() : creds.getAccessKey();
         String secretKey = StringUtils.hasText(secretKeyOverride) ? secretKeyOverride.trim() : creds.getSecretKey();
 
-        String verifyPath = resolveServiceProfile(serviceCode).verifyPath();
+        ServiceRegistryEntry entry = resolveServiceRegistryEntry(serviceCode);
+        String verifyPath = entry.getVerifyPath();
+        if (!StringUtils.hasText(verifyPath)) {
+            throw new IllegalStateException("서비스 검증 경로(verifyPath)가 설정되지 않았습니다: " + entry.getServiceCode());
+        }
 
         long startMs = System.currentTimeMillis();
         Map<String, Object> result = new LinkedHashMap<>();
@@ -333,7 +405,7 @@ public class SyncServiceApiClient {
         String identifier = StringUtils.hasText(siteSlug)
                 ? encodeSegment(siteSlug)
                 : (shopSiteId != null ? String.valueOf(shopSiteId) : "default");
-        return callGetOrEmptyWhenCircuitOpen("SYNC_SHOP", "/api/v1/shop/portal/site/" + identifier + "/bootstrap", shopSiteId, siteSlug);
+        return callGet("SYNC_SHOP", "/api/v1/shop/portal/site/" + identifier + "/bootstrap", shopSiteId, siteSlug);
     }
 
     /**
@@ -368,17 +440,43 @@ public class SyncServiceApiClient {
     }
 
     /**
-     * 6. SyncCMS 멀티사이트 부트스트랩 조회 (아티클 + 배너 + 동적 폼)
+     * 5. SyncShop 주문 단건 조회 (PG 승인 전 서버 원장 금액·소유자 검증용)
+     */
+    public Map<String, Object> fetchShopOrder(
+            Long shopSiteId,
+            String siteSlug,
+            String orderSn) {
+        String identifier = StringUtils.hasText(siteSlug)
+                ? encodeSegment(siteSlug)
+                : (shopSiteId != null ? String.valueOf(shopSiteId) : "default");
+        return callGet("SYNC_SHOP", "/api/v1/shop/portal/site/" + identifier + "/order/" + encodeSegment(orderSn), shopSiteId, siteSlug);
+    }
+
+    /**
+     * 6. SyncShop PG 결제 승인 완료 반영
+     */
+    public Map<String, Object> confirmShopOrderPayment(
+            Long shopSiteId,
+            String siteSlug,
+            Map<String, Object> paymentPayload) {
+        String identifier = StringUtils.hasText(siteSlug)
+                ? encodeSegment(siteSlug)
+                : (shopSiteId != null ? String.valueOf(shopSiteId) : "default");
+        return callPost("SYNC_SHOP", "/api/v1/shop/portal/site/" + identifier + "/order/confirm-payment", shopSiteId, siteSlug, paymentPayload);
+    }
+
+    /**
+     * 7. SyncCMS 멀티사이트 부트스트랩 조회 (아티클 + 배너 + 동적 폼)
      */
     public Map<String, Object> fetchCmsBootstrap(Long cmsSiteId, String siteSlug) {
         String identifier = cmsSiteId != null
                 ? String.valueOf(cmsSiteId)
                 : (StringUtils.hasText(siteSlug) ? encodeSegment(siteSlug) : "default");
-        return callGetOrEmptyWhenCircuitOpen("SYNC_CMS", "/api/v1/cms/multisite/" + identifier + "/bootstrap", cmsSiteId, siteSlug);
+        return callGet("SYNC_CMS", "/api/v1/cms/multisite/" + identifier + "/bootstrap", cmsSiteId, siteSlug);
     }
 
     /**
-     * 7. SyncCMS 신규 멀티사이트 자동 프로비저닝
+     * 8. SyncCMS 신규 멀티사이트 자동 프로비저닝
      */
     public Map<String, Object> provisionCmsSite(
             String siteSlug,
@@ -392,7 +490,7 @@ public class SyncServiceApiClient {
     }
 
     /**
-     * 7. SyncCMS 멀티사이트 온라인 폼 신청 제출
+     * 9. SyncCMS 멀티사이트 온라인 폼 신청 제출
      */
     public Map<String, Object> submitCmsForm(
             Long cmsSiteId,
@@ -404,17 +502,10 @@ public class SyncServiceApiClient {
         return callPost("SYNC_CMS", "/api/v1/cms/multisite/" + identifier + "/form-submit", cmsSiteId, siteSlug, formPayload);
     }
 
-    private Map<String, Object> callGetOrEmptyWhenCircuitOpen(String serviceCode, String path, Long siteId, String siteSlug) {
-        if (isCircuitOpen(serviceCode)) {
-            return Map.of();
-        }
-        return callGet(serviceCode, path, siteId, siteSlug);
-    }
-
     @SuppressWarnings("unchecked")
     private Map<String, Object> callGet(String serviceCode, String path, Long siteId, String siteSlug) {
         if (isCircuitOpen(serviceCode)) {
-            throw new IllegalStateException(serviceCode + " 원격 엔드포인트 오프라인 상태 (로컬 DB 어댑터 즉시 폴백)");
+            throw new IllegalStateException(serviceCode + " 원격 엔드포인트 서킷 오픈 상태입니다. 잠시 후 다시 시도해 주세요.");
         }
         ServiceEndpointCredentials creds = resolveCredentials(serviceCode);
         String url = creds.getBaseUrl() + path;
@@ -458,7 +549,7 @@ public class SyncServiceApiClient {
     @SuppressWarnings("unchecked")
     private Map<String, Object> callPost(String serviceCode, String path, Long siteId, String siteSlug, Map<String, Object> payload) {
         if (isCircuitOpen(serviceCode)) {
-            throw new IllegalStateException(serviceCode + " 원격 엔드포인트 오프라인 상태 (로컬 DB 어댑터 즉시 폴백)");
+            throw new IllegalStateException(serviceCode + " 원격 엔드포인트 서킷 오픈 상태입니다. 잠시 후 다시 시도해 주세요.");
         }
         ServiceEndpointCredentials creds = resolveCredentials(serviceCode);
         String url = creds.getBaseUrl() + path;

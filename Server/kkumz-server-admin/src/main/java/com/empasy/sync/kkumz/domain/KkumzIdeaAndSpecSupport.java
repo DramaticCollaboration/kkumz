@@ -683,7 +683,12 @@ class KkumzIdeaAndSpecSupport {
                 ? req.getLayoutType().trim()
                 : "STANDARD_GRID";
         int sortNo = req.getSortNo() != null ? req.getSortNo() : (listIdeaScreensInternal(ideaId).size() + 1);
-        List<String> components = req.getComponents() != null ? req.getComponents() : List.of("BrandStoryBanner", "FeaturedProductGrid");
+        List<String> components = req.getComponents() != null
+                ? req.getComponents().stream().filter(c -> c != null && !c.isBlank()).map(String::trim).toList()
+                : List.of();
+        if (components.isEmpty()) {
+            throw new IllegalArgumentException("화면 구성 컴포넌트 목록(components)은 최소 1개 이상 필수입니다.");
+        }
 
         if (req.getId() != null && !req.getId().isBlank()) {
             int updated = root.jdbcTemplate().update("""
@@ -756,8 +761,7 @@ class KkumzIdeaAndSpecSupport {
                 }
             }
             if (compList.isEmpty()) {
-                compList.add("BrandStoryBanner");
-                compList.add("FeaturedProductGrid");
+                throw new IllegalStateException("AI 화면 설계(" + title + ")에 유효한 컴포넌트 목록(components)이 누락되었습니다.");
             }
             SaveScreenSpecRequest sReq = SaveScreenSpecRequest.builder()
                     .id(scr.get("id") != null ? String.valueOf(scr.get("id")) : null)
@@ -826,20 +830,40 @@ class KkumzIdeaAndSpecSupport {
                 2800
         );
 
-        String markdown = rawOutput;
-        List<Map<String, Object>> screens = new ArrayList<>();
+        Map<String, Object> parsedObj;
         try {
-            Map<String, Object> parsedObj = parseJsonObject(rawOutput);
-            if (!parsedObj.isEmpty()) {
-                if (parsedObj.get("specMarkdown") != null) {
-                    markdown = String.valueOf(parsedObj.get("specMarkdown"));
-                }
-                if (parsedObj.get("screens") instanceof List<?> rawScreens) {
-                    screens = root.objectMapper().convertValue(rawScreens, new TypeReference<List<Map<String, Object>>>() {});
-                }
+            String cleaned = rawOutput != null ? rawOutput.replaceAll("(?s)<think>.*?</think>", "").trim() : "";
+            if (cleaned.startsWith("```")) {
+                cleaned = cleaned.replaceFirst("^```[a-zA-Z0-9_-]*\\s*", "").replaceFirst("\\s*```$", "").trim();
             }
-        } catch (Exception ignored) {
-            // Markdown 평문 응답인 경우 그대로 사용
+            int firstBrace = cleaned.indexOf('{');
+            int lastBrace = cleaned.lastIndexOf('}');
+            if (firstBrace < 0 || lastBrace <= firstBrace) {
+                throw new IllegalStateException("AI SPEC_FRS 응답이 유효한 JSON 객체 형식이 아닙니다.");
+            }
+            parsedObj = lenientMapper().readValue(
+                    cleaned.substring(firstBrace, lastBrace + 1),
+                    new TypeReference<Map<String, Object>>() {}
+            );
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("AI SPEC_FRS 응답 JSON 파싱에 실패했습니다: " + e.getMessage(), e);
+        }
+
+        String markdown = parsedObj.get("specMarkdown") != null ? String.valueOf(parsedObj.get("specMarkdown")).trim() : "";
+        if (markdown.isBlank()) {
+            throw new IllegalStateException("AI SPEC_FRS 응답에 필수 필드 'specMarkdown'이 비어 있습니다.");
+        }
+        List<Map<String, Object>> screens;
+        Object rawScreensObj = parsedObj.get("screens");
+        if (!(rawScreensObj instanceof List<?> rawScreens) || rawScreens.isEmpty()) {
+            throw new IllegalStateException("AI SPEC_FRS 응답에 필수 필드 'screens' 배열이 비어 있습니다.");
+        }
+        try {
+            screens = root.objectMapper().convertValue(rawScreens, new TypeReference<List<Map<String, Object>>>() {});
+        } catch (Exception e) {
+            throw new IllegalStateException("AI SPEC_FRS 응답의 'screens' 스키마 변환에 실패했습니다: " + e.getMessage(), e);
         }
 
         root.jdbcTemplate().update("""
@@ -850,9 +874,7 @@ class KkumzIdeaAndSpecSupport {
                 markdown, toJson(screens), ideaId
         );
 
-        if (!screens.isEmpty()) {
-            syncScreenSpecs(ideaId, screens);
-        }
+        syncScreenSpecs(ideaId, screens);
 
         return getIdeaDetail(ideaId);
     }

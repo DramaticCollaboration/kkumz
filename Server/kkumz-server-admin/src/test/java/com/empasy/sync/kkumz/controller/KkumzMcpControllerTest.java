@@ -20,6 +20,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import org.mockito.ArgumentCaptor;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -62,5 +64,35 @@ class KkumzMcpControllerTest {
                 Map.of("taskId", "t-1", "toolName", "kkumz_inspect_health"), req);
         assertThat(callResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(callResp.getBody()).containsEntry("status", "SUCCESS");
+    }
+
+    @Test
+    void listTenantSitesAndIdeasUseCanonicalSchemaColumns() {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/kkumz/mcp/call");
+        req.addHeader("X-Agent-Secret-Key", "test-a2a-secret-key");
+
+        when(jdbcTemplate.queryForList(anyString())).thenReturn(List.of(Map.of("id", "site-1", "site_slug", "matcha", "site_name", "Matcha")));
+        ResponseEntity<Map<String, Object>> siteResp = controller.callTool(
+                Map.of("taskId", "t-sites", "toolName", "kkumz_list_tenant_sites"), req);
+        assertThat(siteResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ResponseEntity<Map<String, Object>> ideaResp = controller.callTool(
+                Map.of("taskId", "t-ideas", "toolName", "kkumz_list_ideas"), req);
+        assertThat(ideaResp.getStatusCode()).isEqualTo(HttpStatus.OK);
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate, org.mockito.Mockito.times(2)).queryForList(sqlCaptor.capture());
+        List<String> executedSql = sqlCaptor.getAllValues();
+
+        assertThat(executedSql.get(0))
+                .contains("site_slug")
+                .contains("site_name")
+                .contains("ORDER BY created_at DESC")
+                .doesNotContain("brand_name")
+                .doesNotContain("create_time");
+        assertThat(executedSql.get(1))
+                .contains("FROM kkumz_idea")
+                .contains("ORDER BY created_at DESC")
+                .doesNotContain("create_time");
     }
 }

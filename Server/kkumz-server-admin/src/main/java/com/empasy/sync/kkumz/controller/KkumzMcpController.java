@@ -56,7 +56,7 @@ public class KkumzMcpController {
                 "Kkumz 멀티사이트 테넌트 목록 및 상태 조회",
                 jdbc -> {
                     List<Map<String, Object>> rows = jdbc.queryForList(
-                            "SELECT id, slug, brand_name, site_type, status, visibility FROM kkumz_site ORDER BY create_time DESC LIMIT 20");
+                            "SELECT id, site_slug, site_name, site_type, status, visibility FROM kkumz_site ORDER BY created_at DESC LIMIT 20");
                     return Map.of("sites", rows, "count", rows.size());
                 }));
         map.put("kkumz_list_ideas", new ToolSpec(
@@ -64,7 +64,7 @@ public class KkumzMcpController {
                 "창작자 아이디어 및 스캐폴딩 현황 조회",
                 jdbc -> {
                     List<Map<String, Object>> rows = jdbc.queryForList(
-                            "SELECT id, title, site_type, category, visibility FROM kkumz_idea ORDER BY create_time DESC LIMIT 20");
+                            "SELECT id, title, site_type, category, visibility FROM kkumz_idea ORDER BY created_at DESC LIMIT 20");
                     return Map.of("ideas", rows, "count", rows.size());
                 }));
         map.put("kkumz_list_workspaces", new ToolSpec(
