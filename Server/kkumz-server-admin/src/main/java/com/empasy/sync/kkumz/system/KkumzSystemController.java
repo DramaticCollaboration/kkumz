@@ -98,6 +98,21 @@ public class KkumzSystemController {
         return Result.OK(SyncMessageResolver.resolve("user.locale.updated", targetLocale), updated);
     }
 
+    @PutMapping("/user/updatePassword")
+    public Result<String> updateOwnPassword(
+            @RequestBody(required = false) Map<String, Object> body,
+            @RequestParam(required = false) String oldpassword,
+            @RequestParam(required = false) String password,
+            @RequestHeader(value = "X-Access-Token", required = false) String xAccessToken,
+            @RequestHeader(value = "Authorization", required = false) String authorization
+    ) {
+        String resolvedUsername = resolveUsername(xAccessToken, authorization);
+        String oldPw = (body != null && body.get("oldpassword") != null) ? String.valueOf(body.get("oldpassword")) : oldpassword;
+        String newPw = (body != null && body.get("password") != null) ? String.valueOf(body.get("password")) : password;
+        systemService.updateOwnPassword(resolvedUsername, oldPw, newPw);
+        return Result.OK(SyncMessageResolver.resolve("common.update.success"), null);
+    }
+
     @GetMapping("/permission/getUserPermissionByToken")
     public Result<Map<String, Object>> getUserPermissionByToken(
             @RequestHeader(value = "X-Access-Token", required = false) String xAccessToken,

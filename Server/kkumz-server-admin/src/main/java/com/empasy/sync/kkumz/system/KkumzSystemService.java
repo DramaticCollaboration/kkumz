@@ -628,6 +628,32 @@ public class KkumzSystemService {
         }
     }
 
+    @Transactional
+    public void updateOwnPassword(String authenticatedUsername, String oldPassword, String newPassword) {
+        if (authenticatedUsername == null || authenticatedUsername.isBlank()) {
+            throw new SecurityException("[401] " + SyncMessageResolver.resolve("auth.login.required"));
+        }
+        if (oldPassword == null || oldPassword.isBlank() || newPassword == null || newPassword.trim().length() < 6) {
+            throw new IllegalArgumentException("현재 비밀번호와 6자 이상의 새 비밀번호를 입력해 주세요.");
+        }
+        List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                "SELECT id, password FROM sys_user WHERE LOWER(username) = LOWER(?) AND del_flag = 0 LIMIT 1",
+                authenticatedUsername.trim()
+        );
+        if (rows.isEmpty()) {
+            throw new IllegalArgumentException(SyncMessageResolver.resolve("user.not.found"));
+        }
+        String storedHash = rows.get(0).get("password") != null ? String.valueOf(rows.get(0).get("password")) : "";
+        if (storedHash.isBlank() || !BCrypt.checkpw(oldPassword, storedHash)) {
+            throw new IllegalArgumentException("현재 비밀번호가 일치하지 않습니다.");
+        }
+        String hashed = BCrypt.hashpw(newPassword.trim(), BCrypt.gensalt(10));
+        jdbcTemplate.update(
+                "UPDATE sys_user SET password = ?, update_time = CURRENT_TIMESTAMP WHERE id = ?",
+                hashed, String.valueOf(rows.get(0).get("id"))
+        );
+    }
+
     public Map<String, Object> listUsersByRole(String roleId, String username, int pageNo, int pageSize) {
         if (roleId == null || roleId.isBlank()) {
             return toPageResult(List.of(), pageNo, pageSize);
