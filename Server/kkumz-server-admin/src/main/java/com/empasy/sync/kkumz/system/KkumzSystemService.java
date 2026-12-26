@@ -5,6 +5,7 @@ import com.empasy.sync.core.common.config.SystemConfigHolder;
 import com.empasy.sync.core.common.util.JwtUtil;
 import com.empasy.sync.core.i18n.I18nJsonResolver;
 import com.empasy.sync.core.i18n.SyncLocaleConstants;
+import com.empasy.sync.core.i18n.SyncLocaleContext;
 import com.empasy.sync.core.i18n.SyncMessageResolver;
 import com.empasy.sync.kkumz.config.AuthCaptchaPolicy;
 import com.empasy.sync.kkumz.system.KkumzSystemDTO.*;
@@ -993,17 +994,51 @@ public class KkumzSystemService {
         String permId = (req.getId() != null && !req.getId().isBlank())
                 ? req.getId().trim()
                 : "perm-kkumz-" + UUID.randomUUID().toString().substring(0, 6);
-        String nameI18n = (req.getNameI18n() != null && !req.getNameI18n().isBlank())
+        boolean hasExplicitNameI18n = req.getNameI18n() != null && !req.getNameI18n().isBlank();
+        boolean hasExplicitDescI18n = req.getDescriptionI18n() != null && !req.getDescriptionI18n().isBlank();
+        String nameI18n = hasExplicitNameI18n
                 ? req.getNameI18n().trim()
-                : I18nJsonResolver.toJson(req.getName().trim(), null);
-        String descriptionI18n = (req.getDescriptionI18n() != null && !req.getDescriptionI18n().isBlank())
+                : buildCurrentLocaleI18nJson(req.getName());
+        String descriptionI18n = hasExplicitDescI18n
                 ? req.getDescriptionI18n().trim()
                 : "{}";
         Integer exists = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM sys_permission WHERE id = ?", Integer.class, permId);
         if (exists != null && exists > 0) {
-            if (req.getNameI18n() != null || req.getDescriptionI18n() != null) {
+            if (hasExplicitNameI18n && hasExplicitDescI18n) {
                 jdbcTemplate.update(
                         "UPDATE sys_permission SET parent_id = ?, name = ?, name_i18n = CAST(? AS jsonb), description_i18n = CAST(? AS jsonb), " +
+                        "url = ?, component = ?, component_name = ?, " +
+                        "redirect = ?, menu_type = ?, perms = ?, sort_no = ?, icon = ?, is_route = ?, is_leaf = ?, " +
+                        "hidden = ?, status = ?, update_time = CURRENT_TIMESTAMP WHERE id = ?",
+                        req.getParentId(), req.getName().trim(), nameI18n, descriptionI18n,
+                        req.getUrl(), req.getComponent(), req.getComponentName(),
+                        req.getRedirect(), req.getMenuType() != null ? req.getMenuType() : 1, req.getPerms(),
+                        req.getSortNo() != null ? req.getSortNo() : 10.0, req.getIcon(),
+                        req.getIsRoute() != null ? req.getIsRoute() : true,
+                        req.getIsLeaf() != null ? req.getIsLeaf() : true,
+                        req.getHidden() != null ? req.getHidden() : false,
+                        req.getStatus() != null ? req.getStatus() : 1,
+                        permId
+                );
+            } else if (hasExplicitNameI18n) {
+                jdbcTemplate.update(
+                        "UPDATE sys_permission SET parent_id = ?, name = ?, name_i18n = CAST(? AS jsonb), " +
+                        "url = ?, component = ?, component_name = ?, " +
+                        "redirect = ?, menu_type = ?, perms = ?, sort_no = ?, icon = ?, is_route = ?, is_leaf = ?, " +
+                        "hidden = ?, status = ?, update_time = CURRENT_TIMESTAMP WHERE id = ?",
+                        req.getParentId(), req.getName().trim(), nameI18n,
+                        req.getUrl(), req.getComponent(), req.getComponentName(),
+                        req.getRedirect(), req.getMenuType() != null ? req.getMenuType() : 1, req.getPerms(),
+                        req.getSortNo() != null ? req.getSortNo() : 10.0, req.getIcon(),
+                        req.getIsRoute() != null ? req.getIsRoute() : true,
+                        req.getIsLeaf() != null ? req.getIsLeaf() : true,
+                        req.getHidden() != null ? req.getHidden() : false,
+                        req.getStatus() != null ? req.getStatus() : 1,
+                        permId
+                );
+            } else if (hasExplicitDescI18n) {
+                jdbcTemplate.update(
+                        "UPDATE sys_permission SET parent_id = ?, name = ?, name_i18n = COALESCE(name_i18n, '{}'::jsonb) || CAST(? AS jsonb), description_i18n = CAST(? AS jsonb), " +
                         "url = ?, component = ?, component_name = ?, " +
                         "redirect = ?, menu_type = ?, perms = ?, sort_no = ?, icon = ?, is_route = ?, is_leaf = ?, " +
                         "hidden = ?, status = ?, update_time = CURRENT_TIMESTAMP WHERE id = ?",
@@ -1187,7 +1222,7 @@ public class KkumzSystemService {
                 : "dict_" + UUID.randomUUID().toString().substring(0, 8);
         String dictNameI18n = (req.getDictNameI18n() != null && !req.getDictNameI18n().isBlank())
                 ? req.getDictNameI18n().trim()
-                : I18nJsonResolver.toJson(req.getDictName(), null);
+                : buildCurrentLocaleI18nJson(req.getDictName());
         Integer exists = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM sys_dict WHERE id = ?", Integer.class, dictId);
         if (exists != null && exists > 0) {
             if (req.getDictNameI18n() != null && !req.getDictNameI18n().isBlank()) {
@@ -1214,12 +1249,15 @@ public class KkumzSystemService {
 
     @Transactional
     public Map<String, Object> saveDictItem(SaveDictItemRequest req) {
+        if (req.getItemText() == null || req.getItemText().isBlank()) {
+            throw new IllegalArgumentException(SyncMessageResolver.resolve("common.param.missing"));
+        }
         String itemId = (req.getId() != null && !req.getId().isBlank())
                 ? req.getId().trim()
                 : "ditem_" + UUID.randomUUID().toString().substring(0, 8);
         String itemTextI18n = (req.getItemTextI18n() != null && !req.getItemTextI18n().isBlank())
                 ? req.getItemTextI18n().trim()
-                : I18nJsonResolver.toJson(req.getItemText(), null);
+                : buildCurrentLocaleI18nJson(req.getItemText());
         Integer exists = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM sys_dict_item WHERE id = ?", Integer.class, itemId);
         if (exists != null && exists > 0) {
             if (req.getItemTextI18n() != null && !req.getItemTextI18n().isBlank()) {
@@ -1249,6 +1287,15 @@ public class KkumzSystemService {
             );
         }
         return Map.of("id", itemId, "itemText", req.getItemText(), "itemTextI18n", itemTextI18n);
+    }
+
+    private static String buildCurrentLocaleI18nJson(String text) {
+        if (text == null || text.isBlank()) {
+            return "{}";
+        }
+        Map<String, String> map = new LinkedHashMap<>();
+        map.put(SyncLocaleContext.currentLocaleTag(), text.trim());
+        return I18nJsonResolver.toJson(map);
     }
 
     private String toStr(Object obj) {
