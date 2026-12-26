@@ -1019,10 +1019,10 @@ public class KkumzSystemService {
                 );
             } else {
                 jdbcTemplate.update(
-                        "UPDATE sys_permission SET parent_id = ?, name = ?, url = ?, component = ?, component_name = ?, " +
+                        "UPDATE sys_permission SET parent_id = ?, name = ?, name_i18n = COALESCE(name_i18n, '{}'::jsonb) || CAST(? AS jsonb), url = ?, component = ?, component_name = ?, " +
                         "redirect = ?, menu_type = ?, perms = ?, sort_no = ?, icon = ?, is_route = ?, is_leaf = ?, " +
                         "hidden = ?, status = ?, update_time = CURRENT_TIMESTAMP WHERE id = ?",
-                        req.getParentId(), req.getName().trim(), req.getUrl(), req.getComponent(), req.getComponentName(),
+                        req.getParentId(), req.getName().trim(), nameI18n, req.getUrl(), req.getComponent(), req.getComponentName(),
                         req.getRedirect(), req.getMenuType() != null ? req.getMenuType() : 1, req.getPerms(),
                         req.getSortNo() != null ? req.getSortNo() : 10.0, req.getIcon(),
                         req.getIsRoute() != null ? req.getIsRoute() : true,
@@ -1197,8 +1197,8 @@ public class KkumzSystemService {
                 );
             } else {
                 jdbcTemplate.update(
-                        "UPDATE sys_dict SET dict_name = ?, dict_code = ?, description = ?, update_time = CURRENT_TIMESTAMP WHERE id = ?",
-                        req.getDictName(), req.getDictCode().trim(), req.getDescription(), dictId
+                        "UPDATE sys_dict SET dict_name = ?, dict_name_i18n = COALESCE(dict_name_i18n, '{}'::jsonb) || CAST(? AS jsonb), dict_code = ?, description = ?, update_time = CURRENT_TIMESTAMP WHERE id = ?",
+                        req.getDictName(), dictNameI18n, req.getDictCode().trim(), req.getDescription(), dictId
                 );
             }
         } else {
@@ -1232,8 +1232,8 @@ public class KkumzSystemService {
                 );
             } else {
                 jdbcTemplate.update(
-                        "UPDATE sys_dict_item SET item_text = ?, item_value = ?, description = ?, sort_order = ?, status = ?, update_time = CURRENT_TIMESTAMP WHERE id = ?",
-                        req.getItemText(), req.getItemValue(), req.getDescription(),
+                        "UPDATE sys_dict_item SET item_text = ?, item_text_i18n = COALESCE(item_text_i18n, '{}'::jsonb) || CAST(? AS jsonb), item_value = ?, description = ?, sort_order = ?, status = ?, update_time = CURRENT_TIMESTAMP WHERE id = ?",
+                        req.getItemText(), itemTextI18n, req.getItemValue(), req.getDescription(),
                         req.getSortOrder() != null ? req.getSortOrder() : 1,
                         req.getStatus() != null ? req.getStatus() : 1,
                         itemId
