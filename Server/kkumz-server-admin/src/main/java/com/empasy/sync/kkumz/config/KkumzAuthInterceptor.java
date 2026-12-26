@@ -57,6 +57,7 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
     private static final Set<String> SELF_AUTH_SYS_PATHS = Set.of(
             "/api/v1/kkumz/sys/user/getUserInfo",
             "/api/v1/kkumz/sys/user/locale",
+            "/api/v1/kkumz/sys/user/updatePassword",
             "/api/v1/kkumz/sys/permission/getUserPermissionByToken"
     );
 
