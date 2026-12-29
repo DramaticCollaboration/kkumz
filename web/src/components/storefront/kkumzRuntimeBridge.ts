@@ -234,9 +234,17 @@ export function assembleSandboxedHtmlDocument(
   const combinedCss = cssFiles
     .map((f) => `/* ${f.path} */\n${absolutizeKkumzAssetUrls(f.content, origin)}`)
     .join('\n\n');
-  const combinedJs = jsFiles
-    .map((f) => `/* ${f.path} */\n${absolutizeKkumzAssetUrls(f.content, origin)}`)
-    .join('\n\n');
+  const scriptBlocks = jsFiles
+    .map((f) => {
+      const safePath = f.path.replace(/"/g, '&quot;');
+      const content = absolutizeKkumzAssetUrls(f.content, origin).replace(/<\/script/gi, '<\\/script');
+      const isEsModule = /^\s*(?:import|export)\b/m.test(content);
+      if (isEsModule) {
+        return `<script type="module" data-kkumz-bespoke-js="${safePath}">\n/* ${f.path} */\n${content}\n</script>`;
+      }
+      return `<script data-kkumz-bespoke-js="${safePath}">\n(function () {\n/* ${f.path} */\n${content}\n})();\n</script>`;
+    })
+    .join('\n');
 
   const safeSnapshot = absolutizeAssetUrlsDeep(
     {
@@ -290,12 +298,11 @@ export function assembleSandboxedHtmlDocument(
     html = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />${headInjection}</head><body>${html}</body></html>`;
   }
 
-  if (combinedJs) {
-    const scriptBlock = `<script data-kkumz-bespoke-js="true">\n${combinedJs}\n</script>`;
+  if (scriptBlocks) {
     if (/<\/body>/i.test(html)) {
-      html = html.replace(/<\/body>/i, `${scriptBlock}\n</body>`);
+      html = html.replace(/<\/body>/i, `${scriptBlocks}\n</body>`);
     } else {
-      html = `${html}\n${scriptBlock}`;
+      html = `${html}\n${scriptBlocks}`;
     }
   }
 
