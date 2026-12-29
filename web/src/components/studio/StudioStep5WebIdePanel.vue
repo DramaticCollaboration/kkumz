@@ -248,10 +248,10 @@
         <div class="git-cred-card">
           <div class="cred-card-head">
             <strong>2. 로컬 개발 연동용 Site Runtime API Key</strong>
-            <span class="cred-scope-chip">SyncShop · SyncCMS · 업로드 자산 연동</span>
+            <span class="cred-scope-chip">SyncShop · Kkumz Commerce SDK v2 · 업로드 자산 연동</span>
           </div>
           <p class="cred-helper-desc">
-            클론한 Vue 3 프로젝트를 로컬에서 실행할 때 서버의 업로드 사진, 객실·상품, 매거진, 예약폼 데이터를 안전하게 호출하는 전용 키입니다.
+            클론한 프로젝트 또는 Bespoke HTML/JS에서 SyncShop 상품·옵션·장바구니·토스결제·회원·리뷰 API를 안전하게 호출하는 전용 키입니다.
           </p>
 
           <div class="cred-row">
@@ -352,6 +352,15 @@
             >
               JSON 포맷 정렬
             </button>
+            <button
+              v-else
+              type="button"
+              class="tiny-add-btn"
+              data-testid="webide-insert-commerce-sdk-btn"
+              @click="insertCommerceSdkSnippet"
+            >
+              + KkumzCommerce SDK v2 스니펫 삽입
+            </button>
             <span class="lang-tag">{{ activeWebIdeFile.language }}</span>
           </div>
         </div>
@@ -435,6 +444,25 @@ async function handleDownloadSshKey() {
 async function handleDownloadGitArchive() {
   if (!props.activeSiteSlug) return;
   await kkumzApi.downloadGitArchive(props.activeSiteSlug);
+}
+
+function insertCommerceSdkSnippet() {
+  if (!props.activeWebIdeFile) return;
+  const snippet = [
+    '',
+    '<!-- KkumzCommerce SDK v2 (SyncShop 실전 장바구니·결제·회원·리뷰 연동) -->',
+    '<script>',
+    'async function addProductToCart(productId, quantity = 1) {',
+    '  const cart = await window.KkumzCommerce.cart.add({ productId, quantity });',
+    '  console.log("장바구니 업데이트:", cart);',
+    '}',
+    'async function startTossCheckout(receiver) {',
+    '  return window.KkumzCommerce.checkout.start({ receiverName: receiver.name, receiverPhone: receiver.phone, receiverAddress: receiver.address, agreedTerms: true });',
+    '}',
+    '<' + '/script>',
+    '',
+  ].join('\n');
+  props.activeWebIdeFile.content = (props.activeWebIdeFile.content || '') + snippet;
 }
 </script>
 

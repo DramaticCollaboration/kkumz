@@ -58,6 +58,11 @@
         </div>
       </section>
 
+      <section v-if="ssoErrorMessage" class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700 flex items-center justify-between">
+        <span>{{ ssoErrorMessage }}</span>
+        <button type="button" class="underline font-bold" @click="ssoErrorMessage = ''">닫기</button>
+      </section>
+
       <section class="ws-section">
         <div class="section-head">
           <h2>내 아이디어 & 브랜드 프로젝트 ({{ ideas.length }})</h2>
@@ -235,6 +240,7 @@ const ideas = ref<KkumzEntity[]>([]);
 const mySites = ref<KkumzEntity[]>([]);
 const pendingApplicants = ref<KkumzEntity[]>([]);
 const openingSsoSlug = ref('');
+const ssoErrorMessage = ref('');
 const inboxModalOpen = ref(false);
 const inboxSiteTitle = ref('');
 const loadingInbox = ref(false);
@@ -242,20 +248,24 @@ const formSubmissions = ref<KkumzEntity[]>([]);
 
 function isCommerceSite(idea: KkumzEntity): boolean {
   const t = String(idea?.siteType || '').toUpperCase();
-  return t === 'COMMERCE' || t === 'HYBRID';
+  const linkedSite = resolveIdeaSite(idea);
+  return Boolean(linkedSite?.shopSiteId) || t === 'COMMERCE' || t === 'HYBRID';
 }
 
 async function openShopAdminConsole(slug: string) {
   if (!slug || openingSsoSlug.value) return;
   openingSsoSlug.value = slug;
+  ssoErrorMessage.value = '';
   try {
     const res = await kkumzApi.createShopAdminSso(slug);
     const redirectUrl = String(res?.redirectUrl || '').trim();
-    if (redirectUrl) {
-      window.open(redirectUrl, '_blank', 'noopener,noreferrer');
+    if (!redirectUrl) {
+      ssoErrorMessage.value = '스토어 운영 콘솔 연결 URL을 발급하지 못했습니다. 사이트 스캐폴딩 상태를 확인해 주세요.';
+      return;
     }
+    window.open(redirectUrl, '_blank', 'noopener,noreferrer');
   } catch (err) {
-    console.error('[Workspace] Failed to open SyncShop Admin SSO:', err);
+    ssoErrorMessage.value = err instanceof Error ? err.message : '스토어 운영 콘솔(SSO) 연결에 실패했습니다.';
   } finally {
     openingSsoSlug.value = '';
   }

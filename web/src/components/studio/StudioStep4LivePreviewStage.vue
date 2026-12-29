@@ -137,7 +137,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'focus-tab', tab: 'AI_CHAT' | 'VISUAL_THEME' | 'CATALOG_EDIT' | 'FORM_EDIT'): void;
+  (e: 'focus-tab', tab: 'AI_CHAT' | 'VISUAL_THEME' | 'CATALOG_EDIT' | 'FORM_EDIT' | 'STORE_POLICY'): void;
   (e: 'update:viewport-mode', mode: 'DESKTOP' | 'TABLET' | 'MOBILE'): void;
   (e: 'open-live-site', siteSlug: string): void;
 }>();

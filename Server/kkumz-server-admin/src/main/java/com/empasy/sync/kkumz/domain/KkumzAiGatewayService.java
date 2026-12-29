@@ -146,6 +146,17 @@ public class KkumzAiGatewayService {
         return llmBaseUrl != null && !llmBaseUrl.isBlank() && llmApiKey != null && !llmApiKey.isBlank();
     }
 
+    String sanitizeModelName(Object raw, String fallback) {
+        if (raw == null) {
+            return fallback;
+        }
+        String s = String.valueOf(raw).trim();
+        if (s.isEmpty() || "null".equalsIgnoreCase(s)) {
+            return fallback;
+        }
+        return s;
+    }
+
     private String resolveDefaultModelName() {
         String configured = (defaultModelName != null && !defaultModelName.isBlank()) ? defaultModelName.trim() : "morph-glm53flash";
         return SystemConfigHolder.getValue("kkumz.ai.default-model", configured);
@@ -261,9 +272,7 @@ public class KkumzAiGatewayService {
         String systemPrompt = SyncI18nPromptHelper.appendCurrentLocaleDirective(
                 rendered.getRenderedSystemPrompt() != null ? rendered.getRenderedSystemPrompt() : "");
         String userPrompt = rendered.getRenderedUserPrompt() != null ? rendered.getRenderedUserPrompt() : "";
-        String modelName = (rendered.getModelOverride() != null && !rendered.getModelOverride().isBlank())
-                ? rendered.getModelOverride().trim()
-                : resolveDefaultModelName();
+        String modelName = sanitizeModelName(rendered.getModelOverride(), resolveDefaultModelName());
         double temperature = rendered.getTemperature() != null ? rendered.getTemperature().doubleValue() : 0.2;
         return dispatchMessages(
                 List.of(createMsg(MsgRole.SYSTEM, systemPrompt), createMsg(MsgRole.USER, userPrompt)),
@@ -297,7 +306,7 @@ public class KkumzAiGatewayService {
                 .promptCode(key)
                 .renderedSystemPrompt(renderedSys)
                 .renderedUserPrompt(renderedUsr)
-                .modelOverride(String.valueOf(tpl.getOrDefault("modelName", "")))
+                .modelOverride(sanitizeModelName(tpl.get("modelName"), ""))
                 .temperature(temp)
                 .valid(true)
                 .build();
@@ -370,10 +379,7 @@ public class KkumzAiGatewayService {
             userPrompt = userPrompt.replace(placeholder, value);
         }
 
-        String modelName = String.valueOf(template.getOrDefault("modelName", ""));
-        if (modelName.isBlank()) {
-            modelName = resolveDefaultModelName();
-        }
+        String modelName = sanitizeModelName(template.get("modelName"), resolveDefaultModelName());
         double temperature = 0.7;
         if (template.get("temperature") instanceof Number num) {
             temperature = num.doubleValue();
@@ -412,10 +418,7 @@ public class KkumzAiGatewayService {
                 String.valueOf(template.getOrDefault("systemPrompt", "")));
         String userPrompt = interpolateTemplate(String.valueOf(template.getOrDefault("userPromptTemplate", "")), variables);
 
-        String modelName = String.valueOf(template.getOrDefault("modelName", ""));
-        if (modelName.isBlank()) {
-            modelName = resolveDefaultVisionModelName();
-        }
+        String modelName = sanitizeModelName(template.get("modelName"), resolveDefaultVisionModelName());
         double temperature = template.get("temperature") instanceof Number num ? num.doubleValue() : 0.2;
         Duration effectiveTimeout = (timeoutOverride != null && !timeoutOverride.isNegative() && !timeoutOverride.isZero())
                 ? timeoutOverride
@@ -441,8 +444,9 @@ public class KkumzAiGatewayService {
             if (maxTokensOverride != null && maxTokensOverride > 0) {
                 optBuilder.maxTokens(maxTokensOverride);
             }
-            if (modelName != null && !modelName.isBlank()) {
-                optBuilder.additionalBodyParams(Map.of("model", modelName));
+            String safeModel = sanitizeModelName(modelName, resolveDefaultModelName());
+            if (safeModel != null && !safeModel.isBlank()) {
+                optBuilder.additionalBodyParams(Map.of("model", safeModel));
             }
             ChatResponse response = registeredModel.stream(agentMsgs, List.of(), optBuilder.build())
                     .blockLast(effectiveTimeout);
@@ -502,10 +506,7 @@ public class KkumzAiGatewayService {
                 String.valueOf(template.getOrDefault("systemPrompt", "")));
         String userPrompt = interpolateTemplate(String.valueOf(template.getOrDefault("userPromptTemplate", "")), variables);
 
-        String modelName = String.valueOf(template.getOrDefault("modelName", ""));
-        if (modelName.isBlank()) {
-            modelName = resolveDefaultModelName();
-        }
+        String modelName = sanitizeModelName(template.get("modelName"), resolveDefaultModelName());
         double temperature = template.get("temperature") instanceof Number num ? num.doubleValue() : 0.25;
         Duration effectiveTimeout = (timeoutOverride != null && !timeoutOverride.isNegative() && !timeoutOverride.isZero())
                 ? timeoutOverride
@@ -669,7 +670,7 @@ public class KkumzAiGatewayService {
         if (llmApiKey == null || llmApiKey.isBlank()) {
             throw new LlmGatewayException("LLM API Key(kkumz.ai.llm.api-key)가 설정되지 않았습니다.");
         }
-        String resolvedModel = (modelName != null && !modelName.isBlank()) ? modelName : resolveDefaultModelName();
+        String resolvedModel = sanitizeModelName(modelName, resolveDefaultModelName());
         String endpoint = llmBaseUrl.endsWith("/chat/completions")
                 ? llmBaseUrl
                 : (llmBaseUrl.endsWith("/") ? llmBaseUrl + "chat/completions" : llmBaseUrl + "/chat/completions");
@@ -741,8 +742,9 @@ public class KkumzAiGatewayService {
             if (maxTokensOverride != null && maxTokensOverride > 0) {
                 optBuilder.maxTokens(maxTokensOverride);
             }
-            if (modelName != null && !modelName.isBlank()) {
-                optBuilder.additionalBodyParams(Map.of("model", modelName));
+            String safeModel = sanitizeModelName(modelName, resolveDefaultModelName());
+            if (safeModel != null && !safeModel.isBlank()) {
+                optBuilder.additionalBodyParams(Map.of("model", safeModel));
             }
             ChatResponse response = registeredModel.stream(messages, List.of(), optBuilder.build())
                     .blockLast(effectiveTimeout);
@@ -766,7 +768,7 @@ public class KkumzAiGatewayService {
         if (llmApiKey == null || llmApiKey.isBlank()) {
             throw new LlmGatewayException("LLM API Key(kkumz.ai.llm.api-key)가 설정되지 않았습니다.");
         }
-        String resolvedModel = (modelName != null && !modelName.isBlank()) ? modelName : resolveDefaultModelName();
+        String resolvedModel = sanitizeModelName(modelName, resolveDefaultModelName());
         if (resolvedModel == null || resolvedModel.isBlank()) {
             throw new LlmGatewayException("LLM 모델명이 설정되지 않았습니다.");
         }
@@ -849,9 +851,7 @@ public class KkumzAiGatewayService {
             throw new LlmGatewayException("LLM API Key(kkumz.ai.llm.api-key)가 설정되지 않았습니다.");
         }
 
-        String resolvedModel = (modelOverride != null && !modelOverride.isBlank())
-                ? modelOverride.trim()
-                : resolveDefaultImageModelName();
+        String resolvedModel = sanitizeModelName(modelOverride, resolveDefaultImageModelName());
         String effectiveSize = normalizeImageSizeForProvider(size, resolvedModel);
         String endpoint = resolveImageEndpoint(llmBaseUrl);
 

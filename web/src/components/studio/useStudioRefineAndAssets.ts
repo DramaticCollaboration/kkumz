@@ -13,6 +13,7 @@ export function useStudioRefineAndAssets(state: StudioState) {
     editableArticles,
     editableCmsForm,
     editableProducts,
+    editableStorePolicy,
     enabledFeatures,
     errorBanner,
     formStep1,
@@ -35,7 +36,7 @@ export function useStudioRefineAndAssets(state: StudioState) {
     visualForm,
   } = state;
 
-  function focusStep4Editor(tab: 'AI_CHAT' | 'VISUAL_THEME' | 'CATALOG_EDIT' | 'FORM_EDIT') {
+  function focusStep4Editor(tab: 'AI_CHAT' | 'VISUAL_THEME' | 'CATALOG_EDIT' | 'FORM_EDIT' | 'STORE_POLICY') {
     step4Tab.value = tab;
   }
 
@@ -636,11 +637,98 @@ export function useStudioRefineAndAssets(state: StudioState) {
       price: 0,
       promotionPrice: 0,
       subTitle: '',
+      detailDesc: '',
       stock: 10,
       unit: '개',
       brandName: siteRuntime.value?.siteName || '',
       productCategoryName: '',
+      skus: [],
     });
+  }
+
+  function addProductSkuOption(productIdx: number) {
+    const prod = editableProducts.value[productIdx];
+    if (!prod) return;
+    if (!Array.isArray(prod.skus)) {
+      prod.skus = [];
+    }
+    prod.skus.push({
+      option: `옵션 ${prod.skus.length + 1}`,
+      price: Number(prod.price || prod.promotionPrice || 0),
+      promotionPrice: Number(prod.promotionPrice || prod.price || 0),
+      stock: 10,
+    });
+  }
+
+  function removeProductSkuOption(productIdx: number, skuIdx: number) {
+    const prod = editableProducts.value[productIdx];
+    if (!prod || !Array.isArray(prod.skus)) return;
+    prod.skus.splice(skuIdx, 1);
+  }
+
+  async function saveStorePolicyOverrides() {
+    if (!siteRuntime.value) return;
+    errorBanner.value = null;
+    busy.value = true;
+    busyMessage.value = '배송비 정책·사업자 정보·법적 약관을 스토어와 SyncShop 원장에 저장하고 있습니다...';
+    try {
+      const p = editableStorePolicy.value;
+      siteRuntime.value = (await kkumzApi.chatRefineSite(siteRuntime.value.siteSlug || '', {
+        instruction: '',
+        layoutOverrides: {
+          shippingPolicy: {
+            baseShippingFee: Math.max(0, Number(p.baseShippingFee || 0)),
+            freeShippingThreshold: Math.max(0, Number(p.freeShippingThreshold || 0)),
+            remoteAreaFee: Math.max(0, Number(p.remoteAreaFee || 0)),
+          },
+          businessInfo: {
+            companyName: p.companyName.trim(),
+            ceoName: p.ceoName.trim(),
+            businessRegNo: p.businessRegNo.trim(),
+            ecommerceLicenseNo: p.ecommerceLicenseNo.trim(),
+            address: p.address.trim(),
+            csPhone: p.csPhone.trim(),
+            csEmail: p.csEmail.trim(),
+          },
+          legalDocs: {
+            terms: p.terms.trim(),
+            privacy: p.privacy.trim(),
+            refund: p.refund.trim(),
+          },
+        },
+      })) as StudioEntity;
+      syncVisualFormFromRuntime(siteRuntime.value);
+      showToast('배송비 정책, 사업자 정보 및 이용약관이 SyncShop과 스토어프론트에 즉시 반영되었습니다.', 'success');
+    } catch (err) {
+      reportError(
+        err,
+        '스토어 정책 저장에 실패했습니다',
+        '배송비·사업자·약관 정보를 저장하는 중 오류가 발생했습니다.',
+        () => saveStorePolicyOverrides(),
+      );
+    } finally {
+      busy.value = false;
+      busyMessage.value = '';
+    }
+  }
+
+  async function openShopAdminConsoleFromStudio() {
+    const slug = String(siteRuntime.value?.siteSlug || activeSiteSlug.value || '').trim();
+    if (!slug) {
+      showToast('먼저 사이트 화면을 생성한 뒤 스토어 운영 콘솔을 열어주세요.', 'error');
+      return;
+    }
+    try {
+      const res = await kkumzApi.createShopAdminSso(slug);
+      const redirectUrl = String(res?.redirectUrl || '').trim();
+      if (!redirectUrl) {
+        showToast('SyncShop 운영 콘솔 연결 주소를 받지 못했습니다.', 'error');
+        return;
+      }
+      window.open(redirectUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      reportError(err, '스토어 운영 콘솔(SSO) 연결에 실패했습니다', 'SyncShop 판매자 SSO 티켓 발급 중 오류가 발생했습니다.');
+    }
   }
 
   function addEditableArticle() {
@@ -664,11 +752,26 @@ export function useStudioRefineAndAssets(state: StudioState) {
     busy.value = true;
     busyMessage.value = '진열 상품 및 매거진 아티클 구성을 업데이트하고 있습니다...';
     try {
-      const normalizedProducts = editableProducts.value.map((p) => ({
-        ...p,
-        price: Number(p.price || p.promotionPrice || 0),
-        promotionPrice: Number(p.promotionPrice || p.price || 0),
-      }));
+      const normalizedProducts = editableProducts.value.map((p) => {
+        const cleanSkus = Array.isArray(p.skus)
+          ? p.skus
+              .filter((s: StudioEntity) => String(s?.option || '').trim().length > 0)
+              .map((s: StudioEntity) => ({
+                option: String(s.option).trim(),
+                price: Math.max(0, Number(s.price || p.price || p.promotionPrice || 0)),
+                promotionPrice: Math.max(0, Number(s.promotionPrice || s.price || p.promotionPrice || p.price || 0)),
+                stock: Math.max(0, Number(s.stock ?? 0)),
+              }))
+          : [];
+        return {
+          ...p,
+          price: Number(p.price || p.promotionPrice || 0),
+          promotionPrice: Number(p.promotionPrice || p.price || 0),
+          detailDesc: p.detailDesc || p.subTitle || '',
+          skus: cleanSkus,
+          options: cleanSkus.map((s: { option: string }) => s.option),
+        };
+      });
       const normalizedArticles = editableArticles.value.map((a) => ({
         ...a,
         summary: a.description || a.summary || '',
@@ -722,7 +825,11 @@ export function useStudioRefineAndAssets(state: StudioState) {
     onStep4ExtraAssetFileChange,
     saveVisualThemeOverrides,
     saveFormOverrides,
+    saveStorePolicyOverrides,
+    openShopAdminConsoleFromStudio,
     addEditableProduct,
+    addProductSkuOption,
+    removeProductSkuOption,
     addEditableArticle,
     saveCatalogAndArticlesOverrides,
   };

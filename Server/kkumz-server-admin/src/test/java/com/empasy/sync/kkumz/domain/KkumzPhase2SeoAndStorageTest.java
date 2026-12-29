@@ -39,4 +39,13 @@ class KkumzPhase2SeoAndStorageTest {
         assertThrows(SecurityException.class, () -> adapter.store(tempDir, "sub/dir.png", new byte[]{1}, "image/png"));
         assertThrows(SecurityException.class, () -> adapter.delete(tempDir, "a\\b.png"));
     }
+
+    @Test
+    void aiGatewaySanitizeModelNamePreventsLiteralNullModel() {
+        KkumzAiGatewayService svc = new KkumzAiGatewayService(null, new tools.jackson.databind.ObjectMapper(), null);
+        assertEquals("morph-glm53flash", svc.sanitizeModelName(null, "morph-glm53flash"));
+        assertEquals("morph-glm53flash", svc.sanitizeModelName("null", "morph-glm53flash"));
+        assertEquals("morph-glm53flash", svc.sanitizeModelName("  NULL  ", "morph-glm53flash"));
+        assertEquals("gpt-4o-mini", svc.sanitizeModelName(" gpt-4o-mini ", "morph-glm53flash"));
+    }
 }

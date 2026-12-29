@@ -412,6 +412,44 @@ class KkumzSiteBuildAndDeploySupport {
             newBrandSlogan = String.valueOf(layout.get("heroSubtitle")).trim();
         }
 
+        // 4단계에서 상품·옵션·매거진·배송/사업자/약관 정책이 수정되면 즉시 SyncShop 원장(pms_product/pms_sku_stock/shop_site)과 1:1 동기화
+        Map<String, Object> overrides = req.getLayoutOverrides();
+        boolean hasCommerceSyncUpdate = overrides != null && (
+                overrides.containsKey("customProducts")
+                        || overrides.containsKey("customArticles")
+                        || overrides.containsKey("shippingPolicy")
+                        || overrides.containsKey("businessInfo")
+                        || overrides.containsKey("legalDocs")
+        );
+        if (hasCommerceSyncUpdate) {
+            Long shopSiteId = site.get("shopSiteId") instanceof Number n && n.longValue() > 0 ? n.longValue() : null;
+            if (shopSiteId == null && overrides.containsKey("customProducts")) {
+                shopSiteId = root.runtime().provisionSyncShopSite(siteSlug, newSiteName, newBrandSlogan);
+                if (shopSiteId != null && shopSiteId > 0) {
+                    root.jdbcTemplate().update(
+                            "UPDATE kkumz_site SET shop_site_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                            shopSiteId, siteId
+                    );
+                    if (ideaId != null && !ideaId.isBlank() && !"null".equalsIgnoreCase(ideaId)) {
+                        try {
+                            Map<String, Object> ideaRow = root.ideaSpec().getIdeaDetail(ideaId);
+                            root.runtime().provisionSyncShopSellerBestEffort(ideaRow, shopSiteId, siteSlug);
+                        } catch (Exception ex) {
+                            log.debug("[ChatRefine] Seller provisioning skipped: {}", ex.getMessage());
+                        }
+                    }
+                }
+            }
+            if (shopSiteId != null && shopSiteId > 0) {
+                List<Map<String, Object>> productsToSync = layout.get("customProducts") instanceof List<?> lp
+                        ? castMapList(lp) : List.of();
+                List<Map<String, Object>> articlesToSync = layout.get("customArticles") instanceof List<?> la
+                        ? castMapList(la) : List.of();
+                boolean replaceCatalog = overrides.containsKey("customProducts");
+                syncCatalogWithSyncShop(shopSiteId, siteSlug, newSiteName, layout, productsToSync, articlesToSync, replaceCatalog);
+            }
+        }
+
         int nextVer = nextReleaseVersion(siteId, currentVer);
         String releaseId = "rel-" + siteId + "-v" + nextVer;
         long durationMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
@@ -1385,6 +1423,19 @@ class KkumzSiteBuildAndDeploySupport {
             List<Map<String, Object>> products,
             List<Map<String, Object>> articles
     ) {
+        syncCatalogWithSyncShop(shopSiteId, siteSlug, brandName, layoutSchema, products, articles, false);
+    }
+
+    @SuppressWarnings("unchecked")
+    void syncCatalogWithSyncShop(
+            Long shopSiteId,
+            String siteSlug,
+            String brandName,
+            Map<String, Object> layoutSchema,
+            List<Map<String, Object>> products,
+            List<Map<String, Object>> articles,
+            boolean deleteMissing
+    ) {
         SyncServiceApiClient apiClient = root.syncServiceApiClient();
         if (apiClient == null || shopSiteId == null) {
             return;
@@ -1392,6 +1443,8 @@ class KkumzSiteBuildAndDeploySupport {
         try {
             Map<String, Object> payload = new LinkedHashMap<>();
             payload.put("brandName", brandName);
+            payload.put("siteName", brandName);
+            payload.put("deleteMissing", deleteMissing);
             if (layoutSchema.get("customCategories") instanceof List<?> cats) {
                 payload.put("categories", cats);
             }
@@ -1404,6 +1457,15 @@ class KkumzSiteBuildAndDeploySupport {
             if (layoutSchema.get("featureBlocks") instanceof Map<?, ?> fb
                     && fb.get("faqItems") instanceof List<?> faqs && !faqs.isEmpty()) {
                 payload.put("faqs", faqs);
+            }
+            if (layoutSchema.get("shippingPolicy") instanceof Map<?, ?> sp && !sp.isEmpty()) {
+                payload.put("shippingPolicy", sp);
+            }
+            if (layoutSchema.get("businessInfo") instanceof Map<?, ?> bi && !bi.isEmpty()) {
+                payload.put("businessInfo", bi);
+            }
+            if (layoutSchema.get("legalDocs") instanceof Map<?, ?> ld && !ld.isEmpty()) {
+                payload.put("legalDocs", ld);
             }
             Map<String, Object> syncResult = apiClient.syncShopCatalog(shopSiteId, siteSlug, payload);
             if (syncResult != null) {

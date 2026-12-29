@@ -503,33 +503,29 @@
 
             <div class="step1-meta-grid">
               <div class="field-group">
-                <label>업종 · 분야 선택</label>
-                <select v-model="formStep1.category" class="step1-select">
+                <label>업종 · 분야 자유 입력 또는 선택</label>
+                <input
+                  v-model="formStep1.category"
+                  list="kkumz-industry-datalist"
+                  type="text"
+                  class="step1-select"
+                  data-testid="step1-category-input"
+                  placeholder="AUTO (AI 자동 파악) 또는 원하는 업종을 자유롭게 입력 (예: 빈티지 카메라, 수제 반려동물 간식, 커스텀 키보드)"
+                />
+                <datalist id="kkumz-industry-datalist">
                   <option value="AUTO">AI 자동 파악</option>
-                  <option
-                    v-if="
-                      formStep1.category &&
-                      ![
-                        'AUTO',
-                        'ACCOMMODATION',
-                        'FOOD_BEVERAGE',
-                        'RETAIL_CRAFT',
-                        'CULTURE_CLASS',
-                        'LOCAL_BRAND',
-                        'TECH_SERVICE',
-                      ].includes(formStep1.category)
-                    "
-                    :value="formStep1.category"
-                  >
-                    AI 자동 파악 업종: {{ formStep1.category }}
-                  </option>
-                  <option value="ACCOMMODATION">숙박 · 민박 · 감성 스테이 · 펜션</option>
-                  <option value="FOOD_BEVERAGE">식음료 · 식당 · 로스터리 카페 · 베이커리</option>
-                  <option value="RETAIL_CRAFT">공예 · 리빙 · 패션 · 라이프스타일 편집숍</option>
-                  <option value="CULTURE_CLASS">원데이 클래스 · 전시 · 살롱 · 공간 대관</option>
-                  <option value="LOCAL_BRAND">로컬 특산물 · 농수산 직거래 · 팜투테이블</option>
-                  <option value="TECH_SERVICE">회사 소개 · IT · 크리에이터 · 일반 서비스</option>
-                </select>
+                  <option value="FASHION_APPAREL">패션 · 의류 · 스트리트웨어 · 잡화</option>
+                  <option value="BEAUTY_COSMETICS">뷰티 · 코스메틱 · 스킨케어 · 향수</option>
+                  <option value="FOOD_BEVERAGE">식품 · 로스터리 · 베이커리 · 특산물</option>
+                  <option value="RETAIL_CRAFT">공예 · 리빙 · 인테리어 · 편집숍</option>
+                  <option value="DIGITAL_TECH">디지털 · 가전 · 커스텀 기기 · 굿즈</option>
+                  <option value="PET_SUPPLIES">반려동물 · 펫푸드 · 펫용품</option>
+                  <option value="SPORTS_OUTDOOR">스포츠 · 캠핑 · 아웃도어 · 웰니스</option>
+                  <option value="BOOKS_STATIONERY">도서 · 문구 · 아트프린트 · 취미</option>
+                  <option value="ACCOMMODATION">숙박 · 감성 스테이 · 예약 서비스</option>
+                  <option value="CULTURE_CLASS">원데이 클래스 · 전시 · 티켓</option>
+                  <option value="B2B_WHOLESALE">B2B 도매 · 기업 납품 · 대량 주문</option>
+                </datalist>
               </div>
 
               <div class="field-group">
@@ -692,6 +688,16 @@
               </h2>
             </div>
             <div class="header-btns">
+              <button
+                v-if="siteRuntime?.shopSiteId"
+                type="button"
+                class="secondary-btn"
+                data-testid="step4-shop-admin-sso-btn"
+                :disabled="busy"
+                @click="openShopAdminConsoleFromStudio"
+              >
+                스토어 운영 콘솔 ↗
+              </button>
               <button
                 type="button"
                 class="instant-open-btn"
@@ -874,6 +880,14 @@
                   @click="step4Tab = 'FORM_EDIT'"
                 >
                   신청 폼
+                </button>
+                <button
+                  type="button"
+                  data-testid="step4-tab-store-policy"
+                  :class="{ active: step4Tab === 'STORE_POLICY' }"
+                  @click="step4Tab = 'STORE_POLICY'"
+                >
+                  스토어 정책
                 </button>
               </div>
 
@@ -1312,6 +1326,58 @@
                       <label>한줄 소개·혜택</label>
                       <input v-model="prod.subTitle" type="text" placeholder="핵심 매력 포인트 및 포함 혜택을 입력하세요" />
                     </div>
+                    <div class="catalog-field">
+                      <label>상품 상세 설명</label>
+                      <textarea v-model="prod.detailDesc" rows="2" placeholder="소재, 사이즈, 배송 안내 등 상세 설명을 자유롭게 입력하세요"></textarea>
+                    </div>
+                    <div class="catalog-field">
+                      <div class="flex items-center justify-between mb-1">
+                        <label>옵션 · SKU 구성 ({{ Array.isArray(prod.skus) ? prod.skus.length : 0 }}종)</label>
+                        <button
+                          type="button"
+                          class="tiny-add-btn"
+                          data-testid="add-sku-option-btn"
+                          @click="addProductSkuOption(pIdx)"
+                        >
+                          + 옵션 추가
+                        </button>
+                      </div>
+                      <div v-if="Array.isArray(prod.skus) && prod.skus.length > 0" class="space-y-1.5">
+                        <div
+                          v-for="(sku, sIdx) in prod.skus"
+                          :key="sku.id || sIdx"
+                          class="grid grid-cols-12 gap-1.5 items-center"
+                        >
+                          <input
+                            v-model="sku.option"
+                            type="text"
+                            class="col-span-5"
+                            placeholder="옵션명 (예: 블랙 / L)"
+                          />
+                          <input
+                            v-model.number="sku.price"
+                            type="number"
+                            min="0"
+                            class="col-span-3"
+                            placeholder="가격"
+                          />
+                          <input
+                            v-model.number="sku.stock"
+                            type="number"
+                            min="0"
+                            class="col-span-2"
+                            placeholder="재고"
+                          />
+                          <button
+                            type="button"
+                            class="col-span-2 tiny-del-btn"
+                            @click="removeProductSkuOption(pIdx, sIdx)"
+                          >
+                            삭제
+                          </button>
+                        </div>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -1483,6 +1549,85 @@
                 </button>
               </div>
 
+              <!-- 탭 5: 배송비 정책 · 사업자 정보 · 법적 약관 직접 편집 (SyncShop shop_site SSOT 동기화) -->
+              <div v-else-if="step4Tab === 'STORE_POLICY'" class="tab-pane" data-testid="step4-store-policy-pane">
+                <strong class="block text-xs font-bold text-slate-800 mb-2">1. 배송비 정책</strong>
+                <div class="editable-price-row">
+                  <div class="mini-field">
+                    <label>기본 배송비 (원)</label>
+                    <input v-model.number="editableStorePolicy.baseShippingFee" type="number" min="0" data-testid="policy-base-shipping-input" />
+                  </div>
+                  <div class="mini-field">
+                    <label>무료배송 기준 (원)</label>
+                    <input v-model.number="editableStorePolicy.freeShippingThreshold" type="number" min="0" data-testid="policy-free-threshold-input" />
+                  </div>
+                </div>
+                <div class="mini-field">
+                  <label>도서산간 추가비 (원)</label>
+                  <input v-model.number="editableStorePolicy.remoteAreaFee" type="number" min="0" />
+                </div>
+
+                <strong class="block text-xs font-bold text-slate-800 mt-3 mb-2">2. 전자상거래 사업자 정보 (푸터 표시)</strong>
+                <div class="editable-price-row">
+                  <div class="mini-field">
+                    <label>상호명</label>
+                    <input v-model="editableStorePolicy.companyName" type="text" placeholder="예: 주식회사 아날로그랩" data-testid="policy-company-name-input" />
+                  </div>
+                  <div class="mini-field">
+                    <label>대표자명</label>
+                    <input v-model="editableStorePolicy.ceoName" type="text" placeholder="예: 홍길동" />
+                  </div>
+                </div>
+                <div class="editable-price-row">
+                  <div class="mini-field">
+                    <label>사업자등록번호</label>
+                    <input v-model="editableStorePolicy.businessRegNo" type="text" placeholder="예: 123-45-67890" />
+                  </div>
+                  <div class="mini-field">
+                    <label>통신판매업신고</label>
+                    <input v-model="editableStorePolicy.ecommerceLicenseNo" type="text" placeholder="예: 제2026-서울강남-0001호" />
+                  </div>
+                </div>
+                <div class="mini-field">
+                  <label>사업장 주소</label>
+                  <input v-model="editableStorePolicy.address" type="text" placeholder="사업장 소재지 주소 입력" />
+                </div>
+                <div class="editable-price-row">
+                  <div class="mini-field">
+                    <label>고객센터 전화</label>
+                    <input v-model="editableStorePolicy.csPhone" type="text" placeholder="예: 02-1234-5678" />
+                  </div>
+                  <div class="mini-field">
+                    <label>고객센터 이메일</label>
+                    <input v-model="editableStorePolicy.csEmail" type="email" placeholder="cs@example.com" />
+                  </div>
+                </div>
+
+                <strong class="block text-xs font-bold text-slate-800 mt-3 mb-2">3. 이용약관 · 개인정보 · 교환/환불 안내</strong>
+                <div class="mini-field">
+                  <label>이용약관</label>
+                  <textarea v-model="editableStorePolicy.terms" rows="2" placeholder="스토어 이용약관 전문을 입력하세요"></textarea>
+                </div>
+                <div class="mini-field">
+                  <label>개인정보처리방침</label>
+                  <textarea v-model="editableStorePolicy.privacy" rows="2" placeholder="개인정보 수집·이용 및 보관 방침을 입력하세요"></textarea>
+                </div>
+                <div class="mini-field">
+                  <label>교환·반품·청약철회</label>
+                  <textarea v-model="editableStorePolicy.refund" rows="2" placeholder="수령 후 7일 이내 교환·반품 정책 및 반송 주소를 입력하세요"></textarea>
+                </div>
+
+                <button
+                  type="button"
+                  class="primary-btn full"
+                  data-testid="save-store-policy-btn"
+                  :disabled="busy"
+                  @click="saveStorePolicyOverrides"
+                >
+                  {{ busy ? '저장 중...' : '스토어 정책·사업자 정보 즉시 반영' }}
+                </button>
+              </div>
+
               <div class="step4-left-open-box">
                 <div class="step4-left-sub-links">
                   <button
@@ -1571,6 +1716,7 @@
           :preview-docs-count="previewDownloadableDocs.length"
           :deploy-form="deployForm"
           @open-live-site="openLiveSiteBySlug"
+          @open-shop-admin="openShopAdminConsoleFromStudio"
           @go-step="goToStep"
           @unpublish="executeUnpublish"
           @deploy="executeDeploy"
@@ -1695,6 +1841,7 @@ const {
   editableProducts,
   editableArticles,
   editableCmsForm,
+  editableStorePolicy,
   webIdeData,
   webIdeFiles,
   activeFileIndex,
@@ -1797,7 +1944,11 @@ const {
   onStep4ExtraAssetFileChange,
   saveVisualThemeOverrides,
   saveFormOverrides,
+  saveStorePolicyOverrides,
+  openShopAdminConsoleFromStudio,
   addEditableProduct,
+  addProductSkuOption,
+  removeProductSkuOption,
   addEditableArticle,
   saveCatalogAndArticlesOverrides,
 } = refineAndAssets;

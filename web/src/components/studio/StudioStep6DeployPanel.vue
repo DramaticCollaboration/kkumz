@@ -12,6 +12,16 @@
       </div>
       <div class="header-btns" v-if="siteRuntime">
         <button
+          v-if="siteRuntime.shopSiteId"
+          type="button"
+          class="secondary-btn"
+          data-testid="step6-shop-admin-sso-btn"
+          :disabled="busy"
+          @click="emit('open-shop-admin')"
+        >
+          SyncShop 운영 콘솔 ↗
+        </button>
+        <button
           type="button"
           class="primary-btn"
           @click="emit('open-live-site', siteRuntime.siteSlug || '')"
@@ -237,6 +247,7 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'open-live-site', siteSlug: string): void;
+  (e: 'open-shop-admin'): void;
   (e: 'go-step', stepNo: number): void;
   (e: 'unpublish'): void;
   (e: 'deploy'): void;

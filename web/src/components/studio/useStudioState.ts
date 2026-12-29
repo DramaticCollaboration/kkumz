@@ -88,7 +88,7 @@ export function useStudioState() {
     canMoveToStep2?: boolean;
   } | null>(null);
   const specEditMode = ref(false);
-  const step4Tab = ref<'AI_CHAT' | 'VISUAL_THEME' | 'CATALOG_EDIT' | 'FORM_EDIT'>('AI_CHAT');
+  const step4Tab = ref<'AI_CHAT' | 'VISUAL_THEME' | 'CATALOG_EDIT' | 'FORM_EDIT' | 'STORE_POLICY'>('AI_CHAT');
 
   const formStep1 = ref({
     siteType: 'COMMERCE',
@@ -159,6 +159,21 @@ export function useStudioState() {
     description: '',
     submitText: '온라인 신청 접수',
     conciergeGreeting: '',
+  });
+  const editableStorePolicy = ref({
+    baseShippingFee: 3000,
+    freeShippingThreshold: 50000,
+    remoteAreaFee: 3000,
+    companyName: '',
+    ceoName: '',
+    businessRegNo: '',
+    ecommerceLicenseNo: '',
+    address: '',
+    csPhone: '',
+    csEmail: '',
+    terms: '',
+    privacy: '',
+    refund: '',
   });
 
   const webIdeData = ref<StudioEntity | null>(null);
@@ -811,18 +826,41 @@ export function useStudioState() {
       showAiConcierge: layout.showAiConcierge !== false,
     };
     const prods = normalized.products || normalized.commerce?.products || [];
-    editableProducts.value = prods.map((p) => ({
-      id: p.id,
-      name: p.name,
-      pic: p.pic || '',
-      price: Number(p.price || p.promotionPrice || 0),
-      promotionPrice: Number(p.promotionPrice || p.price || 0),
-      subTitle: p.subTitle || '',
-      stock: Number(p.stock ?? 0),
-      unit: p.unit || '개',
-      brandName: p.brandName || normalized.siteName,
-      productCategoryName: p.productCategoryName || p.categoryName || '',
-    }));
+    editableProducts.value = prods.map((p) => {
+      const rawSkus = Array.isArray(p.skus) ? p.skus : [];
+      const rawOpts = Array.isArray(p.options) ? p.options : [];
+      const normalizedSkus =
+        rawSkus.length > 0
+          ? rawSkus.map((s: StudioEntity) => ({
+              id: s.id,
+              skuCode: s.skuCode || '',
+              option: String(s.option || s.label || s.name || '기본 옵션'),
+              price: Number(s.price || p.price || p.promotionPrice || 0),
+              promotionPrice: Number(s.promotionPrice || s.price || p.promotionPrice || p.price || 0),
+              stock: Number(s.stock ?? 10),
+            }))
+          : rawOpts.map((o: unknown) => ({
+              option: typeof o === 'string' ? o : String((o as StudioEntity)?.option || (o as StudioEntity)?.label || ''),
+              price: Number(p.price || p.promotionPrice || 0),
+              promotionPrice: Number(p.promotionPrice || p.price || 0),
+              stock: Number(p.stock ?? 10),
+            })).filter((o: { option: string }) => o.option.trim().length > 0);
+      return {
+        id: p.id,
+        productSn: p.productSn || '',
+        name: p.name,
+        pic: p.pic || '',
+        price: Number(p.price || p.promotionPrice || 0),
+        promotionPrice: Number(p.promotionPrice || p.price || 0),
+        subTitle: p.subTitle || '',
+        detailDesc: p.detailDesc || p.description || '',
+        stock: Number(p.stock ?? 0),
+        unit: p.unit || '개',
+        brandName: p.brandName || normalized.siteName,
+        productCategoryName: p.productCategoryName || p.categoryName || '',
+        skus: normalizedSkus,
+      };
+    });
     const arts = normalized.articles || normalized.cms?.articles || [];
     editableArticles.value = arts.map((a) => ({
       id: a.id,
@@ -847,6 +885,25 @@ export function useStudioState() {
       submitText: formObj.submitText || '온라인 신청 접수',
       conciergeGreeting:
         String(layout.conciergeGreeting || copyOverrides.conciergeSubtitle || ''),
+    };
+
+    const shipObj = (normalized.shippingPolicy || layout.shippingPolicy || {}) as Record<string, unknown>;
+    const bizObj = (normalized.businessInfo || layout.businessInfo || {}) as Record<string, unknown>;
+    const legalObj = (normalized.legalDocs || layout.legalDocs || {}) as Record<string, unknown>;
+    editableStorePolicy.value = {
+      baseShippingFee: Number(shipObj.baseShippingFee ?? 3000),
+      freeShippingThreshold: Number(shipObj.freeShippingThreshold ?? 50000),
+      remoteAreaFee: Number(shipObj.remoteAreaFee ?? 3000),
+      companyName: String(bizObj.companyName || normalized.siteName || ''),
+      ceoName: String(bizObj.ceoName || ''),
+      businessRegNo: String(bizObj.businessRegNo || ''),
+      ecommerceLicenseNo: String(bizObj.ecommerceLicenseNo || ''),
+      address: String(bizObj.address || ''),
+      csPhone: String(bizObj.csPhone || ''),
+      csEmail: String(bizObj.csEmail || ''),
+      terms: String(legalObj.terms || ''),
+      privacy: String(legalObj.privacy || ''),
+      refund: String(legalObj.refund || ''),
     };
 
     deployForm.value.deployMode = normalized.deployMode || 'DYNAMIC_SDUI';
@@ -926,6 +983,7 @@ export function useStudioState() {
     editableProducts,
     editableArticles,
     editableCmsForm,
+    editableStorePolicy,
     webIdeData,
     webIdeFiles,
     activeFileIndex,

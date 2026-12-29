@@ -196,13 +196,17 @@
                 >
                   <option value="">+ 기능 모듈 추가</option>
                   <option value="HeroBanner">히어로 배너</option>
-                  <option value="ProductGrid">상품/객실 진열</option>
+                  <option value="ProductGrid">상품/옵션 카탈로그 진열</option>
+                  <option value="PhotoReviewBoard">실구매 포토리뷰</option>
+                  <option value="ProductQnaBoard">상품 Q&amp;A · 1:1 문의</option>
+                  <option value="MemberMyPage">회원 마이페이지 · 주문/교환조회</option>
                   <option value="PhotoGallery">포토 갤러리</option>
                   <option value="MagazineSection">매거진 저널</option>
                   <option value="BookingForm">온라인 예약/신청폼</option>
                   <option value="BrochureDownload">안내문/요금표 자료실</option>
                   <option value="AiConciergeWidget">AI 컨시어지 챗봇</option>
                   <option value="WelcomeCouponBar">웰컴 혜택 쿠폰바</option>
+                  <option value="StorePolicyFooter">사업자정보 · 배송 · 약관 푸터</option>
                 </select>
               </div>
             </div>
