@@ -1,5 +1,6 @@
 import { formatDeployModeLabel, formatSiteTypeLabel } from '@/api/kkumzApi';
 import type { KkumzEntity } from '@/types/kkumz';
+import { sanitizeSvg } from '@/utils/sanitizeHtml';
 
 export interface StudioStepMeta {
   no: number;
@@ -45,12 +46,12 @@ export function renderLogoWithBrand(
   const rawSvg = String(svgCode || '');
   if (!rawSvg) return '';
   const targetBrand = (overrideBrandName || fallbackBrandName || '').trim();
-  if (!targetBrand) return rawSvg;
+  if (!targetBrand) return sanitizeSvg(rawSvg);
 
   const escapedBrand = escapeXmlText(targetBrand);
   const firstChar = escapeXmlText(targetBrand.charAt(0));
 
-  return rawSvg.replace(/(<text\b[^>]*>)([^<]+)(<\/text>)/gi, (full, openTag, innerText, closeTag) => {
+  const replaced = rawSvg.replace(/(<text\b[^>]*>)([^<]+)(<\/text>)/gi, (full, openTag, innerText, closeTag) => {
     const trimmed = String(innerText || '').trim();
     if (!trimmed) return full;
     const upper = trimmed.toUpperCase();
@@ -62,6 +63,7 @@ export function renderLogoWithBrand(
     }
     return `${openTag}${escapedBrand}${closeTag}`;
   });
+  return sanitizeSvg(replaced);
 }
 
 export function formatHeroStyleLabel(

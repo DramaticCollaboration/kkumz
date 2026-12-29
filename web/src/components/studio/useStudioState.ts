@@ -19,9 +19,11 @@ export function useStudioState() {
   const router = useRouter();
 
   const easyMode = ref(true);
+  const step1Tab = ref<'IDEA' | 'STRATEGY' | 'FEATURES' | 'ASSETS'>('IDEA');
   const showFeatureCatalogPanel = ref(false);
   const showAssetUploadPanel = ref(false);
   const showStep1MetaPanel = ref(false);
+  const showStep4AddableSections = ref(false);
   const liveOpenCelebration = ref(false);
 
   const displayedSteps = computed(() => (easyMode.value ? easySteps : steps));
@@ -482,12 +484,31 @@ export function useStudioState() {
     });
   });
 
+  const hasIntentAnalysisResult = computed(() =>
+    Boolean(
+      aiIntentAnalysis.value?.siteTypeReason ||
+        aiIntentAnalysis.value?.renderTrackReason ||
+        aiIntentAnalysis.value?.expandedPrompt ||
+        intakeNeedsUserInput.value ||
+        intakeReferenceBrief.value ||
+        enabledFeatures.value.length > 0 ||
+        customFeatureRequests.value.length > 0,
+    ),
+  );
+
+  watch(intakeNeedsUserInput, (needs) => {
+    if (needs) {
+      step1Tab.value = 'IDEA';
+    }
+  });
+
   function setStudioMode(isEasy: boolean) {
     easyMode.value = isEasy;
-    if (!isEasy) {
-      showFeatureCatalogPanel.value = true;
-      showStep1MetaPanel.value = true;
-    } else if (activeStep.value === 3 || activeStep.value === 5 || activeStep.value === 6) {
+    step1Tab.value = 'IDEA';
+    showFeatureCatalogPanel.value = false;
+    showAssetUploadPanel.value = false;
+    showStep1MetaPanel.value = false;
+    if (isEasy && (activeStep.value === 3 || activeStep.value === 5 || activeStep.value === 6)) {
       activeStep.value = siteRuntime.value ? 4 : 2;
     }
   }
@@ -919,9 +940,12 @@ export function useStudioState() {
 
   return {
     easyMode,
+    step1Tab,
     showFeatureCatalogPanel,
     showAssetUploadPanel,
     showStep1MetaPanel,
+    showStep4AddableSections,
+    hasIntentAnalysisResult,
     liveOpenCelebration,
     displayedSteps,
     siteTypes,

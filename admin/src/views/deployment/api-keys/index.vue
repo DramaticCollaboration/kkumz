@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <PageWrapper dense contentFullHeight :contentBackground="false">
     <BasicTable @register="registerTable">
       <template #toolbar>
         <a-button type="primary" @click="handleCreate('INBOUND')">{{ t('appUi.k88d1fedc') }}</a-button>
@@ -13,7 +13,7 @@
         </template>
         <template v-else-if="column.key === 'serviceCode'">
           <Tag>
-            {{ record.serviceCode }}
+            {{ formatServiceCode(record.serviceCode) }}
           </Tag>
           <div v-if="record.baseUrl" class="text-xs font-mono text-gray-500 mt-1 truncate" :title="record.baseUrl">
             {{ record.baseUrl }}
@@ -75,14 +75,17 @@
       </template>
     </BasicTable>
     <ApiKeyModal @register="registerModal" @success="reload" />
-  </div>
+  </PageWrapper>
 </template>
 
 <script lang="ts" setup>
+  import { ref, onMounted } from 'vue';
   import { Tag } from 'ant-design-vue';
+  import { PageWrapper } from '/@/components/Page';
   import { BasicTable, useTable, TableAction, type ActionItem } from '/@/components/Table';
   import { useModal } from '/@/components/Modal';
   import { useMessage } from '/@/hooks/web/useMessage';
+  import { initDictOptions } from '/@/utils/dict';
   import {
     getAdminApiKeyList,
     rotateAdminApiKey,
@@ -96,6 +99,29 @@
 
   const { createMessage, createSuccessModal, createErrorModal } = useMessage();
   const [registerModal, { openModal }] = useModal();
+  const serviceDictMap = ref<Record<string, string>>({});
+
+  function formatServiceCode(code?: string): string {
+    const key = String(code || '').toUpperCase();
+    return serviceDictMap.value[key] || code || '-';
+  }
+
+  onMounted(async () => {
+    try {
+      const items = await initDictOptions('kkumz_api_service_code');
+      if (Array.isArray(items)) {
+        const next: Record<string, string> = {};
+        for (const it of items) {
+          const val = String(it.value || it.itemValue || '').toUpperCase();
+          const txt = String(it.text || it.label || it.itemText || val);
+          if (val) next[val] = txt;
+        }
+        serviceDictMap.value = next;
+      }
+    } catch {
+      // keep fallback
+    }
+  });
 
   const [registerTable, { reload }] = useTable({
     title: t('appUi.k219ee1e6'),
@@ -105,6 +131,7 @@
     showTableSetting: true,
     showIndexColumn: false,
     bordered: true,
+    scroll: { x: 1260 },
     formConfig: {
       labelWidth: 95,
       schemas: [

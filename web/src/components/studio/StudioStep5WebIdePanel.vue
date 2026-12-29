@@ -4,52 +4,66 @@
     :class="{ 'is-busy-locked': busy }"
     :inert="busy || undefined"
   >
-    <div class="non-dev-banner">
-      <div>
-        <strong>일반 창업자·마케터 안내: 코드 편집 없이 바로 6단계로 이동하실 수 있습니다.</strong>
-        <p>4단계에서 설정한 디자인·상품·매거진·예약폼 구성만으로도 완성도 높은 라이브 사이트가 배포됩니다. 이 단계는 프론트엔드 개발자가 Vue 3 코드를 직접 커스텀하거나 AI 코드 자가치유를 실행할 때만 사용하세요.</p>
-      </div>
+    <div class="non-dev-banner slim">
+      <p>
+        <strong>개발자 전용 고급 모드:</strong> 코드 수정 없이 4단계 설정만으로도 바로 6단계 배포가 가능합니다.
+      </p>
       <button type="button" class="primary-btn" @click="emit('go-step', 6)">
-        코드 수정 건너뛰고 6단계로 이동 →
+        6단계: 빌드 &amp; 배포 →
       </button>
     </div>
 
     <div class="panel-header">
       <div>
-        <span class="step-kicker">STEP 05 · WEBIDE CODE STUDIO &amp; AI SELF-HEALING</span>
-        <h2>고급 모드 WebIDE 코드 편집기 &amp; AI 빌드 오류 자동 패치</h2>
-        <p>HTML/CSS/JS 및 Vue 3·테마 JSON 코드를 직접 커스텀·파일 추가하고, SyncShop 커머스 · KkumzCommerce SDK v2 연동 및 AI 빌드 오류 복구를 즉시 실행합니다.</p>
-      </div>
-      <div class="header-btns">
-        <button type="button" class="secondary-btn" :disabled="busy" @click="emit('sync-step4-to-webide')">
-          4단계 비주얼 설정 → 코드로 재동기화
-        </button>
-        <input
-          :value="webIdeCommitMsg"
-          type="text"
-          class="hint-input"
-          placeholder="빌드 커밋 메모"
-          @input="(e: Event) => emit('update:webIdeCommitMsg', (e.target as HTMLInputElement).value)"
-        />
-        <button type="button" class="secondary-btn" :disabled="busy" @click="emit('save-and-build')">
-          코드 저장 &amp; 번들 빌드
-        </button>
-        <button
-          v-if="webIdeData?.buildStatus === 'FAILED'"
-          type="button"
-          class="heal-btn"
-          :disabled="busy"
-          @click="emit('ai-fix-build')"
-        >
-          AI 빌드 오류 자동 패치 실행
-        </button>
-        <button type="button" class="primary-btn" @click="emit('go-step', 6)">
-          6단계: 빌드 &amp; 배포 →
-        </button>
+        <span class="step-kicker">STEP 05 · WEBIDE CODE STUDIO &amp; GITOPS</span>
+        <h2>WebIDE 코드 편집기 &amp; GitHub 연동</h2>
+        <p>코드 편집·빌드·AI 자동 패치와 GitHub 원격 저장소·전용 키 관리를 탭으로 분리해 제공합니다.</p>
       </div>
     </div>
 
-    <div class="git-repo-workbench" v-if="activeSiteSlug">
+    <div class="step-subtabs-bar" role="tablist" aria-label="5단계 WebIDE 작업 선택" data-testid="step5-subtabs">
+      <button
+        type="button"
+        role="tab"
+        class="step-subtab-btn"
+        data-testid="step5-tab-editor"
+        :aria-selected="step5Tab === 'EDITOR'"
+        :class="{ active: step5Tab === 'EDITOR' }"
+        @click="step5Tab = 'EDITOR'"
+      >
+        <span class="subtab-num">1</span>
+        <span>WebIDE 코드 편집기 &amp; 빌드</span>
+        <em class="subtab-badge">{{ webIdeFiles.length }}파일</em>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="step-subtab-btn"
+        data-testid="step5-tab-git"
+        :aria-selected="step5Tab === 'GIT'"
+        :class="{ active: step5Tab === 'GIT' }"
+        @click="step5Tab = 'GIT'"
+      >
+        <span class="subtab-num">2</span>
+        <span>GitHub 연동 · SSH &amp; API 키</span>
+        <em class="subtab-badge">{{ gitRepoInfo ? '연동됨' : '미생성' }}</em>
+      </button>
+    </div>
+
+    <div v-if="step5Tab === 'GIT'" class="step-subtab-pane" data-testid="step5-pane-git">
+      <div v-if="!activeSiteSlug" class="empty-step-box">
+        <strong>아직 GitHub 저장소를 연결할 라이브 사이트가 생성되지 않았습니다.</strong>
+        <p>4단계에서 사이트 화면 구성을 완료한 뒤 5단계에서 GitHub 저장소 생성 및 전용 SSH·API 키 발급을 진행해 주세요.</p>
+        <div class="header-btns" style="justify-content: center; margin-top: 8px">
+          <button type="button" class="primary-btn" :disabled="busy" @click="emit('go-step', 4)">
+            4단계: 사이트 프리뷰로 이동 →
+          </button>
+          <button type="button" class="secondary-btn" :disabled="busy" @click="emit('go-step', 5)">
+            상태 다시 불러오기
+          </button>
+        </div>
+      </div>
+      <div v-else class="git-repo-workbench">
       <div class="git-wb-head">
         <div class="git-wb-title-col">
           <div class="git-wb-badge-row">
@@ -317,9 +331,38 @@
           </div>
         </div>
       </div>
+      </div>
     </div>
 
-    <div class="webide-grid" v-if="webIdeData">
+    <div v-else-if="step5Tab === 'EDITOR'" class="step-subtab-pane" data-testid="step5-pane-editor">
+      <div class="step-inline-toolbar">
+        <button type="button" class="secondary-btn" :disabled="busy" @click="emit('sync-step4-to-webide')">
+          4단계 비주얼 설정 → 코드로 재동기화
+        </button>
+        <div class="step-inline-toolbar-actions">
+          <input
+            :value="webIdeCommitMsg"
+            type="text"
+            class="hint-input"
+            placeholder="빌드 커밋 메모"
+            @input="(e: Event) => emit('update:webIdeCommitMsg', (e.target as HTMLInputElement).value)"
+          />
+          <button type="button" class="primary-btn" :disabled="busy" @click="emit('save-and-build')">
+            코드 저장 &amp; 번들 빌드
+          </button>
+          <button
+            v-if="webIdeData?.buildStatus === 'FAILED'"
+            type="button"
+            class="heal-btn"
+            :disabled="busy"
+            @click="emit('ai-fix-build')"
+          >
+            AI 빌드 오류 자동 패치
+          </button>
+        </div>
+      </div>
+
+      <div class="webide-grid" v-if="webIdeData">
       <div class="file-explorer">
         <div class="explorer-head-row">
           <div class="explorer-title">PROJECT FILES</div>
@@ -407,6 +450,7 @@
         {{ busy ? '불러오는 중...' : 'WebIDE 파일 다시 불러오기' }}
       </button>
     </div>
+    </div>
   </div>
 </template>
 
@@ -451,6 +495,7 @@ const emit = defineEmits<{
   (e: 'format-json'): void;
 }>();
 
+const step5Tab = ref<'EDITOR' | 'GIT'>('EDITOR');
 const showSshPrivateKey = ref(false);
 const showSiteSecretKey = ref(false);
 

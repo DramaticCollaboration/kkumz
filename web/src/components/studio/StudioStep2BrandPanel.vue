@@ -7,66 +7,38 @@
     <div class="panel-header">
       <div>
         <span class="step-kicker">STEP 02 · 이름 &amp; 로고 고르기</span>
-        <h2>AI 추천 브랜드 이름 8가지 &amp; 고화질 브랜드 로고 6가지</h2>
-        <p>
-          마음에 드는 이름 카드 1개와 로고 카드 1개를 클릭한 뒤
-          <strong>[{{ easyMode ? '이 이름과 로고로 내 사이트 화면 만들기 →' : '브랜드 확정 및 3단계 이동 →' }}]</strong>
-          버튼만 누르세요.
-        </p>
+        <h2>브랜드 이름과 로고를 순서대로 골라보세요</h2>
+        <p>1단계에서 이름을 고르고, 2단계에서 로고·컬러를 선택한 뒤 다음으로 이동합니다.</p>
       </div>
-      <div class="header-btns">
-        <template v-if="!easyMode || showBrandDirectEditor">
-          <select
-            :value="namingTonePreference"
-            class="tone-select"
-            title="네이밍 톤앤매너 선택"
-            @change="(e: Event) => emit('update:namingTonePreference', (e.target as HTMLInputElement).value)"
-          >
-            <option value="ALL">전체 조화형 톤</option>
-            <option value="PURE_KOREAN">순우리말 · 자연 감성</option>
-            <option value="HANJA_CLASSIC">단아한 한자 · 전통미</option>
-            <option value="MODERN_EDITORIAL">모던 에디토리얼 · 라이프스타일</option>
-            <option value="GLOBAL_ENGLISH">글로벌 영문 · 미니멀</option>
-          </select>
-          <input
-            :value="keywordHint"
-            type="text"
-            class="hint-input"
-            placeholder="네이밍 키워드 힌트 입력"
-            @input="(e: Event) => emit('update:keywordHint', (e.target as HTMLInputElement).value)"
-          />
-        </template>
-        <button type="button" class="secondary-btn" :disabled="busy" @click="emit('regenerate-names')">
-          {{ busy ? '생성 중...' : '다른 이름 8가지 추천받기' }}
-        </button>
-        <button type="button" class="secondary-btn" :disabled="busy" @click="emit('regenerate-logos')">
-          {{ busy ? '생성 중...' : '다른 로고 6가지 추천받기' }}
-        </button>
-        <input
-          ref="logoInputRef"
-          type="file"
-          accept="image/*,.svg"
-          class="hidden-file-input"
-          @change="onLogoFileChange"
-        />
-        <button
-          type="button"
-          class="secondary-btn"
-          :disabled="busy || assetUploading"
-          @click="triggerLogoUpload"
-        >
-          {{ assetUploading ? '로고 업로드 중...' : '+ 내 로고 이미지 올리기' }}
-        </button>
-        <button
-          type="button"
-          class="primary-btn"
-          data-testid="step2-confirm-brand-btn"
-          :disabled="busy"
-          @click="emit('confirm-brand')"
-        >
-          {{ easyMode ? '이 이름과 로고로 내 사이트 화면 만들기 →' : '브랜드 확정 및 3단계 이동 →' }}
-        </button>
-      </div>
+    </div>
+
+    <div class="step-subtabs-bar" role="tablist" aria-label="2단계 브랜드 선택" data-testid="step2-subtabs">
+      <button
+        type="button"
+        role="tab"
+        class="step-subtab-btn"
+        data-testid="step2-tab-names"
+        :aria-selected="step2Tab === 'NAMES'"
+        :class="{ active: step2Tab === 'NAMES' }"
+        @click="step2Tab = 'NAMES'"
+      >
+        <span class="subtab-num">1</span>
+        <span>브랜드 이름 선택</span>
+        <em class="subtab-badge">{{ generatingNames ? '생성 중' : `${nameSuggestions.length}종` }}</em>
+      </button>
+      <button
+        type="button"
+        role="tab"
+        class="step-subtab-btn"
+        data-testid="step2-tab-logos"
+        :aria-selected="step2Tab === 'LOGOS'"
+        :class="{ active: step2Tab === 'LOGOS' }"
+        @click="step2Tab = 'LOGOS'"
+      >
+        <span class="subtab-num">2</span>
+        <span>로고 &amp; 컬러 선택</span>
+        <em class="subtab-badge">{{ generatingLogos ? '생성 중' : `${logoSuggestions.length}종` }}</em>
+      </button>
     </div>
 
     <div
@@ -90,7 +62,7 @@
             </button>
           </div>
           <div class="kit-brand-row">
-            <div v-if="previewLogoSvg" class="kit-logo" v-html="previewLogoSvg"></div>
+            <div v-if="previewLogoSvg" class="kit-logo" v-html="sanitizeSvg(previewLogoSvg)"></div>
             <div class="kit-info">
               <strong v-if="previewBrandName">{{ previewBrandName }}</strong>
               <strong v-else class="kit-pending-name">
@@ -222,148 +194,192 @@
       </div>
     </div>
 
-    <div class="section-title-row">
-      <h3 class="sub-heading">
-        1. 마음에 드는 브랜드 이름을 골라보세요 · {{ generatingNames ? '8가지 생성 중...' : `${nameSuggestions.length}가지` }}
-      </h3>
-      <span class="helper-caption">이름 카드를 클릭하면 상단 미리보기와 아래 모든 고화질 로고의 글자가 즉시 바뀝니다.</span>
-    </div>
-    <div v-if="generatingNames" class="name-grid skeleton-grid" aria-busy="true">
-      <div v-for="n in 8" :key="'name-skel-' + n" class="name-card skeleton-card">
-        <div class="skel-row">
-          <span class="skel-bar skel-pill"></span>
-          <span class="skel-bar skel-pill-sm"></span>
+    <!-- 2-1: 브랜드 이름 선택 -->
+    <div v-if="step2Tab === 'NAMES'" class="step-subtab-pane" data-testid="step2-pane-names">
+      <div class="step-inline-toolbar">
+        <div>
+          <h3 class="sub-heading" style="margin: 0">
+            마음에 드는 브랜드 이름을 골라보세요 · {{ generatingNames ? '8가지 생성 중...' : `${nameSuggestions.length}가지` }}
+          </h3>
+          <span class="helper-caption">이름을 선택하면 상단 미리보기와 모든 로고에 즉시 반영됩니다.</span>
         </div>
-        <div class="skel-bar skel-title"></div>
-        <div class="skel-bar skel-sub"></div>
-        <div class="skel-bar skel-line"></div>
-        <div class="skel-bar skel-line short"></div>
-      </div>
-    </div>
-    <div v-else-if="nameSuggestions.length === 0" class="empty-step-box">
-      <strong>아직 생성된 AI 브랜드 이름 후보가 없습니다.</strong>
-      <p>아래 버튼을 눌러 AI가 추천하는 브랜드 이름 8가지를 받아보세요.</p>
-      <button type="button" class="primary-btn" :disabled="busy" @click="emit('regenerate-names')">
-        {{ busy ? 'AI 이름 생성 중...' : 'AI 브랜드 이름 8가지 추천받기' }}
-      </button>
-    </div>
-    <div v-else class="name-grid">
-      <div
-        v-for="name in nameSuggestions"
-        :key="name.id"
-        class="name-card"
-        :class="{ selected: selectedNameId === name.id }"
-        @click="emit('select-name', name)"
-      >
-        <div class="name-top">
-          <span class="score-pill">추천도 {{ name.score }}점</span>
-          <span
-            v-if="name.slugAvailable !== false"
-            class="slug-ok"
+        <div class="step-inline-toolbar-actions">
+          <select
+            :value="namingTonePreference"
+            class="tone-select"
+            title="네이밍 톤앤매너 선택"
+            @change="(e: Event) => emit('update:namingTonePreference', (e.target as HTMLInputElement).value)"
           >
-            인터넷 주소 사용 가능
-          </span>
-          <span
-            v-else
-            class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200"
-          >
-            이미 사용 중인 주소
-          </span>
+            <option value="ALL">전체 조화형 톤</option>
+            <option value="PURE_KOREAN">순우리말 · 자연 감성</option>
+            <option value="HANJA_CLASSIC">단아한 한자 · 전통미</option>
+            <option value="MODERN_EDITORIAL">모던 에디토리얼</option>
+            <option value="GLOBAL_ENGLISH">글로벌 영문</option>
+          </select>
+          <input
+            :value="keywordHint"
+            type="text"
+            class="hint-input"
+            placeholder="네이밍 키워드 힌트"
+            @input="(e: Event) => emit('update:keywordHint', (e.target as HTMLInputElement).value)"
+          />
+          <button type="button" class="secondary-btn" :disabled="busy" @click="emit('regenerate-names')">
+            {{ busy ? '생성 중...' : '다른 이름 8가지 추천' }}
+          </button>
         </div>
-        <h4>{{ name.brandName }}</h4>
-        <div class="pronun">{{ name.pronunciation }} · /s/{{ name.siteSlug }}</div>
-        <p>{{ sanitizeBrandStoryText(name.brandStory) }}</p>
       </div>
-    </div>
-
-    <div class="section-title-row">
-      <h3 class="sub-heading">
-        2. 어울리는 고화질 브랜드 로고 &amp; 색상 테마를 골라보세요 · {{
-          generatingLogos || (generatingNames && logoSuggestions.length === 0)
-            ? '6가지 생성 중...'
-            : `${logoSuggestions.length}가지`
-        }}
-      </h3>
-      <span class="helper-caption">선택한 브랜드 이름이 모든 로고에 자동 적용되며, 색상 테마는 내 사이트 디자인에 바로 반영됩니다.</span>
-    </div>
-    <div
-      v-if="generatingLogos || (generatingNames && logoSuggestions.length === 0)"
-      class="logo-grid skeleton-grid"
-      aria-busy="true"
-    >
-      <div v-for="n in 6" :key="'logo-skel-' + n" class="logo-card skeleton-card">
-        <div class="svg-stage skel-stage">
-          <span class="skel-stage-label">고화질 브랜드 로고 그리는 중...</span>
-        </div>
-        <div class="logo-meta">
-          <div class="skel-bar skel-title"></div>
+      <div v-if="generatingNames" class="name-grid skeleton-grid" aria-busy="true">
+        <div v-for="n in 8" :key="'name-skel-' + n" class="name-card skeleton-card">
           <div class="skel-row">
-            <span class="skel-bar skel-swatch"></span>
-            <span class="skel-bar skel-swatch"></span>
-            <span class="skel-bar skel-swatch"></span>
+            <span class="skel-bar skel-pill"></span>
+            <span class="skel-bar skel-pill-sm"></span>
           </div>
+          <div class="skel-bar skel-title"></div>
+          <div class="skel-bar skel-sub"></div>
+          <div class="skel-bar skel-line"></div>
+          <div class="skel-bar skel-line short"></div>
         </div>
       </div>
-    </div>
-    <div v-else-if="logoSuggestions.length === 0" class="empty-step-box">
-      <strong>아직 생성된 고화질 브랜드 로고 후보가 없습니다.</strong>
-      <p>아래 버튼을 눌러 브랜드 색상 테마와 고화질 브랜드 로고 6가지를 만들어 보세요.</p>
-      <button type="button" class="primary-btn" :disabled="busy" @click="emit('regenerate-logos')">
-        {{ busy ? '고화질 로고 생성 중...' : '고화질 브랜드 로고 6가지 만들기' }}
-      </button>
-    </div>
-    <div v-else class="logo-grid">
-      <div
-        v-for="logo in logoSuggestions"
-        :key="logo.id"
-        class="logo-card"
-        :class="{ selected: selectedLogoId === logo.id }"
-        @click="emit('select-logo', logo)"
-      >
-        <div class="svg-stage" :style="{ background: logo.colorPalette?.surface || '#f8fafc' }">
-          <div class="svg-inner" v-html="renderLogoWithBrand(logo.svgCode, undefined, previewBrandName)"></div>
-        </div>
-        <div class="logo-meta">
-          <div class="logo-meta-top">
-            <strong>{{ logo.styleName }}</strong>
-            <span v-if="selectedLogoId === logo.id" class="selected-pill">선택됨</span>
-          </div>
-          <div class="swatches" v-if="logo.colorPalette">
-            <span
-              v-for="(hex, key) in logo.colorPalette"
-              :key="key"
-              class="swatch-item"
-            >
-              <i :style="{ background: String(hex) }"></i>
-              {{ hex }}
+      <div v-else-if="nameSuggestions.length === 0" class="empty-step-box">
+        <strong>아직 생성된 AI 브랜드 이름 후보가 없습니다.</strong>
+        <p>아래 버튼을 눌러 AI가 추천하는 브랜드 이름 8가지를 받아보세요.</p>
+        <button type="button" class="primary-btn" :disabled="busy" @click="emit('regenerate-names')">
+          {{ busy ? 'AI 이름 생성 중...' : 'AI 브랜드 이름 8가지 추천받기' }}
+        </button>
+      </div>
+      <div v-else class="name-grid">
+        <div
+          v-for="name in nameSuggestions"
+          :key="name.id"
+          class="name-card"
+          :class="{ selected: selectedNameId === name.id }"
+          @click="emit('select-name', name)"
+        >
+          <div class="name-top">
+            <span class="score-pill">추천도 {{ name.score }}점</span>
+            <span v-if="name.slugAvailable !== false" class="slug-ok">인터넷 주소 사용 가능</span>
+            <span v-else class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200">
+              이미 사용 중인 주소
             </span>
           </div>
+          <h4>{{ name.brandName }}</h4>
+          <div class="pronun">{{ name.pronunciation }} · /s/{{ name.siteSlug }}</div>
+          <p>{{ sanitizeBrandStoryText(name.brandStory) }}</p>
+        </div>
+      </div>
+
+      <div class="step-footer-bar">
+        <div class="step-footer-left">
+          <button type="button" class="secondary-btn" @click="showBrandDirectEditor = !showBrandDirectEditor">
+            {{ showBrandDirectEditor ? '직접 수정 접기 ▲' : '이름 · 주소 직접 입력' }}
+          </button>
+        </div>
+        <div class="step-footer-right">
+          <button type="button" class="primary-btn" data-testid="step2-next-logos-btn" @click="step2Tab = 'LOGOS'">
+            다음: 로고 &amp; 컬러 선택하기 →
+          </button>
         </div>
       </div>
     </div>
 
-    <div class="step-footer-actions easy-step2-cta-bar">
-      <button
-        type="button"
-        class="primary-btn large"
-        data-testid="step2-bottom-confirm-btn"
-        :disabled="busy"
-        @click="emit('confirm-brand')"
+    <!-- 2-2: 로고 & 컬러 선택 -->
+    <div v-else class="step-subtab-pane" data-testid="step2-pane-logos">
+      <div class="step-inline-toolbar">
+        <div>
+          <h3 class="sub-heading" style="margin: 0">
+            어울리는 브랜드 로고 &amp; 색상 테마를 골라보세요 · {{
+              generatingLogos || (generatingNames && logoSuggestions.length === 0)
+                ? '6가지 생성 중...'
+                : `${logoSuggestions.length}가지`
+            }}
+          </h3>
+          <span class="helper-caption">선택한 브랜드 이름이 모든 로고에 자동 적용됩니다.</span>
+        </div>
+        <div class="step-inline-toolbar-actions">
+          <input
+            ref="logoInputRef"
+            type="file"
+            accept="image/*,.svg"
+            class="hidden-file-input"
+            @change="onLogoFileChange"
+          />
+          <button type="button" class="secondary-btn" :disabled="busy || assetUploading" @click="triggerLogoUpload">
+            {{ assetUploading ? '업로드 중...' : '+ 내 로고 올리기' }}
+          </button>
+          <button type="button" class="secondary-btn" :disabled="busy" @click="emit('regenerate-logos')">
+            {{ busy ? '생성 중...' : '다른 로고 6가지 추천' }}
+          </button>
+        </div>
+      </div>
+
+      <div
+        v-if="generatingLogos || (generatingNames && logoSuggestions.length === 0)"
+        class="logo-grid skeleton-grid"
+        aria-busy="true"
       >
-        {{
-          easyMode
-            ? '이 이름과 로고로 내 사이트 화면 만들기 →'
-            : '브랜드 확정 및 3단계 이동 →'
-        }}
-      </button>
-      <button
-        type="button"
-        class="secondary-btn large"
-        :disabled="busy"
-        @click="showBrandDirectEditor = !showBrandDirectEditor"
-      >
-        {{ showBrandDirectEditor ? '직접 이름·색상 수정 닫기 ▲' : '이름 · 인터넷 주소 · 색상 직접 바꾸기' }}
-      </button>
+        <div v-for="n in 6" :key="'logo-skel-' + n" class="logo-card skeleton-card">
+          <div class="svg-stage skel-stage">
+            <span class="skel-stage-label">고화질 브랜드 로고 그리는 중...</span>
+          </div>
+          <div class="logo-meta">
+            <div class="skel-bar skel-title"></div>
+            <div class="skel-row">
+              <span class="skel-bar skel-swatch"></span>
+              <span class="skel-bar skel-swatch"></span>
+              <span class="skel-bar skel-swatch"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div v-else-if="logoSuggestions.length === 0" class="empty-step-box">
+        <strong>아직 생성된 고화질 브랜드 로고 후보가 없습니다.</strong>
+        <p>아래 버튼을 눌러 브랜드 색상 테마와 고화질 브랜드 로고 6가지를 만들어 보세요.</p>
+        <button type="button" class="primary-btn" :disabled="busy" @click="emit('regenerate-logos')">
+          {{ busy ? '고화질 로고 생성 중...' : '고화질 브랜드 로고 6가지 만들기' }}
+        </button>
+      </div>
+      <div v-else class="logo-grid">
+        <div
+          v-for="logo in logoSuggestions"
+          :key="logo.id"
+          class="logo-card"
+          :class="{ selected: selectedLogoId === logo.id }"
+          @click="emit('select-logo', logo)"
+        >
+          <div class="svg-stage" :style="{ background: logo.colorPalette?.surface || '#f8fafc' }">
+            <div class="svg-inner" v-html="sanitizeSvg(renderLogoWithBrand(logo.svgCode, undefined, previewBrandName))"></div>
+          </div>
+          <div class="logo-meta">
+            <div class="logo-meta-top">
+              <strong>{{ logo.styleName }}</strong>
+              <span v-if="selectedLogoId === logo.id" class="selected-pill">선택됨</span>
+            </div>
+            <div class="swatches" v-if="logo.colorPalette">
+              <span v-for="(hex, key) in logo.colorPalette" :key="key" class="swatch-item">
+                <i :style="{ background: String(hex) }"></i>
+                {{ hex }}
+              </span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="step-footer-bar">
+        <div class="step-footer-left">
+          <button type="button" class="secondary-btn" @click="step2Tab = 'NAMES'">← 이름 다시 고르기</button>
+        </div>
+        <div class="step-footer-right">
+          <button
+            type="button"
+            class="primary-btn"
+            data-testid="step2-confirm-brand-btn"
+            :disabled="busy"
+            @click="emit('confirm-brand')"
+          >
+            {{ easyMode ? '이 이름과 로고로 내 사이트 화면 만들기 →' : '브랜드 확정 및 3단계 이동 →' }}
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -371,6 +387,7 @@
 <script setup lang="ts">
 import type { KkumzEntity } from '@/types/kkumz';
 import { ref } from 'vue';
+import { sanitizeSvg } from '@/utils/sanitizeHtml';
 import { sanitizeBrandStoryText, renderLogoWithBrand } from './studioFormatters';
 
 defineProps<{
@@ -414,6 +431,7 @@ const emit = defineEmits<{
   (e: 'custom-slug-input'): void;
 }>();
 
+const step2Tab = ref<'NAMES' | 'LOGOS'>('NAMES');
 const showBrandDirectEditor = ref(false);
 const showSvgCodeEditor = ref(false);
 const logoInputRef = ref<HTMLInputElement | null>(null);

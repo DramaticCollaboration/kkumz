@@ -60,141 +60,266 @@
           @dismiss-error="errorBanner = null"
         />
 
-        <!-- 1단계: 아이디어 정의 -->
+        <!-- 1단계: 아이디어 정의 (1화면 1과업 서브탭 위자드 - 방안 A) -->
         <div
           v-if="activeStep === 1"
           class="canvas-panel"
           :class="{ 'is-busy-locked': busy }"
           :inert="busy || undefined"
         >
-          <div class="panel-header">
+          <div class="panel-header step1-focused-header">
             <div>
               <span class="step-kicker">STEP 01 · 만들고 싶은 사이트 알려주기</span>
               <h1 class="studio-main-heading">어떤 사이트를 만들고 싶으신가요?</h1>
-              <p>만들고 싶은 사이트를 편하게 한 줄로 적어주시면, AI가 어울리는 이름·로고부터 꼭 필요한 기능까지 알아서 챙겨드립니다.</p>
+              <p>한 줄 설명만으로 AI가 이름·로고·기능을 자동 구성합니다. 세부 조정이 필요할 때만 상단 탭을 전환하세요.</p>
             </div>
-            <div class="header-btns">
-              <button
-                type="button"
-                class="fasttrack-btn"
-                data-testid="step1-fasttrack-btn"
-                :disabled="busy"
-                @click="runOneClickAutoComplete"
-              >
-                {{ busy ? '자동 완성 중...' : '1분 자동 완성: 완성된 사이트 바로 보기' }}
-              </button>
-              <button
-                type="button"
-                class="primary-btn"
-                data-testid="step1-next-btn"
-                :disabled="busy"
-                @click="saveCurrentIdeaAndGoStep2"
-              >
-                {{ busy ? (busyMessage || '저장 및 AI 생성 중...') : '다음: 어울리는 이름과 로고 추천받기 →' }}
+            <div v-if="selectedIdeaId" class="header-btns">
+              <button type="button" class="secondary-btn" :disabled="busy" @click="createNewIdeaFromStep1">
+                + 새 프로젝트로 시작
               </button>
             </div>
           </div>
 
-          <div v-if="studioPresets.length > 0" class="starter-preset-bar">
-            <span class="starter-label">어떻게 적을지 고민되신다면 예시를 눌러보세요</span>
-            <div class="starter-chips">
-              <button
-                v-for="preset in studioPresets"
-                :key="preset.code || preset.title"
-                type="button"
-                class="starter-chip"
-                @click="applyStarterPreset(preset)"
-              >
-                {{ preset.title || preset.label }}
-              </button>
-            </div>
+          <div class="step-subtabs-bar" role="tablist" aria-label="1단계 세부 작업 선택" data-testid="step1-subtabs">
+            <button
+              type="button"
+              role="tab"
+              class="step-subtab-btn"
+              data-testid="step1-tab-idea"
+              :aria-selected="step1Tab === 'IDEA'"
+              :class="{ active: step1Tab === 'IDEA' }"
+              @click="step1Tab = 'IDEA'"
+            >
+              <span class="subtab-num">1</span>
+              <span>사이트 설명</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="step-subtab-btn"
+              data-testid="step1-tab-strategy"
+              :aria-selected="step1Tab === 'STRATEGY'"
+              :class="{ active: step1Tab === 'STRATEGY' }"
+              @click="step1Tab = 'STRATEGY'"
+            >
+              <span class="subtab-num">2</span>
+              <span>AI 전략 · 업종</span>
+              <em class="subtab-badge">{{ formatSiteTypeLabel(formStep1.siteType) }}</em>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="step-subtab-btn"
+              data-testid="step1-tab-features"
+              :aria-selected="step1Tab === 'FEATURES'"
+              :class="{ active: step1Tab === 'FEATURES' }"
+              @click="step1Tab = 'FEATURES'"
+            >
+              <span class="subtab-num">3</span>
+              <span>기능 구성</span>
+              <em class="subtab-badge">{{ enabledFeatures.length + customFeatureRequests.length }}개</em>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              class="step-subtab-btn"
+              data-testid="step1-tab-assets"
+              :aria-selected="step1Tab === 'ASSETS'"
+              :class="{ active: step1Tab === 'ASSETS' }"
+              @click="step1Tab = 'ASSETS'"
+            >
+              <span class="subtab-num">4</span>
+              <span>사진 · 시안 · HTML</span>
+              <em class="subtab-badge">{{ ideaAssets.length }}건</em>
+            </button>
           </div>
 
-          <div class="field-group prompt-hero-group">
-            <div class="field-label-split">
-              <label>만들고 싶은 사이트 설명</label>
-              <div class="intent-action-btns">
+          <div
+            v-if="intakeNeedsUserInput"
+            class="intake-clarification-box"
+            :class="intakeAction.toLowerCase()"
+            data-testid="intake-clarification-card"
+            style="margin-bottom: 16px"
+          >
+            <div class="intake-clarification-head">
+              <strong>
+                {{
+                  intakeAction === 'CONSULT_ONLY'
+                    ? 'AI 스튜디오 컨설팅 안내'
+                    : intakeAction === 'REJECT'
+                      ? '요청 내용 확인 필요'
+                      : '더 정확한 사이트 제작을 위해 AI가 몇 가지를 여쭤봅니다'
+                }}
+              </strong>
+              <p v-if="aiIntentAnalysis.actionMessage">{{ aiIntentAnalysis.actionMessage }}</p>
+            </div>
+
+            <p v-if="aiIntentAnalysis.consultAnswer" class="intake-consult-answer">
+              {{ aiIntentAnalysis.consultAnswer }}
+            </p>
+
+            <div v-if="intakeClarificationQuestions.length > 0" class="intake-question-list">
+              <div
+                v-for="q in intakeClarificationQuestions"
+                :key="q.key"
+                class="intake-question-item"
+              >
+                <label class="intake-question-label">{{ q.question }}</label>
+                <div v-if="q.options.length > 0" class="intake-option-chips">
+                  <button
+                    v-for="opt in q.options"
+                    :key="opt"
+                    type="button"
+                    class="intake-opt-chip"
+                    :class="{ selected: clarificationAnswers[q.key] === opt }"
+                    @click="clarificationAnswers[q.key] = opt"
+                  >
+                    {{ opt }}
+                  </button>
+                </div>
+                <input
+                  v-if="q.allowFreeText"
+                  v-model="clarificationAnswers[q.key]"
+                  type="text"
+                  class="intake-answer-input"
+                  placeholder="원하시는 답변을 직접 입력하거나 위 선택지를 눌러주세요"
+                />
+              </div>
+              <div class="intake-question-actions">
                 <button
                   type="button"
-                  class="ai-intent-btn"
+                  class="primary-btn"
                   :disabled="busy || analyzingIntent"
                   @click="runIntentAnalysis(false)"
                 >
-                  {{ analyzingIntent ? 'AI 맞춤 기능 분석 중...' : 'AI로 내 설명에 맞는 기능 미리 추천받기' }}
+                  {{ analyzingIntent ? '답변 반영 분석 중...' : '답변 반영해 다시 분석하기' }}
+                </button>
+                <button type="button" class="secondary-btn" @click="step1Tab = 'ASSETS'">
+                  디자인 시안 · 참고 캡처 · HTML 올리기
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 서브탭 1-1: 사이트 설명 입력 (초집중 기본 화면) -->
+          <div v-if="step1Tab === 'IDEA'" class="step-subtab-pane" data-testid="step1-pane-idea">
+            <div v-if="studioPresets.length > 0" class="starter-preset-bar">
+              <span class="starter-label">어떻게 적을지 고민되신다면 예시를 눌러보세요</span>
+              <div class="starter-chips">
+                <button
+                  v-for="preset in studioPresets"
+                  :key="preset.code || preset.title"
+                  type="button"
+                  class="starter-chip"
+                  @click="applyStarterPreset(preset)"
+                >
+                  {{ preset.title || preset.label }}
+                </button>
+              </div>
+            </div>
+
+            <div class="field-group prompt-hero-group">
+              <div class="field-label-split">
+                <label>만들고 싶은 사이트 설명</label>
+                <div class="intent-action-btns">
+                  <button
+                    type="button"
+                    class="ai-intent-sub-btn"
+                    :disabled="busy || analyzingIntent"
+                    @click="step1Tab = 'ASSETS'"
+                  >
+                    + 사진·시안·HTML 첨부 ({{ ideaAssets.length }})
+                  </button>
+                  <button
+                    type="button"
+                    class="ai-intent-btn"
+                    :disabled="busy || analyzingIntent"
+                    @click="runIntentAnalysis(false)"
+                  >
+                    {{ analyzingIntent ? 'AI 맞춤 기능 분석 중...' : 'AI 맞춤 구성 미리 분석' }}
+                  </button>
+                </div>
+              </div>
+              <textarea
+                v-model="formStep1.promptText"
+                rows="4"
+                data-testid="step1-prompt-textarea"
+                placeholder="예: 우리 회사 소개와 견적 문의 홈페이지 만들고 싶어 / 제주 유기농 말차와 수제 백자 다완 쇼핑몰 만들고 싶어"
+                @input="onStep1PromptInput"
+              ></textarea>
+            </div>
+
+            <!-- 분석 완료 후에만 간결한 1줄 요약 스트립 노출 -->
+            <div v-if="hasIntentAnalysisResult" class="step1-compact-summary-strip" data-testid="ai-intent-summary-card">
+              <div class="summary-strip-badges">
+                <span class="intent-kicker-pill">AI 추천 구성</span>
+                <span class="intent-arch-badge">{{ formatSiteTypeLabel(formStep1.siteType) }}</span>
+                <span class="intent-track-badge" :class="{ bespoke: intakeRenderTrack === 'BESPOKE_CODE_RUNTIME' }">
+                  {{ intakeRenderTrack === 'BESPOKE_CODE_RUNTIME' ? 'AI 맞춤 코드·HTML' : '표준 블록 즉시 오픈' }}
+                </span>
+                <span class="summary-strip-count">
+                  기능 {{ enabledFeatureSummaries.length + customFeatureRequests.length }}개 준비됨
+                </span>
+              </div>
+              <button type="button" class="easy-link-btn" @click="step1Tab = 'STRATEGY'">
+                AI 분석 상세·기능 조정 →
+              </button>
+            </div>
+
+            <div class="step-footer-bar">
+              <div class="step-footer-left">
+                <button type="button" class="secondary-btn" :disabled="busy" @click="step1Tab = 'STRATEGY'">
+                  세부 구성 직접 조정 →
+                </button>
+              </div>
+              <div class="step-footer-right">
+                <button
+                  type="button"
+                  class="fasttrack-btn"
+                  data-testid="step1-fasttrack-btn"
+                  :disabled="busy"
+                  @click="runOneClickAutoComplete"
+                >
+                  {{ busy ? '자동 완성 중...' : '1분 자동 완성: 완성된 사이트 바로 보기' }}
                 </button>
                 <button
-                  v-if="!easyMode || showStep1MetaPanel"
+                  type="button"
+                  class="primary-btn"
+                  data-testid="step1-next-btn"
+                  :disabled="busy"
+                  @click="saveCurrentIdeaAndGoStep2"
+                >
+                  {{ busy ? (busyMessage || '저장 및 AI 생성 중...') : '다음: 어울리는 이름과 로고 추천받기 →' }}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 서브탭 1-2: AI 전략 · 업종 · 키워드 -->
+          <div v-else-if="step1Tab === 'STRATEGY'" class="step-subtab-pane" data-testid="step1-pane-strategy">
+            <div class="ai-intent-banner" data-testid="ai-intent-detail-card">
+              <div class="ai-intent-head">
+                <div class="ai-intent-badges">
+                  <span class="intent-kicker-pill">AI 자율 분석 전략</span>
+                  <span class="intent-arch-badge">추천 사이트 형태: {{ formatSiteTypeLabel(formStep1.siteType) }}</span>
+                  <span class="intent-track-badge" :class="{ bespoke: intakeRenderTrack === 'BESPOKE_CODE_RUNTIME' }">
+                    {{ intakeRenderTrack === 'BESPOKE_CODE_RUNTIME' ? 'AI 맞춤 디자인 · HTML 런타임' : '표준 블록 즉시 오픈' }}
+                  </span>
+                  <span v-if="aiIntentAnalysis.heroStyle" class="intent-hero-badge">
+                    추천 첫 화면: {{ formatHeroStyleLabel(aiIntentAnalysis.heroStyle, heroStyles) }}
+                  </span>
+                </div>
+                <button
                   type="button"
                   class="ai-intent-sub-btn"
                   :disabled="busy || analyzingIntent"
                   @click="runIntentAnalysis(true)"
                 >
-                  설명 문구 더 풍성하게 자동 확장
+                  {{ analyzingIntent ? '확장 중...' : '설명 문구 더 풍성하게 자동 확장' }}
                 </button>
               </div>
-            </div>
-            <textarea
-              v-model="formStep1.promptText"
-              rows="3"
-              data-testid="step1-prompt-textarea"
-              placeholder="예: 우리 회사 소개와 견적 문의 홈페이지 만들고 싶어 / 동네 베이커리 카페 메뉴 안내와 주문 사이트 만들고 싶어"
-              @input="onStep1PromptInput"
-            ></textarea>
-          </div>
 
-          <div class="easy-step1-cta-bar">
-            <div class="easy-cta-left">
-              <strong>한 줄만 적으셨다면 바로 다음으로 넘어가셔도 됩니다!</strong>
-              <span>복잡한 설정과 필요한 기능 구성은 AI가 뒤에서 자동으로 완성해 드립니다.</span>
-            </div>
-            <div class="easy-cta-btns">
-              <button
-                type="button"
-                class="fasttrack-btn"
-                :disabled="busy"
-                @click="runOneClickAutoComplete"
-              >
-                1분 자동 완성: 완성된 사이트 바로 보기
-              </button>
-              <button
-                type="button"
-                class="primary-btn"
-                :disabled="busy"
-                @click="saveCurrentIdeaAndGoStep2"
-              >
-                다음: 어울리는 이름과 로고 추천받기 →
-              </button>
-            </div>
-          </div>
-
-          <div class="ai-intent-banner" data-testid="ai-intent-summary-card">
-            <div class="ai-intent-head">
-              <div class="ai-intent-badges">
-                <span class="intent-kicker-pill">AI 자율 분석 전략</span>
-                <span class="intent-arch-badge">
-                  추천 사이트 형태: {{ formatSiteTypeLabel(formStep1.siteType) }}
-                </span>
-                <span class="intent-track-badge" :class="{ bespoke: intakeRenderTrack === 'BESPOKE_CODE_RUNTIME' }">
-                  {{
-                    intakeRenderTrack === 'BESPOKE_CODE_RUNTIME'
-                      ? 'AI 맞춤 디자인 · HTML 런타임'
-                      : '표준 블록 즉시 오픈'
-                  }}
-                </span>
-                <span v-if="aiIntentAnalysis.brandPolicy" class="intent-hero-badge">
-                  {{
-                    aiIntentAnalysis.brandPolicy === 'KEEP_EXPLICIT'
-                      ? '명시 브랜드 보존'
-                      : aiIntentAnalysis.brandPolicy === 'RENEW_OWN'
-                        ? '기존 브랜드 계승·리뉴얼'
-                        : '신규 오리지널 브랜드 추천'
-                  }}
-                </span>
-                <span v-if="aiIntentAnalysis.heroStyle" class="intent-hero-badge">
-                  추천 첫 화면 분위기: {{ formatHeroStyleLabel(aiIntentAnalysis.heroStyle, heroStyles) }}
-                </span>
-              </div>
-              <div v-if="!easyMode || showStep1MetaPanel" class="arch-override-group">
+              <div class="arch-override-group" style="margin-top: 8px">
                 <span class="override-label">사이트 형태:</span>
                 <button
                   v-for="t in siteTypes"
@@ -224,380 +349,222 @@
                   AI 맞춤 코드·HTML
                 </button>
               </div>
-            </div>
 
-            <div
-              v-if="intakeNeedsUserInput"
-              class="intake-clarification-box"
-              :class="intakeAction.toLowerCase()"
-              data-testid="intake-clarification-card"
-            >
-              <div class="intake-clarification-head">
-                <strong>
-                  {{
-                    intakeAction === 'CONSULT_ONLY'
-                      ? 'AI 스튜디오 컨설팅 안내'
-                      : intakeAction === 'REJECT'
-                        ? '요청 내용 확인 필요'
-                        : '더 정확한 사이트 제작을 위해 AI가 몇 가지를 여쭤봅니다'
-                  }}
-                </strong>
-                <p v-if="aiIntentAnalysis.actionMessage">{{ aiIntentAnalysis.actionMessage }}</p>
-              </div>
-
-              <p v-if="aiIntentAnalysis.consultAnswer" class="intake-consult-answer">
-                {{ aiIntentAnalysis.consultAnswer }}
-              </p>
-
-              <div v-if="intakeClarificationQuestions.length > 0" class="intake-question-list">
-                <div
-                  v-for="q in intakeClarificationQuestions"
-                  :key="q.key"
-                  class="intake-question-item"
-                >
-                  <label class="intake-question-label">{{ q.question }}</label>
-                  <div v-if="q.options.length > 0" class="intake-option-chips">
-                    <button
-                      v-for="opt in q.options"
-                      :key="opt"
-                      type="button"
-                      class="intake-opt-chip"
-                      :class="{ selected: clarificationAnswers[q.key] === opt }"
-                      @click="clarificationAnswers[q.key] = opt"
-                    >
-                      {{ opt }}
-                    </button>
-                  </div>
-                  <input
-                    v-if="q.allowFreeText"
-                    v-model="clarificationAnswers[q.key]"
-                    type="text"
-                    class="intake-answer-input"
-                    placeholder="원하시는 답변을 직접 입력하거나 위 선택지를 눌러주세요"
-                  />
-                </div>
-                <div class="intake-question-actions">
-                  <button
-                    type="button"
-                    class="primary-btn"
-                    :disabled="busy || analyzingIntent"
-                    @click="runIntentAnalysis(false)"
-                  >
-                    {{ analyzingIntent ? '답변 반영 분석 중...' : '답변 반영해 다시 분석하기' }}
-                  </button>
-                  <button
-                    type="button"
-                    class="secondary-btn"
-                    @click="showAssetUploadPanel = true"
-                  >
-                    디자인 시안 · 참고 캡처 · HTML 올리기
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            <div
-              v-if="intakeReferenceBrief"
-              class="intake-ref-brief-card"
-              :class="{ warn: String(intakeReferenceBrief.fetchStatus || '').toUpperCase() !== 'SUCCESS' }"
-              data-testid="intake-reference-brief"
-            >
-              <div class="intake-ref-head">
-                <strong>참고 사이트 자율 분석 결과</strong>
-                <span class="intake-ref-status">
-                  {{ intakeReferenceBrief.referenceUrl || 'URL 분석' }} · {{ intakeReferenceBrief.fetchStatus }}
-                </span>
-              </div>
-              <p v-if="intakeReferenceBrief.inferredIndustry || intakeReferenceBrief.visualMood" class="intake-ref-desc">
-                {{ intakeReferenceBrief.inferredIndustry }}
-                <span v-if="intakeReferenceBrief.visualMood"> · {{ intakeReferenceBrief.visualMood }}</span>
-              </p>
-              <p
-                v-if="intakeReferenceBrief.failureGuidance"
-                class="intake-ref-guidance"
-              >
-                {{ intakeReferenceBrief.failureGuidance }}
-                <button
-                  type="button"
-                  class="easy-link-btn"
-                  style="margin-left: 8px"
-                  @click="showAssetUploadPanel = true"
-                >
-                  참고 화면 캡처 이미지 올리기 →
-                </button>
-              </p>
-              <p class="intake-ref-notice">
-                타사 참고 사이트는 디자인 분위기와 구조만 추상화하여 반영하며, 브랜드명·로고·문구·이미지는 새롭게 제작됩니다.
-              </p>
-            </div>
-
-            <div
-              v-if="intakeDesignSpec && (intakeDesignSpec.colorPalette || intakeDesignSpec.typography)"
-              class="intake-design-dna-row"
-            >
               <div
-                v-if="intakeDesignSpec.colorPalette && typeof intakeDesignSpec.colorPalette === 'object'"
-                class="intake-dna-swatches"
+                v-if="intakeReferenceBrief"
+                class="intake-ref-brief-card"
+                :class="{ warn: String(intakeReferenceBrief.fetchStatus || '').toUpperCase() !== 'SUCCESS' }"
+                data-testid="intake-reference-brief"
               >
-                <span class="intake-dna-label">감지된 디자인 컬러:</span>
-                <span
-                  v-for="(hex, key) in (intakeDesignSpec.colorPalette as Record<string, string>)"
-                  :key="String(key)"
-                  class="intake-dna-chip"
-                >
-                  <i v-if="String(hex).startsWith('#')" :style="{ background: String(hex) }"></i>
-                  {{ key }}: {{ hex }}
-                </span>
-              </div>
-              <div
-                v-if="intakeDesignSpec.typography && typeof intakeDesignSpec.typography === 'object'"
-                class="intake-dna-typo"
-              >
-                <span class="intake-dna-label">타이포그래피:</span>
-                <span>
-                  {{ (intakeDesignSpec.typography as Record<string, string>).headingFont || '' }}
-                  / {{ (intakeDesignSpec.typography as Record<string, string>).bodyFont || '' }}
-                </span>
-              </div>
-            </div>
-
-            <div v-if="intakeNegativeConstraints.length > 0" class="intake-negative-row">
-              <span class="intake-dna-label">반영할 제외 조건:</span>
-              <span v-for="nc in intakeNegativeConstraints" :key="nc" class="intake-neg-pill">{{ nc }}</span>
-            </div>
-
-            <p v-if="aiIntentAnalysis.renderTrackReason" class="ai-intent-reason">
-              <strong>AI 엔진 판단:</strong> {{ aiIntentAnalysis.renderTrackReason }}
-            </p>
-
-            <p v-if="aiIntentAnalysis.siteTypeReason" class="ai-intent-reason">
-              <strong>AI 추천 안내:</strong> {{ aiIntentAnalysis.siteTypeReason }}
-            </p>
-            <p v-else class="ai-intent-reason muted">
-              위 입력창에 만들고 싶은 사이트, 참고 URL 또는 디자인 명세를 적거나 디자인 시안·HTML 파일을 올린 뒤 <strong>[다음: 어울리는 이름과 로고 추천받기 →]</strong>를 누르면 AI 에이전트가 자율 판단해 구성합니다.
-            </p>
-
-            <div class="easy-feature-summary-box" data-testid="easy-feature-summary">
-              <div class="easy-feat-summary-top">
-                <strong>
-                  내 사이트에 들어갈 기능
-                  <span class="easy-feat-count">
-                    ·
-                    {{
-                      enabledFeatureSummaries.length + customFeatureRequests.length > 0
-                        ? `${enabledFeatureSummaries.length + customFeatureRequests.length}개 준비됨`
-                        : '다음 단계에서 AI가 자동 구성'
-                    }}
+                <div class="intake-ref-head">
+                  <strong>참고 사이트 자율 분석 결과</strong>
+                  <span class="intake-ref-status">
+                    {{ intakeReferenceBrief.referenceUrl || 'URL 분석' }} · {{ intakeReferenceBrief.fetchStatus }}
                   </span>
-                </strong>
-                <button
-                  type="button"
-                  class="easy-link-btn"
-                  @click="showFeatureCatalogPanel = !showFeatureCatalogPanel"
-                >
-                  {{ showFeatureCatalogPanel ? '구성 패널 닫기 ▲' : '+ 기능 추가 · 구성 바꾸기 ▼' }}
-                </button>
+                </div>
+                <p v-if="intakeReferenceBrief.inferredIndustry || intakeReferenceBrief.visualMood" class="intake-ref-desc">
+                  {{ intakeReferenceBrief.inferredIndustry }}
+                  <span v-if="intakeReferenceBrief.visualMood"> · {{ intakeReferenceBrief.visualMood }}</span>
+                </p>
+                <p v-if="intakeReferenceBrief.failureGuidance" class="intake-ref-guidance">
+                  {{ intakeReferenceBrief.failureGuidance }}
+                  <button type="button" class="easy-link-btn" style="margin-left: 8px" @click="step1Tab = 'ASSETS'">
+                    참고 화면 캡처 이미지 올리기 →
+                  </button>
+                </p>
               </div>
+
               <div
-                v-if="enabledFeatureSummaries.length > 0 || customFeatureRequests.length > 0"
-                class="easy-feat-pill-row"
+                v-if="intakeDesignSpec && (intakeDesignSpec.colorPalette || intakeDesignSpec.typography)"
+                class="intake-design-dna-row"
               >
-                <span
-                  v-for="item in enabledFeatureSummaries.slice(0, 8)"
-                  :key="item.code"
-                  class="easy-feat-pill"
+                <div
+                  v-if="intakeDesignSpec.colorPalette && typeof intakeDesignSpec.colorPalette === 'object'"
+                  class="intake-dna-swatches"
                 >
-                  <span>{{ item.title }}</span>
-                  <button
-                    type="button"
-                    class="easy-feat-pill-del"
-                    :aria-label="`${item.title} 제외`"
-                    @click="toggleFeatureCard(item.code)"
+                  <span class="intake-dna-label">감지된 디자인 컬러:</span>
+                  <span
+                    v-for="(hex, key) in (intakeDesignSpec.colorPalette as Record<string, string>)"
+                    :key="String(key)"
+                    class="intake-dna-chip"
                   >
-                    ×
-                  </button>
-                </span>
-                <span
-                  v-for="reqText in customFeatureRequests"
-                  :key="reqText"
-                  class="easy-feat-pill custom"
+                    <i v-if="String(hex).startsWith('#')" :style="{ background: String(hex) }"></i>
+                    {{ key }}: {{ hex }}
+                  </span>
+                </div>
+                <div
+                  v-if="intakeDesignSpec.typography && typeof intakeDesignSpec.typography === 'object'"
+                  class="intake-dna-typo"
                 >
-                  <em class="easy-feat-custom-tag">직접 요청</em>
-                  <span>{{ reqText }}</span>
-                  <button
-                    type="button"
-                    class="easy-feat-pill-del"
-                    :aria-label="`${reqText} 삭제`"
-                    @click="removeCustomFeatureRequest(reqText)"
-                  >
-                    ×
-                  </button>
-                </span>
-                <span v-if="enabledFeatureSummaries.length > 8" class="easy-feat-more-pill">
-                  외 {{ enabledFeatureSummaries.length - 8 }}개
-                </span>
+                  <span class="intake-dna-label">타이포그래피:</span>
+                  <span>
+                    {{ (intakeDesignSpec.typography as Record<string, string>).headingFont || '' }}
+                    / {{ (intakeDesignSpec.typography as Record<string, string>).bodyFont || '' }}
+                  </span>
+                </div>
               </div>
-              <p v-else class="easy-feat-empty-hint">
-                일일이 고르지 않으셔도 괜찮아요. 다음 버튼을 누르면 첫 화면 배너, 주요 소개, 자주 묻는 질문, 문의·신청창 등 꼭 필요한 구성을 AI가 자동으로 담아드립니다.
+
+              <div v-if="intakeNegativeConstraints.length > 0" class="intake-negative-row">
+                <span class="intake-dna-label">반영할 제외 조건:</span>
+                <span v-for="nc in intakeNegativeConstraints" :key="nc" class="intake-neg-pill">{{ nc }}</span>
+              </div>
+
+              <p v-if="aiIntentAnalysis.renderTrackReason" class="ai-intent-reason">
+                <strong>AI 엔진 판단:</strong> {{ aiIntentAnalysis.renderTrackReason }}
               </p>
-            </div>
+              <p v-if="aiIntentAnalysis.siteTypeReason" class="ai-intent-reason">
+                <strong>AI 추천 안내:</strong> {{ aiIntentAnalysis.siteTypeReason }}
+              </p>
 
-            <div
-              v-if="aiIntentAnalysis.expandedPrompt && aiIntentAnalysis.expandedPrompt !== formStep1.promptText"
-              class="expanded-prompt-box"
-            >
-              <div class="expanded-prompt-top">
-                <strong>AI가 더 자세하게 다듬은 사이트 설명 제안</strong>
-                <button type="button" class="apply-expanded-btn" @click="applyExpandedPrompt">
-                  이 설명으로 적용 →
-                </button>
+              <div
+                v-if="aiIntentAnalysis.expandedPrompt && aiIntentAnalysis.expandedPrompt !== formStep1.promptText"
+                class="expanded-prompt-box"
+              >
+                <div class="expanded-prompt-top">
+                  <strong>AI가 더 자세하게 다듬은 사이트 설명 제안</strong>
+                  <button type="button" class="apply-expanded-btn" @click="applyExpandedPrompt">
+                    이 설명으로 적용 →
+                  </button>
+                </div>
+                <p>{{ aiIntentAnalysis.expandedPrompt }}</p>
               </div>
-              <p>{{ aiIntentAnalysis.expandedPrompt }}</p>
-            </div>
-          </div>
-
-          <div class="progressive-disclosure-bar">
-            <button
-              type="button"
-              class="disclosure-toggle-btn"
-              data-testid="toggle-feature-catalog-btn"
-              :class="{ open: showFeatureCatalogPanel || !easyMode }"
-              @click="showFeatureCatalogPanel = !showFeatureCatalogPanel"
-            >
-              <span>{{ showFeatureCatalogPanel ? '원하는 기능 추가·조정 닫기 ▲' : '+ 원하는 기능 추가 · 조정하기 ▼' }}</span>
-              <small>선택 {{ enabledFeatures.length + customFeatureRequests.length }}개</small>
-            </button>
-
-            <button
-              type="button"
-              class="disclosure-toggle-btn"
-              data-testid="toggle-asset-upload-btn"
-              :class="{ open: showAssetUploadPanel || !easyMode || ideaAssets.length > 0 }"
-              @click="showAssetUploadPanel = !showAssetUploadPanel"
-            >
-              <span>{{ showAssetUploadPanel ? '사진 · 디자인 시안 · HTML 업로드 닫기 ▲' : '+ 사진 · 디자인 시안 · HTML/ZIP 올리기 ▼' }}</span>
-              <small>{{ ideaAssets.length }}건 등록됨</small>
-            </button>
-
-            <button
-              type="button"
-              class="disclosure-toggle-btn"
-              data-testid="toggle-step1-meta-btn"
-              :class="{ open: showStep1MetaPanel || !easyMode }"
-              @click="showStep1MetaPanel = !showStep1MetaPanel"
-            >
-              <span>{{ showStep1MetaPanel ? '업종·키워드 세부 설정 닫기 ▲' : '+ 업종·키워드 세부 설정 ▼' }}</span>
-              <small>AI 자동 판단 중</small>
-            </button>
-          </div>
-
-          <div v-show="showStep1MetaPanel || !easyMode" class="step1-collapsible-section" data-testid="step1-meta-panel">
-            <div class="field-group" style="margin-bottom: 14px">
-              <label>프로젝트 관리용 제목</label>
-              <input
-                v-model="formStep1.title"
-                type="text"
-                placeholder="예: 엠파시 공식 브랜드 홈페이지 / 공주 맑은물 민박"
-              />
             </div>
 
-            <div class="step1-meta-grid">
-              <div class="field-group">
-                <label>업종 · 분야 자유 입력 또는 선택</label>
+            <div class="step1-collapsible-section" data-testid="step1-meta-panel">
+              <div class="field-group" style="margin-bottom: 14px">
+                <label>프로젝트 관리용 제목</label>
                 <input
-                  v-model="formStep1.category"
-                  list="kkumz-industry-datalist"
+                  v-model="formStep1.title"
                   type="text"
-                  class="step1-select"
-                  data-testid="step1-category-input"
-                  placeholder="AUTO (AI 자동 파악) 또는 원하는 업종을 자유롭게 입력 (예: 빈티지 카메라, 수제 반려동물 간식, 커스텀 키보드)"
+                  placeholder="예: 엠파시 공식 브랜드 홈페이지 / 공주 맑은물 민박"
                 />
-                <datalist id="kkumz-industry-datalist">
-                  <option value="AUTO">AI 자동 파악</option>
-                  <option value="FASHION_APPAREL">패션 · 의류 · 스트리트웨어 · 잡화</option>
-                  <option value="BEAUTY_COSMETICS">뷰티 · 코스메틱 · 스킨케어 · 향수</option>
-                  <option value="FOOD_BEVERAGE">식품 · 로스터리 · 베이커리 · 특산물</option>
-                  <option value="RETAIL_CRAFT">공예 · 리빙 · 인테리어 · 편집숍</option>
-                  <option value="DIGITAL_TECH">디지털 · 가전 · 커스텀 기기 · 굿즈</option>
-                  <option value="PET_SUPPLIES">반려동물 · 펫푸드 · 펫용품</option>
-                  <option value="SPORTS_OUTDOOR">스포츠 · 캠핑 · 아웃도어 · 웰니스</option>
-                  <option value="BOOKS_STATIONERY">도서 · 문구 · 아트프린트 · 취미</option>
-                  <option value="ACCOMMODATION">숙박 · 감성 스테이 · 예약 서비스</option>
-                  <option value="CULTURE_CLASS">원데이 클래스 · 전시 · 티켓</option>
-                  <option value="B2B_WHOLESALE">B2B 도매 · 기업 납품 · 대량 주문</option>
-                </datalist>
               </div>
 
-              <div class="field-group">
-                <label>핵심 키워드 태그</label>
-                <div class="tag-editor-box">
-                  <div class="tag-chip-list">
-                    <span v-for="(tag, tIdx) in formStep1.tags" :key="tag + tIdx" class="editable-tag-chip">
-                      #{{ tag }}
-                      <button type="button" class="tag-del-x" @click="formStep1.tags.splice(tIdx, 1)">×</button>
-                    </span>
-                    <input
-                      v-model="newTagInput"
-                      type="text"
-                      class="tag-inline-input"
-                      placeholder="키워드 입력 후 Enter"
-                      @keydown.enter.prevent="addStep1Tag"
-                    />
-                    <button type="button" class="tiny-add-btn" @click="addStep1Tag">+ 태그 추가</button>
+              <div class="step1-meta-grid">
+                <div class="field-group">
+                  <label>업종 · 분야 자유 입력 또는 선택</label>
+                  <input
+                    v-model="formStep1.category"
+                    list="kkumz-industry-datalist"
+                    type="text"
+                    class="step1-select"
+                    data-testid="step1-category-input"
+                    placeholder="AUTO (AI 자동 파악) 또는 원하는 업종을 자유롭게 입력"
+                  />
+                  <datalist id="kkumz-industry-datalist">
+                    <option value="AUTO">AI 자동 파악</option>
+                    <option value="FASHION_APPAREL">패션 · 의류 · 스트리트웨어 · 잡화</option>
+                    <option value="BEAUTY_COSMETICS">뷰티 · 코스메틱 · 스킨케어 · 향수</option>
+                    <option value="FOOD_BEVERAGE">식품 · 로스터리 · 베이커리 · 특산물</option>
+                    <option value="RETAIL_CRAFT">공예 · 리빙 · 인테리어 · 편집숍</option>
+                    <option value="DIGITAL_TECH">디지털 · 가전 · 커스텀 기기 · 굿즈</option>
+                    <option value="PET_SUPPLIES">반려동물 · 펫푸드 · 펫용품</option>
+                    <option value="SPORTS_OUTDOOR">스포츠 · 캠핑 · 아웃도어 · 웰니스</option>
+                    <option value="BOOKS_STATIONERY">도서 · 문구 · 아트프린트 · 취미</option>
+                    <option value="ACCOMMODATION">숙박 · 감성 스테이 · 예약 서비스</option>
+                    <option value="CULTURE_CLASS">원데이 클래스 · 전시 · 티켓</option>
+                    <option value="B2B_WHOLESALE">B2B 도매 · 기업 납품 · 대량 주문</option>
+                  </datalist>
+                </div>
+
+                <div class="field-group">
+                  <label>핵심 키워드 태그</label>
+                  <div class="tag-editor-box">
+                    <div class="tag-chip-list">
+                      <span v-for="(tag, tIdx) in formStep1.tags" :key="tag + tIdx" class="editable-tag-chip">
+                        #{{ tag }}
+                        <button type="button" class="tag-del-x" @click="formStep1.tags.splice(tIdx, 1)">×</button>
+                      </span>
+                      <input
+                        v-model="newTagInput"
+                        type="text"
+                        class="tag-inline-input"
+                        placeholder="키워드 입력 후 Enter"
+                        @keydown.enter.prevent="addStep1Tag"
+                      />
+                      <button type="button" class="tiny-add-btn" @click="addStep1Tag">+ 태그 추가</button>
+                    </div>
                   </div>
                 </div>
               </div>
             </div>
+
+            <div class="step-footer-bar">
+              <div class="step-footer-left">
+                <button type="button" class="secondary-btn" @click="step1Tab = 'IDEA'">← 사이트 설명</button>
+              </div>
+              <div class="step-footer-right">
+                <button type="button" class="secondary-btn" @click="step1Tab = 'FEATURES'">다음: 기능 구성 선택 →</button>
+                <button type="button" class="primary-btn" :disabled="busy" @click="saveCurrentIdeaAndGoStep2">
+                  이름·로고 추천받기 →
+                </button>
+              </div>
+            </div>
           </div>
 
-          <StudioStep1AssetUploadPanel
-            v-show="showAssetUploadPanel || !easyMode"
-            :idea-assets="ideaAssets"
-            :asset-types="assetTypes"
-            :selectable-asset-types="selectableAssetTypes"
-            :asset-type-labels="assetTypeLabels"
-            :upload-asset-type="uploadAssetType"
-            :busy="busy"
-            :asset-uploading="assetUploading"
-            @update:upload-asset-type="(val) => (uploadAssetType = val)"
-            @upload-files="(files) => handleUploadIdeaFiles(files, uploadAssetType)"
-            @asset-meta-change="onAssetMetaChange"
-            @apply-asset-text="applyAssetTextToPrompt"
-            @remove-asset="removeIdeaAsset"
-          />
+          <!-- 서브탭 1-3: 기능 구성 선택 -->
+          <div v-else-if="step1Tab === 'FEATURES'" class="step-subtab-pane" data-testid="step1-pane-features">
+            <StudioStep1FeatureCatalogPanel
+              :feature-catalog="featureCatalog"
+              :feature-categories="featureCategories"
+              :filtered-feature-catalog="filteredFeatureCatalog"
+              :recommended-feature-codes="recommendedFeatureCodes"
+              :enabled-features="enabledFeatures"
+              :custom-feature-requests="customFeatureRequests"
+              :ai-feature-reasons="aiFeatureReasons"
+              :feature-search-query="featureSearchQuery"
+              :active-feature-category-tab="activeFeatureCategoryTab"
+              :busy="busy"
+              :selected-idea-id="selectedIdeaId"
+              @update:feature-search-query="(val) => (featureSearchQuery = val)"
+              @update:active-feature-category-tab="(val) => (activeFeatureCategoryTab = val)"
+              @select-recommended="selectRecommendedFeatures"
+              @save-features="saveEnabledFeaturesToServer(true)"
+              @toggle-feature="toggleFeatureCard"
+              @add-custom-request="addCustomFeatureRequest"
+              @remove-custom-request="removeCustomFeatureRequest"
+            />
 
-          <StudioStep1FeatureCatalogPanel
-            v-show="showFeatureCatalogPanel || !easyMode"
-            :feature-catalog="featureCatalog"
-            :feature-categories="featureCategories"
-            :filtered-feature-catalog="filteredFeatureCatalog"
-            :recommended-feature-codes="recommendedFeatureCodes"
-            :enabled-features="enabledFeatures"
-            :custom-feature-requests="customFeatureRequests"
-            :ai-feature-reasons="aiFeatureReasons"
-            :feature-search-query="featureSearchQuery"
-            :active-feature-category-tab="activeFeatureCategoryTab"
-            :busy="busy"
-            :selected-idea-id="selectedIdeaId"
-            @update:feature-search-query="(val) => (featureSearchQuery = val)"
-            @update:active-feature-category-tab="(val) => (activeFeatureCategoryTab = val)"
-            @select-recommended="selectRecommendedFeatures"
-            @save-features="saveEnabledFeaturesToServer(true)"
-            @toggle-feature="toggleFeatureCard"
-            @add-custom-request="addCustomFeatureRequest"
-            @remove-custom-request="removeCustomFeatureRequest"
-          />
+            <div class="step-footer-bar">
+              <div class="step-footer-left">
+                <button type="button" class="secondary-btn" @click="step1Tab = 'STRATEGY'">← AI 전략 · 업종</button>
+              </div>
+              <div class="step-footer-right">
+                <button type="button" class="secondary-btn" @click="step1Tab = 'ASSETS'">다음: 사진·시안·HTML 첨부 →</button>
+                <button type="button" class="primary-btn" :disabled="busy" @click="saveCurrentIdeaAndGoStep2">
+                  이름·로고 추천받기 →
+                </button>
+              </div>
+            </div>
+          </div>
 
-          <div class="panel-actions-split">
-            <button type="button" class="primary-btn" :disabled="busy" @click="saveCurrentIdeaAndGoStep2">
-              {{ busy ? (busyMessage || '저장 및 AI 생성 중...') : '다음: 어울리는 이름과 로고 추천받기 →' }}
-            </button>
-            <button type="button" class="fasttrack-btn" :disabled="busy" @click="runOneClickAutoComplete">
-              {{ busy ? '자동 완성 중...' : '1분 자동 완성: 완성된 사이트 바로 보기' }}
-            </button>
-            <button type="button" class="secondary-btn" :disabled="busy" @click="createNewIdeaFromStep1">
-              {{ busy ? '처리 중...' : '+ 완전히 새로운 사이트 프로젝트로 시작' }}
-            </button>
+          <!-- 서브탭 1-4: 사진 · 디자인 시안 · HTML/ZIP 통합 업로드 -->
+          <div v-else-if="step1Tab === 'ASSETS'" class="step-subtab-pane" data-testid="step1-pane-assets">
+            <StudioStep1AssetUploadPanel
+              :idea-assets="ideaAssets"
+              :asset-types="assetTypes"
+              :selectable-asset-types="selectableAssetTypes"
+              :asset-type-labels="assetTypeLabels"
+              :upload-asset-type="uploadAssetType"
+              :busy="busy"
+              :asset-uploading="assetUploading"
+              @update:upload-asset-type="(val) => (uploadAssetType = val)"
+              @upload-files="(files) => handleUploadIdeaFiles(files, uploadAssetType)"
+              @asset-meta-change="onAssetMetaChange"
+              @apply-asset-text="applyAssetTextToPrompt"
+              @remove-asset="removeIdeaAsset"
+            />
+
+            <div class="step-footer-bar">
+              <div class="step-footer-left">
+                <button type="button" class="secondary-btn" @click="step1Tab = 'FEATURES'">← 기능 구성</button>
+              </div>
+              <div class="step-footer-right">
+                <button type="button" class="primary-btn" :disabled="busy" @click="saveCurrentIdeaAndGoStep2">
+                  이름·로고 추천받기 →
+                </button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -712,12 +679,6 @@
                       ? '수정본 라이브 재배포'
                       : '내 사이트 지금 바로 오픈'
                 }}
-              </button>
-              <button v-if="!easyMode" type="button" class="secondary-btn" @click="goToStep(5)">
-                5단계: 코드 편집
-              </button>
-              <button v-if="!easyMode" type="button" class="primary-btn" @click="goToStep(6)">
-                6단계: 배포 설정 →
               </button>
             </div>
           </div>
@@ -865,7 +826,7 @@
                   :class="{ active: step4Tab === 'VISUAL_THEME' }"
                   @click="step4Tab = 'VISUAL_THEME'"
                 >
-                  배너·컬러
+                  디자인
                 </button>
                 <button
                   type="button"
@@ -879,7 +840,7 @@
                   :class="{ active: step4Tab === 'FORM_EDIT' }"
                   @click="step4Tab = 'FORM_EDIT'"
                 >
-                  신청 폼
+                  신청폼
                 </button>
                 <button
                   type="button"
@@ -887,7 +848,7 @@
                   :class="{ active: step4Tab === 'STORE_POLICY' }"
                   @click="step4Tab = 'STORE_POLICY'"
                 >
-                  스토어 정책
+                  정책
                 </button>
               </div>
 
@@ -934,8 +895,15 @@
                   </div>
 
                   <div v-if="addableRuntimeFeatures.length > 0" class="step4-section-block">
-                    <span class="preset-title">클릭 한 번으로 섹션 바로 추가하기</span>
-                    <div class="step4-section-pill-list">
+                    <button
+                      type="button"
+                      class="step4-addable-toggle"
+                      data-testid="step4-toggle-addable-sections"
+                      @click="showStep4AddableSections = !showStep4AddableSections"
+                    >
+                      <span>{{ showStep4AddableSections ? '섹션 추가 목록 접기 ▲' : `+ 섹션 바로 추가하기 (${addableRuntimeFeatures.length}개) ▼` }}</span>
+                    </button>
+                    <div v-if="showStep4AddableSections" class="step4-section-pill-list">
                       <button
                         v-for="feat in addableRuntimeFeatures"
                         :key="String(feat.featureCode)"
@@ -1772,9 +1740,9 @@ const workflow = useStudioWorkflow(state, ideAndDeploy.loadWebIde);
 
 const {
   easyMode,
-  showFeatureCatalogPanel,
-  showAssetUploadPanel,
-  showStep1MetaPanel,
+  step1Tab,
+  showStep4AddableSections,
+  hasIntentAnalysisResult,
   liveOpenCelebration,
   displayedSteps,
   siteTypes,
