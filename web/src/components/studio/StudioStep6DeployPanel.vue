@@ -126,7 +126,7 @@
             :class="{ selected: deployForm.deployMode === 'BESPOKE_CODE_RUNTIME' }"
             @click="deployForm.deployMode = 'BESPOKE_CODE_RUNTIME'"
           >
-            <strong>AI 맞춤 디자인 · HTML 런타임</strong>
+            <strong>AI 맞춤 HTML 런타임</strong>
             <p>상세 디자인 명세, 디자인 시안 이미지 또는 직접 업로드한 HTML/CSS/ZIP 디자인을 보안 샌드박스 런타임과 실전 백엔드 브릿지로 즉시 서비스합니다.</p>
           </div>
           <div

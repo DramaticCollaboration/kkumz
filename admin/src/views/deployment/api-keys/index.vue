@@ -131,7 +131,7 @@
     showTableSetting: true,
     showIndexColumn: false,
     bordered: true,
-    scroll: { x: 1260 },
+    scroll: { x: 1020 },
     formConfig: {
       labelWidth: 95,
       schemas: [
@@ -175,17 +175,17 @@
       ],
     },
     columns: [
-      { title: t('appUi.kb553f730'), dataIndex: 'direction', key: 'direction', width: 150 },
-      { title: t('appUi.k0a69e043'), dataIndex: 'serviceCode', key: 'serviceCode', width: 185 },
-      { title: t('appUi.k6fb40084'), dataIndex: 'keyName', width: 180, ellipsis: true },
-      { title: 'Access Key / Secret Key', dataIndex: 'accessKey', key: 'credentials', width: 275 },
-      { title: t('appUi.ke3a01397'), dataIndex: 'scopes', key: 'scopes', width: 220, defaultHidden: true },
+      { title: t('appUi.kb553f730'), dataIndex: 'direction', key: 'direction', width: 135 },
+      { title: t('appUi.k0a69e043'), dataIndex: 'serviceCode', key: 'serviceCode', width: 170 },
+      { title: t('appUi.k6fb40084'), dataIndex: 'keyName', width: 155, ellipsis: true },
+      { title: 'Access Key / Secret Key', dataIndex: 'accessKey', key: 'credentials', width: 245 },
+      { title: t('appUi.ke3a01397'), dataIndex: 'scopes', key: 'scopes', width: 200, defaultHidden: true },
       { title: t('appUi.kf2caa8d8'), dataIndex: 'callCount', width: 110, defaultHidden: true, customRender: ({ record }) => t('appUi.kf93445e7', { p0: record.callCount || 0, p1: record.rateLimitPerMin }) },
       { title: t('appUi.k7147a142'), dataIndex: 'lastUsedAt', width: 155, defaultHidden: true },
       { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 85 },
     ],
     actionColumn: {
-      width: 235,
+      width: 215,
       title: t('appUi.k7ed11b5a'),
       dataIndex: 'action',
       slots: { customRender: 'action' },

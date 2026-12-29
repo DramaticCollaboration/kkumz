@@ -493,6 +493,21 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       aiIntentAnalysis.value = {};
       clarificationAnswers.value = {};
       preferredRenderTrack.value = '';
+      selectedNameId.value = '';
+      selectedLogoId.value = '';
+      syncCustomBrandFromSelection(null);
+      editableSpecMarkdown.value = '';
+      editableHighlights.value = [];
+      editableScreens.value = [];
+      state.editableProducts.value = [];
+      state.editableArticles.value = [];
+      state.webIdeData.value = null;
+      state.webIdeFiles.value = [];
+      state.activeFileIndex.value = 0;
+      state.liveOpenCelebration.value = false;
+      state.showStep4AddableSections.value = false;
+      state.step1Tab.value = 'IDEA';
+      errorBanner.value = null;
       if (route.params.ideaId) {
         router.replace({ name: 'StudioRootView' }).catch(() => {});
       }

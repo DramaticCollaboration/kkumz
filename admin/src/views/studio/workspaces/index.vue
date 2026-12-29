@@ -82,14 +82,14 @@ onMounted(async () => {
 });
 
 const columns: BasicColumn[] = [
-  { title: t('harness.kkumzWorkspace.key'), dataIndex: 'workspace_key', key: 'workspace_key', width: 170 },
-  { title: t('harness.kkumzWorkspace.title'), dataIndex: 'title', key: 'title', width: 220 },
-  { title: t('harness.kkumzWorkspace.brandName'), dataIndex: 'brand_name', key: 'brand_name', width: 150 },
-  { title: t('harness.kkumzWorkspace.siteType'), dataIndex: 'site_type', key: 'site_type', width: 120 },
-  { title: t('harness.kkumzWorkspace.ownerUser'), dataIndex: 'owner_user', key: 'owner_user', width: 110 },
-  { title: t('harness.kkumzWorkspace.visibility'), dataIndex: 'visibility', key: 'visibility', width: 100 },
-  { title: t('harness.kkumzWorkspace.forkCount'), dataIndex: 'fork_count', key: 'fork_count', width: 90 },
-  { title: t('harness.kkumzWorkspace.versionNo'), dataIndex: 'version_no', key: 'version_no', width: 80 },
+  { title: t('harness.kkumzWorkspace.key'), dataIndex: 'workspace_key', key: 'workspace_key', width: 145, ellipsis: true },
+  { title: t('harness.kkumzWorkspace.title'), dataIndex: 'title', key: 'title', width: 195, ellipsis: true },
+  { title: t('harness.kkumzWorkspace.brandName'), dataIndex: 'brand_name', key: 'brand_name', width: 125, ellipsis: true },
+  { title: t('harness.kkumzWorkspace.siteType'), dataIndex: 'site_type', key: 'site_type', width: 115 },
+  { title: t('harness.kkumzWorkspace.ownerUser'), dataIndex: 'owner_user', key: 'owner_user', width: 90 },
+  { title: t('harness.kkumzWorkspace.visibility'), dataIndex: 'visibility', key: 'visibility', width: 88 },
+  { title: t('harness.kkumzWorkspace.forkCount'), dataIndex: 'fork_count', key: 'fork_count', width: 72 },
+  { title: t('harness.kkumzWorkspace.versionNo'), dataIndex: 'version_no', key: 'version_no', width: 65 },
 ];
 
 const [registerWorkspaceModal, { openModal: openWorkspaceModal }] = useModal();
@@ -109,7 +109,7 @@ const [registerTable, { reload }] = useTable({
   bordered: true,
   showIndexColumn: false,
   useSearchForm: true,
-  scroll: { x: 1260 },
+  scroll: { x: 1080 },
   formConfig: {
     labelWidth: 95,
     schemas: [
@@ -133,7 +133,7 @@ const [registerTable, { reload }] = useTable({
     ],
   },
   actionColumn: {
-    width: 210,
+    width: 185,
     title: t('harness.kkumzWorkspace.actions'),
     dataIndex: 'action',
     slots: { customRender: 'action' },

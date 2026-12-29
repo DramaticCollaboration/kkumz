@@ -5151,3 +5151,30 @@
     grid-template-columns: 1fr;
   }
 }
+.editor-head {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.editor-path-wrap {
+  min-width: 120px;
+}
+@media (max-width: 768px) {
+  .step-subtabs-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    gap: 6px;
+    padding: 5px;
+    margin-bottom: 12px;
+  }
+  .step-subtabs-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .step-subtab-btn {
+    padding: 7px 11px;
+    font-size: 12px;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+}

@@ -420,7 +420,7 @@
               data-testid="webide-insert-commerce-sdk-btn"
               @click="insertCommerceSdkSnippet"
             >
-              + KkumzCommerce SDK v2 스니펫 삽입
+              + 커머스 SDK 삽입
             </button>
             <span class="lang-tag">{{ activeWebIdeFile.language }}</span>
           </div>

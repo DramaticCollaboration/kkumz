@@ -55,7 +55,7 @@
       </div>
     </div>
 
-    <div v-if="activeSiteSlug || siteRuntime" class="topbar-right topbar-status-group">
+    <div v-if="selectedIdeaId && (activeSiteSlug || siteRuntime)" class="topbar-right topbar-status-group">
       <span v-if="activeSiteSlug" class="slug-pill">내 사이트 주소: /s/{{ activeSiteSlug }}</span>
       <span
         v-if="siteRuntime && !siteRuntime.isPublished"
