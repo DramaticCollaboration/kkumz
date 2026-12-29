@@ -525,19 +525,32 @@ public class KkumzService {
         return git().getSiteGitRepo(siteIdOrSlug);
     }
 
-    @Transactional
     public Map<String, Object> provisionSiteGitRepo(String siteIdOrSlug, ProvisionGitRepoRequest req) {
         return git().provisionSiteGitRepo(siteIdOrSlug, req);
     }
 
-    @Transactional
     public Map<String, Object> pushSiteToGitRepo(String siteIdOrSlug, GitPushSyncRequest req) {
         return git().pushSiteToGitRepo(siteIdOrSlug, req);
     }
 
-    @Transactional
+    public Map<String, Object> pullSiteFromGitRepo(String siteIdOrSlug, GitPullSyncRequest req) {
+        return git().pullSiteFromGitRepo(siteIdOrSlug, req);
+    }
+
+    public Map<String, Object> handleGitWebhook(String siteIdOrSlug, String signatureHeader, GitWebhookSyncRequest req) {
+        return git().handleGitWebhook(siteIdOrSlug, signatureHeader, req);
+    }
+
     public Map<String, Object> rotateSiteGitKeys(String siteIdOrSlug, RotateGitKeysRequest req) {
         return git().rotateSiteGitKeys(siteIdOrSlug, req);
+    }
+
+    public Map<String, Object> verifyCustomDomain(String siteIdOrSlug, VerifyCustomDomainRequest req) {
+        return buildDeploy().verifyCustomDomain(siteIdOrSlug, req);
+    }
+
+    public Map<String, Object> getSiteLaunchReadiness(String siteIdOrSlug) {
+        return buildDeploy().getSiteLaunchReadiness(siteIdOrSlug);
     }
 
     public StoredAssetPayload downloadSiteSshPrivateKey(String siteIdOrSlug) {
@@ -640,6 +653,14 @@ public class KkumzService {
     @Transactional
     public List<Map<String, Object>> updateTeamMemberStatus(String siteIdOrSlug, String memberId, UpdateMemberStatusRequest req) {
         return communityAdmin().updateTeamMemberStatus(siteIdOrSlug, memberId, req);
+    }
+
+    public List<Map<String, Object>> getTeamRoleRecommendations(String siteIdOrSlug) {
+        return communityAdmin().getTeamRoleRecommendations(siteIdOrSlug);
+    }
+
+    public Map<String, Object> getSyncInsightFunnelAnalytics() {
+        return communityAdmin().getSyncInsightFunnelAnalytics();
     }
 
     public List<Map<String, Object>> listNotifications(String username) {

@@ -3,15 +3,43 @@
     v-bind="$attrs"
     @register="registerModal"
     :title="t('appUi.k96bef73f')"
-    :width="620"
+    :width="640"
     @ok="handleSubmit"
   >
-    <BasicForm @register="registerForm" />
+    <div class="p-4 space-y-4">
+      <div
+        v-if="currentRecord"
+        class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5"
+      >
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <span class="font-bold text-slate-800">SLA 경과: {{ Number(currentRecord.elapsedHours ?? 0).toFixed(1) }}시간</span>
+          <Tag :color="currentRecord.slaOverdue ? 'error' : 'processing'" class="!m-0">
+            {{ currentRecord.slaOverdue ? '24시간 SLA 초과' : `잔여 ${Math.max(0, Number(currentRecord.remainingSlaHours ?? 24)).toFixed(1)}시간` }}
+          </Tag>
+        </div>
+        <div v-if="currentRecord.aiTriage" class="pt-1.5 border-t border-slate-200/80 space-y-1">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="font-bold text-indigo-700">AI 사전심사 자문</span>
+            <Tag color="warning" class="!m-0">{{ currentRecord.aiTriage.severity || 'MEDIUM' }}</Tag>
+            <Tag color="blue" class="!m-0">권고: {{ currentRecord.aiTriage.recommendedAction || 'WARN' }}</Tag>
+            <span v-if="currentRecord.aiTriage.confidence != null" class="text-slate-500">
+              신뢰도 {{ Math.round(Number(currentRecord.aiTriage.confidence) * 100) }}%
+            </span>
+          </div>
+          <p v-if="currentRecord.aiTriage.rationale" class="text-slate-600 m-0 leading-relaxed">
+            {{ currentRecord.aiTriage.rationale }}
+          </p>
+        </div>
+      </div>
+
+      <BasicForm @register="registerForm" />
+    </div>
   </BasicModal>
 </template>
 
 <script lang="ts" setup>
   import { ref } from 'vue';
+  import { Tag } from 'ant-design-vue';
   import { BasicModal, useModalInner } from '/@/components/Modal';
   import { BasicForm, useForm } from '/@/components/Form';
   import { resolveModerationReport } from '/@/api/kkumz';
@@ -22,6 +50,7 @@
   const emit = defineEmits(['success', 'register']);
   const userStore = useUserStore();
   const reportId = ref('');
+  const currentRecord = ref<Recordable | null>(null);
 
   const [registerForm, { resetFields, setFieldsValue, validate }] = useForm({
     labelWidth: 120,
@@ -82,6 +111,7 @@
   const [registerModal, { setModalProps, closeModal }] = useModalInner((data) => {
     resetFields();
     if (data?.record) {
+      currentRecord.value = data.record;
       reportId.value = data.record.id;
       setFieldsValue({
         siteName: data.record.siteName || data.record.siteSlug,
@@ -91,6 +121,8 @@
         actionTaken: data.record.actionTaken || '',
         suspendSite: false,
       });
+    } else {
+      currentRecord.value = null;
     }
   });
 

@@ -728,7 +728,7 @@ export function useStudioRefineAndAssets(state: StudioState) {
       }
       window.open(redirectUrl, '_blank', 'noopener,noreferrer');
     } catch (err) {
-      reportError(err, '스토어 운영 콘솔(SSO) 연결에 실패했습니다', 'SyncShop 판매자 SSO 티켓 발급 중 오류가 발생했습니다.');
+      reportError(err, '스토어 운영 콘솔 연결에 실패했습니다', 'SyncShop 판매자 SSO 티켓 발급 중 오류가 발생했습니다.');
     }
   }
 

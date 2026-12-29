@@ -320,7 +320,7 @@ class KkumzIdeaAndSpecSupport {
         idea.put("deployedSites", sites);
         if (!sites.isEmpty()) {
             for (Map<String, Object> s : sites) {
-                boolean isPub = root.accessMeta().isSitePubliclyPublished(s);
+                boolean isPub = root.accessMeta().isSiteLinkAccessible(s);
                 int activeVer = s.get("activeVersion") instanceof Number n ? n.intValue() : 1;
                 Integer pubVer = root.accessMeta().resolvePublishedVersion(s);
                 boolean hasUnpublished = !isPub || (pubVer != null && activeVer > pubVer);

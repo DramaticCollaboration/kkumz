@@ -1,21 +1,29 @@
 <template>
-  <div>
+  <PageWrapper dense contentFullHeight :contentBackground="false">
     <BasicTable @register="registerTable">
       <template #toolbar>
         <a-button type="primary" @click="handleCreate">{{ t('appUi.kceb6d3c6') }}</a-button>
       </template>
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'stageType'">
-          <Tag>{{ record.stageType }}</Tag>
+          <Tag>{{ formatStageType(record.stageType) }}</Tag>
+        </template>
+        <template v-else-if="column.key === 'modelName'">
+          <Tag v-if="record.modelName" color="blue">{{ record.modelName }}</Tag>
+          <Tag v-else color="default">시스템 기본 모델</Tag>
         </template>
         <template v-else-if="column.key === 'forbiddenWords'">
           <div class="flex flex-wrap gap-1">
             <Tag v-for="kw in record.forbiddenWords || []" :key="kw">{{ kw }}</Tag>
+            <span v-if="!record.forbiddenWords?.length" class="text-xs text-slate-400">없음</span>
           </div>
+        </template>
+        <template v-else-if="column.key === 'version'">
+          <span class="font-mono text-xs font-semibold text-slate-700">v{{ record.version ?? 1 }}</span>
         </template>
         <template v-else-if="column.key === 'status'">
           <Tag :color="record.status === 'ACTIVE' ? 'success' : 'default'">
-            {{ record.status }}
+            {{ record.status === 'ACTIVE' ? '활성' : '비활성' }}
           </Tag>
         </template>
       </template>
@@ -41,14 +49,17 @@
       </template>
     </BasicTable>
     <PromptModal @register="registerModal" @success="reload" />
-  </div>
+  </PageWrapper>
 </template>
 
 <script lang="ts" setup>
+  import { ref, onMounted } from 'vue';
   import { Tag } from 'ant-design-vue';
+  import { PageWrapper } from '/@/components/Page';
   import { BasicTable, useTable, TableAction } from '/@/components/Table';
   import { useModal } from '/@/components/Modal';
   import { useMessage } from '/@/hooks/web/useMessage';
+  import { initDictOptions } from '/@/utils/dict';
   import { getAdminPromptList, deleteAdminPrompt } from '/@/api/kkumz';
   import PromptModal from './components/PromptModal.vue';
   import { useI18n } from '/@/hooks/web/useI18n';
@@ -56,6 +67,29 @@
 
   const { createMessage } = useMessage();
   const [registerModal, { openModal }] = useModal();
+  const stageDictMap = ref<Record<string, string>>({});
+
+  function formatStageType(stage?: string) {
+    const key = String(stage || '').toUpperCase();
+    return stageDictMap.value[key] || stage || '-';
+  }
+
+  onMounted(async () => {
+    try {
+      const items = await initDictOptions('kkumz_stage_type');
+      if (Array.isArray(items)) {
+        const next: Record<string, string> = {};
+        for (const it of items) {
+          const val = String(it.value || it.itemValue || '').toUpperCase();
+          const txt = String(it.text || it.label || it.itemText || val);
+          if (val) next[val] = txt;
+        }
+        stageDictMap.value = next;
+      }
+    } catch {
+      // keep fallback
+    }
+  });
 
   const [registerTable, { reload }] = useTable({
     title: t('appUi.k55dd4d33'),
@@ -81,12 +115,12 @@
     },
     columns: [
       { title: t('appUi.kc071d7b0'), dataIndex: 'templateCode', width: 170 },
-      { title: t('appUi.k0e685c7c'), dataIndex: 'stageType', key: 'stageType', width: 130 },
-      { title: t('appUi.k513fec17'), dataIndex: 'templateName', width: 220 },
-      { title: t('appUi.k6866b6f6'), dataIndex: 'modelName', width: 160 },
-      { title: t('appUi.k8ea3e128'), dataIndex: 'forbiddenWords', key: 'forbiddenWords', width: 240 },
-      { title: t('appUi.k8687560a'), dataIndex: 'totalCalls', width: 110 },
-      { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 100 },
+      { title: t('appUi.k0e685c7c'), dataIndex: 'stageType', key: 'stageType', width: 145 },
+      { title: t('appUi.k513fec17'), dataIndex: 'templateName', width: 230 },
+      { title: t('appUi.k6866b6f6'), dataIndex: 'modelName', key: 'modelName', width: 150 },
+      { title: t('appUi.k8ea3e128'), dataIndex: 'forbiddenWords', key: 'forbiddenWords', width: 210 },
+      { title: t('appUi.k593f8a81'), dataIndex: 'version', key: 'version', width: 75 },
+      { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 90 },
     ],
     actionColumn: {
       width: 150,

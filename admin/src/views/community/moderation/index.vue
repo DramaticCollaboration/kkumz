@@ -1,42 +1,164 @@
 <template>
-  <div>
-    <BasicTable @register="registerTable">
-      <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'reasonCategory'">
-          <Tag color="default">{{ record.reasonCategory }}</Tag>
+  <PageWrapper dense contentFullHeight :contentBackground="false">
+    <div class="space-y-3">
+      <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
+        <Card size="small" class="!rounded-xl border-slate-200/80">
+          <div class="text-xs text-slate-500 font-semibold">평균 심사 완료 시간</div>
+          <div class="text-xl font-extrabold mt-1 tabular-nums" :class="slaSummary.avgHours <= 24 ? 'text-emerald-600' : 'text-rose-600'">
+            {{ slaSummary.avgHours }}시간
+          </div>
+          <div class="text-[11px] text-slate-400 mt-0.5">목표 24시간 이내</div>
+        </Card>
+        <Card size="small" class="!rounded-xl border-slate-200/80">
+          <div class="text-xs text-slate-500 font-semibold">심사 대기 신고</div>
+          <div class="text-xl font-extrabold mt-1 tabular-nums text-amber-600">{{ slaSummary.pendingCount }}건</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">전체 {{ slaSummary.totalCount }}건</div>
+        </Card>
+        <Card size="small" class="!rounded-xl border-slate-200/80">
+          <div class="text-xs text-slate-500 font-semibold">24시간 SLA 초과 대기</div>
+          <div class="text-xl font-extrabold mt-1 tabular-nums" :class="slaSummary.overdueCount > 0 ? 'text-rose-600' : 'text-emerald-600'">
+            {{ slaSummary.overdueCount }}건
+          </div>
+          <div class="text-[11px]" :class="slaSummary.overdueCount > 0 ? 'text-rose-500 font-semibold' : 'text-slate-400'">
+            {{ slaSummary.overdueCount > 0 ? '즉시 심사 필요' : 'SLA 정상 유지' }}
+          </div>
+        </Card>
+        <Card size="small" class="!rounded-xl border-slate-200/80">
+          <div class="text-xs text-slate-500 font-semibold">SLA 준수율</div>
+          <div class="text-xl font-extrabold mt-1 tabular-nums text-slate-900">{{ slaSummary.complianceRate }}%</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">24시간 내 처리 비율</div>
+        </Card>
+      </div>
+
+      <BasicTable @register="registerTable">
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'reasonCategory'">
+            <Tag color="default">{{ formatReasonCategory(record.reasonCategory) }}</Tag>
+          </template>
+          <template v-else-if="column.key === 'slaStatus'">
+            <Tag :color="getSlaTagColor(record.slaStatus)">
+              {{ formatSlaBadge(record) }}
+            </Tag>
+          </template>
+          <template v-else-if="column.key === 'aiTriage'">
+            <Tag v-if="record.aiTriage?.severity" :color="getSeverityColor(record.aiTriage.severity)">
+              {{ record.aiTriage.severity }}
+            </Tag>
+            <span v-else class="text-xs text-slate-400">분석 대기</span>
+          </template>
+          <template v-else-if="column.key === 'status'">
+            <Tag :color="record.status === 'PENDING' ? 'warning' : record.status === 'RESOLVED' ? 'success' : 'default'">
+              {{ record.status === 'PENDING' ? t('appUi.k5270f81b') : record.status === 'RESOLVED' ? t('appUi.k18dd1c90') : t('appUi.kd747407a') }}
+            </Tag>
+          </template>
         </template>
-        <template v-else-if="column.key === 'status'">
-          <Tag :color="record.status === 'PENDING' ? 'warning' : record.status === 'RESOLVED' ? 'success' : 'default'">
-            {{ record.status === 'PENDING' ? t('appUi.k5270f81b') : record.status === 'RESOLVED' ? t('appUi.k18dd1c90') : t('appUi.kd747407a') }}
-          </Tag>
+        <template #action="{ record }">
+          <TableAction
+            :actions="[
+              {
+                label: t('appUi.k330fe5b5'),
+                icon: 'ant-design:audit-outlined',
+                onClick: handleResolve.bind(null, record),
+              },
+            ]"
+          />
         </template>
-      </template>
-      <template #action="{ record }">
-        <TableAction
-          :actions="[
-            {
-              label: t('appUi.k330fe5b5'),
-              icon: 'ant-design:audit-outlined',
-              onClick: handleResolve.bind(null, record),
-            },
-          ]"
-        />
-      </template>
-    </BasicTable>
-    <ModerationResolveModal @register="registerModal" @success="reload" />
-  </div>
+      </BasicTable>
+    </div>
+    <ModerationResolveModal @register="registerModal" @success="handleResolved" />
+  </PageWrapper>
 </template>
 
 <script lang="ts" setup>
-  import { Tag } from 'ant-design-vue';
+  import { ref, onMounted } from 'vue';
+  import { Card, Tag } from 'ant-design-vue';
+  import { PageWrapper } from '/@/components/Page';
   import { BasicTable, useTable, TableAction } from '/@/components/Table';
   import { useModal } from '/@/components/Modal';
-  import { getAdminModerationList } from '/@/api/kkumz';
+  import { initDictOptions } from '/@/utils/dict';
+  import { getAdminModerationList, getDashboardSummary } from '/@/api/kkumz';
   import ModerationResolveModal from './components/ModerationResolveModal.vue';
   import { useI18n } from '/@/hooks/web/useI18n';
   const { t } = useI18n();
 
   const [registerModal, { openModal }] = useModal();
+  const reasonDictMap = ref<Record<string, string>>({});
+  const slaSummary = ref({
+    avgHours: 0,
+    pendingCount: 0,
+    totalCount: 0,
+    overdueCount: 0,
+    complianceRate: 100,
+  });
+
+  const SEVERITY_COLORS: Record<string, string> = {
+    CRITICAL: 'error',
+    HIGH: 'volcano',
+    MEDIUM: 'warning',
+    LOW: 'default',
+  };
+
+  const SLA_COLORS: Record<string, string> = {
+    BREACHED: 'error',
+    AT_RISK: 'warning',
+    ON_TRACK: 'processing',
+    COMPLETED_ON_TIME: 'success',
+    COMPLETED_LATE: 'default',
+  };
+
+  function formatReasonCategory(code?: string) {
+    const key = String(code || '').toUpperCase();
+    return reasonDictMap.value[key] || code || '-';
+  }
+
+  function getSeverityColor(sev?: string) {
+    return SEVERITY_COLORS[String(sev || '').toUpperCase()] || 'default';
+  }
+
+  function getSlaTagColor(slaStatus?: string) {
+    return SLA_COLORS[String(slaStatus || '').toUpperCase()] || 'default';
+  }
+
+  function formatSlaBadge(record: Recordable) {
+    const status = String(record.slaStatus || '').toUpperCase();
+    const elapsed = Number(record.elapsedHours ?? 0);
+    const remaining = Number(record.remainingSlaHours ?? 24);
+    if (status === 'BREACHED') return `초과 +${Math.abs(remaining).toFixed(1)}h`;
+    if (status === 'AT_RISK') return `임박 ${Math.max(0, remaining).toFixed(1)}h`;
+    if (status === 'ON_TRACK') return `잔여 ${Math.max(0, remaining).toFixed(1)}h`;
+    if (status === 'COMPLETED_ON_TIME') return `준수 ${elapsed.toFixed(1)}h`;
+    if (status === 'COMPLETED_LATE') return `지연 ${elapsed.toFixed(1)}h`;
+    return `${elapsed.toFixed(1)}h`;
+  }
+
+  async function loadMetadata() {
+    try {
+      const [dictItems, s] = await Promise.all([
+        initDictOptions('kkumz_report_reason'),
+        getDashboardSummary(),
+      ]);
+      if (Array.isArray(dictItems)) {
+        const next: Record<string, string> = {};
+        for (const it of dictItems) {
+          const val = String(it.value || it.itemValue || '').toUpperCase();
+          const txt = String(it.text || it.label || it.itemText || val);
+          if (val) next[val] = txt;
+        }
+        reasonDictMap.value = next;
+      }
+      if (s) {
+        slaSummary.value = {
+          avgHours: Number(s.avgModerationSlaHours ?? 0),
+          pendingCount: Number(s.pendingReports ?? 0),
+          totalCount: Number(s.totalReports ?? 0),
+          overdueCount: Number(s.overduePendingReports ?? 0),
+          complianceRate: Number(s.slaComplianceRate ?? 100),
+        };
+      }
+    } catch {
+      // ignore metadata fallback error
+    }
+  }
 
   const [registerTable, { reload }] = useTable({
     title: t('appUi.k6e0bbb84'),
@@ -63,17 +185,19 @@
     },
     columns: [
       { title: t('appUi.kb8bb19d8'), dataIndex: 'id', width: 115 },
-      { title: t('appUi.k55e1d4c0'), dataIndex: 'siteName', width: 145 },
-      { title: t('appUi.k40c5662e'), dataIndex: 'siteSlug', width: 125 },
+      { title: t('appUi.k55e1d4c0'), dataIndex: 'siteName', width: 135 },
+      { title: t('appUi.k40c5662e'), dataIndex: 'siteSlug', width: 120 },
       { title: t('appUi.k95baa4f6'), dataIndex: 'reasonCategory', key: 'reasonCategory', width: 130 },
-      { title: t('appUi.kbcd6a5b7'), dataIndex: 'reasonDetail', width: 245, ellipsis: true },
-      { title: t('appUi.k4f5f63a0'), dataIndex: 'reporterUsername', width: 115 },
-      { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 115 },
-      { title: t('appUi.k9240fc60'), dataIndex: 'actionTaken', width: 200, defaultHidden: true },
+      { title: t('appUi.kbcd6a5b7'), dataIndex: 'reasonDetail', width: 215, ellipsis: true },
+      { title: 'SLA 타이머', dataIndex: 'slaStatus', key: 'slaStatus', width: 115 },
+      { title: 'AI 사전심사', dataIndex: 'aiTriage', key: 'aiTriage', width: 100 },
+      { title: t('appUi.k4f5f63a0'), dataIndex: 'reporterUsername', width: 110 },
+      { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 100 },
+      { title: t('appUi.k9240fc60'), dataIndex: 'actionTaken', width: 180, defaultHidden: true },
       { title: t('appUi.kefe20c17'), dataIndex: 'createdAt', width: 150, defaultHidden: true },
     ],
     actionColumn: {
-      width: 125,
+      width: 115,
       title: t('appUi.k7e8360b9'),
       dataIndex: 'action',
       slots: { customRender: 'action' },
@@ -84,4 +208,13 @@
   function handleResolve(record: Recordable) {
     openModal(true, { record });
   }
+
+  function handleResolved() {
+    reload();
+    loadMetadata();
+  }
+
+  onMounted(() => {
+    loadMetadata();
+  });
 </script>

@@ -81,6 +81,7 @@
 
 .sf-heading {
   font-family: var(--sf-font-heading);
+  line-height: 1.36;
   word-break: keep-all;
   overflow-wrap: break-word;
 }

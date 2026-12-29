@@ -56,6 +56,8 @@ class KkumzCommunityAndAdminSupport {
                        s.visibility,
                        s.deployed_url AS "deployedUrl",
                        s.custom_domain AS "customDomain",
+                       s.custom_domain_status AS "customDomainStatus",
+                       s.ssl_status AS "sslStatus",
                        s.is_featured AS "isFeatured",
                        s.like_count AS "likeCount",
                        s.comment_count AS "commentCount",
@@ -89,9 +91,10 @@ class KkumzCommunityAndAdminSupport {
             params.add(kw);
         }
 
-        if ("RECENT".equalsIgnoreCase(sortBy)) {
+        String normalizedSort = sortBy != null ? sortBy.trim().toUpperCase(Locale.ROOT) : "";
+        if (Set.of("RECENT", "LATEST").contains(normalizedSort)) {
             sql.append(" ORDER BY s.created_at DESC");
-        } else if ("VIEWS".equalsIgnoreCase(sortBy)) {
+        } else if ("VIEWS".equals(normalizedSort)) {
             sql.append(" ORDER BY s.view_count DESC, s.like_count DESC");
         } else {
             sql.append(" ORDER BY s.is_featured DESC, s.like_count DESC, s.view_count DESC");
@@ -438,9 +441,10 @@ class KkumzCommunityAndAdminSupport {
         String posRole = (req.getPositionRole() != null && !req.getPositionRole().isBlank())
                 ? req.getPositionRole().trim().toUpperCase(Locale.ROOT)
                 : "FRONTEND";
-        String memberRole = (req.getMemberRole() != null && !req.getMemberRole().isBlank())
+        String requestedInviteRole = (req.getMemberRole() != null && !req.getMemberRole().isBlank())
                 ? req.getMemberRole().trim().toUpperCase(Locale.ROOT)
                 : "EDITOR";
+        String memberRole = ASSIGNABLE_MEMBER_ROLES.contains(requestedInviteRole) ? requestedInviteRole : "EDITOR";
 
         root.jdbcTemplate().update("""
                 INSERT INTO kkumz_team_member (
@@ -464,9 +468,11 @@ class KkumzCommunityAndAdminSupport {
         return listSiteTeamMembersInternal(siteId);
     }
 
+    private static final Set<String> ASSIGNABLE_MEMBER_ROLES = Set.of("EDITOR", "DEVELOPER", "MD", "VIEWER");
+
     List<Map<String, Object>> updateTeamMemberStatus(String siteIdOrSlug, String memberId, UpdateMemberStatusRequest req) {
         List<Map<String, Object>> rows = root.jdbcTemplate().queryForList(
-                "SELECT site_id AS \"siteId\", recruit_id AS \"recruitId\", username, display_name AS \"displayName\" FROM kkumz_team_member WHERE id = ?",
+                "SELECT site_id AS \"siteId\", recruit_id AS \"recruitId\", username, display_name AS \"displayName\", member_role AS \"memberRole\" FROM kkumz_team_member WHERE id = ?",
                 memberId
         );
         if (rows.isEmpty()) {
@@ -478,9 +484,16 @@ class KkumzCommunityAndAdminSupport {
         String status = (req.getStatus() != null && !req.getStatus().isBlank())
                 ? req.getStatus().trim().toUpperCase(Locale.ROOT)
                 : "ACTIVE";
-        String memberRole = (req.getMemberRole() != null && !req.getMemberRole().isBlank())
-                ? req.getMemberRole().trim().toUpperCase(Locale.ROOT)
+        String existingRole = member.get("memberRole") != null
+                ? String.valueOf(member.get("memberRole")).trim().toUpperCase(Locale.ROOT)
                 : "EDITOR";
+        if ("OWNER".equals(existingRole)) {
+            throw new SecurityException("[403] 프로젝트 소유자 권한은 팀원 상태 API로 변경할 수 없습니다.");
+        }
+        String requestedRole = (req.getMemberRole() != null && !req.getMemberRole().isBlank())
+                ? req.getMemberRole().trim().toUpperCase(Locale.ROOT)
+                : existingRole;
+        String memberRole = ASSIGNABLE_MEMBER_ROLES.contains(requestedRole) ? requestedRole : "EDITOR";
 
         root.jdbcTemplate().update("UPDATE kkumz_team_member SET status = ?, member_role = ? WHERE id = ?",
                 status, memberRole, memberId);
@@ -503,6 +516,88 @@ class KkumzCommunityAndAdminSupport {
         );
 
         return listSiteTeamMembersInternal(siteId);
+    }
+
+    List<Map<String, Object>> getTeamRoleRecommendations(String siteIdOrSlug) {
+        Map<String, Object> site = root.accessMeta().findSiteByIdOrSlug(siteIdOrSlug);
+        root.accessMeta().assertSiteReadable(site);
+        String siteId = String.valueOf(site.get("id"));
+        String siteName = String.valueOf(site.getOrDefault("siteName", siteIdOrSlug));
+        String siteType = String.valueOf(site.getOrDefault("siteType", "COMMERCE")).toUpperCase(Locale.ROOT);
+        String deployMode = String.valueOf(site.getOrDefault("deployMode", "DYNAMIC_SDUI")).toUpperCase(Locale.ROOT);
+
+        List<Map<String, Object>> activeMembers = listSiteTeamMembersInternal(siteId);
+        List<Map<String, Object>> openRecruits = listSiteRecruitsInternal(siteId);
+
+        Set<String> coveredRoles = new java.util.HashSet<>();
+        for (Map<String, Object> m : activeMembers) {
+            if ("ACTIVE".equalsIgnoreCase(String.valueOf(m.get("status")))) {
+                coveredRoles.add(String.valueOf(m.getOrDefault("positionRole", "")).toUpperCase(Locale.ROOT));
+                coveredRoles.add(String.valueOf(m.getOrDefault("memberRole", "")).toUpperCase(Locale.ROOT));
+            }
+        }
+        for (Map<String, Object> r : openRecruits) {
+            if ("OPEN".equalsIgnoreCase(String.valueOf(r.get("status")))) {
+                coveredRoles.add(String.valueOf(r.getOrDefault("positionRole", "")).toUpperCase(Locale.ROOT));
+            }
+        }
+
+        List<Map<String, Object>> recs = new ArrayList<>();
+        if (Set.of("COMMERCE", "HYBRID").contains(siteType) && !coveredRoles.contains("MD")) {
+            recs.add(buildRoleRec(
+                    "MD", "MD",
+                    siteName + " 상품 소싱 및 프로모션 커머스 MD 모집",
+                    "스토어 상품 구성, 번들 할인 기획 및 첫 구매 전환 최적화를 함께 담당할 커머스 MD를 찾습니다.",
+                    List.of("상품 기획", "커머스 운영", "프로모션"),
+                    "커머스 스토어 활성도와 월간 실주문 전환율을 끌어올리는 핵심 역할입니다."
+            ));
+        }
+        if (Set.of("CUSTOM_BUNDLE", "BESPOKE_CODE_RUNTIME").contains(deployMode) && !coveredRoles.contains("FRONTEND") && !coveredRoles.contains("DEVELOPER")) {
+            recs.add(buildRoleRec(
+                    "FRONTEND", "DEVELOPER",
+                    siteName + " WebIDE 커스텀 인터랙션 프론트엔드 개발자 모집",
+                    "커스텀 코드 번들 고도화, 반응형 UI 인터랙션 및 성능 최적화를 담당할 개발자를 모집합니다.",
+                    List.of("Vue 3", "TypeScript", "CSS"),
+                    "커스텀 코드 배포 트랙에서 WebIDE 및 GitHub 동기화를 주도할 개발자가 필요합니다."
+            ));
+        }
+        if (!coveredRoles.contains("MARKETER")) {
+            recs.add(buildRoleRec(
+                    "MARKETER", "EDITOR",
+                    siteName + " 초기 고객 유입 그로스 마케터 모집",
+                    "쇼케이스 피드 홍보, 검색 유입 콘텐츠 및 리드 전환 퍼널을 함께 설계할 그로스 마케터를 찾습니다.",
+                    List.of("퍼포먼스 마케팅", "콘텐츠 기획", "퍼널 분석"),
+                    "배포된 멀티사이트의 방문자 유입과 리드·주문 전환을 가속합니다."
+            ));
+        }
+        if (!coveredRoles.contains("DESIGNER")) {
+            recs.add(buildRoleRec(
+                    "DESIGNER", "EDITOR",
+                    siteName + " 브랜드 비주얼 및 상세페이지 디자이너 모집",
+                    "브랜드 톤앤매너 정교화, 대표 배너 및 상품 비주얼 키트 제작을 함께할 디자이너를 모집합니다.",
+                    List.of("BX 디자인", "UI 디자인", "상세페이지"),
+                    "첫 화면 이탈률을 낮추고 브랜드 신뢰도를 높이는 디자인 역량을 보강합니다."
+            ));
+        }
+        return recs;
+    }
+
+    private Map<String, Object> buildRoleRec(
+            String positionRole,
+            String memberRole,
+            String title,
+            String description,
+            List<String> skills,
+            String reason
+    ) {
+        Map<String, Object> rec = new LinkedHashMap<>();
+        rec.put("positionRole", positionRole);
+        rec.put("recommendedMemberRole", memberRole);
+        rec.put("suggestedTitle", title);
+        rec.put("suggestedDescription", description);
+        rec.put("suggestedSkills", skills);
+        rec.put("reason", reason);
+        return rec;
     }
 
     List<Map<String, Object>> listNotifications(String username) {
@@ -559,10 +654,18 @@ class KkumzCommunityAndAdminSupport {
                     (SELECT COUNT(*) FROM kkumz_build_job WHERE status = 'SUCCESS') AS "successBuilds",
                     (SELECT COUNT(*) FROM kkumz_build_job WHERE ai_patch_applied = TRUE) AS "aiHealedBuilds",
                     (SELECT COALESCE(ROUND(AVG(duration_ms))::int, 0) FROM kkumz_build_job) AS "avgBuildDurationMs",
+                    (SELECT COUNT(*) FROM kkumz_team_recruit) AS "totalRecruits",
                     (SELECT COUNT(*) FROM kkumz_team_recruit WHERE status = 'OPEN') AS "openRecruits",
                     (SELECT COUNT(*) FROM kkumz_team_member WHERE status = 'ACTIVE') AS "activeTeamMembers",
+                    (SELECT COUNT(*) FROM kkumz_team_member WHERE status = 'ACTIVE' AND member_role <> 'OWNER') AS "matchedActiveMembers",
+                    (SELECT COUNT(*) FROM kkumz_team_member WHERE status IN ('PENDING', 'APPLIED')) AS "pendingApplicants",
                     (SELECT COUNT(*) FROM kkumz_moderation_report) AS "totalReports",
                     (SELECT COUNT(*) FROM kkumz_moderation_report WHERE status = 'PENDING') AS "pendingReports",
+                    (SELECT COUNT(*) FROM kkumz_moderation_report WHERE status = 'PENDING' AND created_at < CURRENT_TIMESTAMP - INTERVAL '24 hours') AS "overduePendingReports",
+                    (SELECT COUNT(*) FROM kkumz_moderation_report WHERE status IN ('RESOLVED', 'DISMISSED') AND resolved_at IS NOT NULL) AS "resolvedReports",
+                    (SELECT COUNT(*) FROM kkumz_moderation_report WHERE status IN ('RESOLVED', 'DISMISSED') AND resolved_at IS NOT NULL AND EXTRACT(EPOCH FROM (resolved_at - created_at)) <= 86400) AS "slaCompliantReports",
+                    (SELECT COALESCE(ROUND(AVG(EXTRACT(EPOCH FROM (resolved_at - created_at)) / 3600.0)::numeric, 1), 0) FROM kkumz_moderation_report WHERE status IN ('RESOLVED', 'DISMISSED') AND resolved_at IS NOT NULL) AS "avgModerationSlaHours",
+                    (SELECT COUNT(*) FROM kkumz_build_job b WHERE b.status = 'FAILED' AND NOT EXISTS (SELECT 1 FROM kkumz_build_job b2 WHERE b2.site_id = b.site_id AND b2.status = 'SUCCESS' AND b2.started_at >= b.started_at)) AS "unresolvedFailedBuilds",
                     (SELECT COUNT(*) FROM kkumz_feed_comment) AS "totalComments",
                     (SELECT COUNT(*) FROM sys_prompt_template WHERE app_code = 'KKUMZ' AND status = 'ACTIVE' AND del_flag = 0) AS "activePrompts",
                     (SELECT COUNT(*) FROM kkumz_name_suggestion) AS "totalNameSuggestions",
@@ -580,9 +683,17 @@ class KkumzCommunityAndAdminSupport {
         int succB = toIntMetric(kpiRow, "successBuilds");
         int aiHealedBuilds = toIntMetric(kpiRow, "aiHealedBuilds");
         int openRecruits = toIntMetric(kpiRow, "openRecruits");
+        int totalRecruits = toIntMetric(kpiRow, "totalRecruits");
         int activeTeamMembers = toIntMetric(kpiRow, "activeTeamMembers");
+        int matchedActiveMembers = toIntMetric(kpiRow, "matchedActiveMembers");
+        int pendingApplicants = toIntMetric(kpiRow, "pendingApplicants");
         int reportTotal = toIntMetric(kpiRow, "totalReports");
         int reportPending = toIntMetric(kpiRow, "pendingReports");
+        int overduePendingReports = toIntMetric(kpiRow, "overduePendingReports");
+        int resolvedReports = toIntMetric(kpiRow, "resolvedReports");
+        int slaCompliantReports = toIntMetric(kpiRow, "slaCompliantReports");
+        double avgModerationSlaHours = kpiRow.get("avgModerationSlaHours") instanceof Number n ? n.doubleValue() : 0.0;
+        int unresolvedFailedBuilds = toIntMetric(kpiRow, "unresolvedFailedBuilds");
         int totalComments = toIntMetric(kpiRow, "totalComments");
         int activePrompts = toIntMetric(kpiRow, "activePrompts");
         int namingCnt = toIntMetric(kpiRow, "totalNameSuggestions");
@@ -615,6 +726,88 @@ class KkumzCommunityAndAdminSupport {
         List<Map<String, Object>> topSites = listAdminSites(null, null, null, 5);
 
         int buildSuccessRate = totalB > 0 ? Math.round((succB * 100.0f) / totalB) : 100;
+        int resolvedOrSuccessBuilds = Math.max(0, totalB - unresolvedFailedBuilds);
+        double finalBuildSuccessRate = totalB > 0
+                ? Math.round((resolvedOrSuccessBuilds * 1000.0) / totalB) / 10.0
+                : 100.0;
+        int failedTotal = Math.max(0, totalB - succB);
+        double aiHealRecoveryRate = failedTotal > 0
+                ? Math.min(100.0, Math.round((Math.max(aiHealedBuilds, failedTotal - unresolvedFailedBuilds) * 1000.0) / failedTotal) / 10.0)
+                : 100.0;
+        int effectivePublishedIdeas = publishedIdeas > 0 ? publishedIdeas : activeSites;
+        double studioConversionRate = totalIdeas > 0
+                ? Math.min(100.0, Math.round((effectivePublishedIdeas * 1000.0) / totalIdeas) / 10.0)
+                : 0.0;
+        double teamMatchingRate = totalRecruits > 0
+                ? Math.round((matchedActiveMembers * 100.0) / totalRecruits) / 100.0
+                : 0.0;
+        double slaComplianceRate = resolvedReports > 0
+                ? Math.round((slaCompliantReports * 1000.0) / resolvedReports) / 10.0
+                : (overduePendingReports == 0 ? 100.0 : 0.0);
+
+        int monthlyActiveSites = 0;
+        int monthlyOrderCount = 0;
+        int monthlyFormCount = 0;
+        try {
+            Map<String, Object> actRow = root.jdbcTemplate().queryForMap("""
+                    SELECT
+                        (SELECT COUNT(DISTINCT site_id) FROM (
+                            SELECT site_id FROM kkumz_site_conversion_event
+                             WHERE site_id IS NOT NULL
+                               AND event_type IN ('ORDER_CREATED', 'ORDER_PAID', 'FORM_SUBMITTED')
+                               AND occurred_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+                            UNION
+                            SELECT site_id FROM kkumz_form_submission
+                             WHERE submitted_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+                        ) act_sites) AS "monthlyActiveSites",
+                        (SELECT COUNT(*) FROM kkumz_site_conversion_event
+                          WHERE event_type IN ('ORDER_CREATED', 'ORDER_PAID')
+                            AND occurred_at >= CURRENT_TIMESTAMP - INTERVAL '30 days') AS "monthlyOrderCount",
+                        (SELECT GREATEST(
+                            (SELECT COUNT(*) FROM kkumz_form_submission WHERE submitted_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'),
+                            (SELECT COUNT(*) FROM kkumz_site_conversion_event WHERE event_type = 'FORM_SUBMITTED' AND occurred_at >= CURRENT_TIMESTAMP - INTERVAL '30 days')
+                        )) AS "monthlyFormCount"
+                    """);
+            monthlyActiveSites = toIntMetric(actRow, "monthlyActiveSites");
+            monthlyOrderCount = toIntMetric(actRow, "monthlyOrderCount");
+            monthlyFormCount = toIntMetric(actRow, "monthlyFormCount");
+        } catch (Exception ignored) {
+        }
+        double multisiteActivityRate = activeSites > 0
+                ? Math.min(100.0, Math.round((monthlyActiveSites * 1000.0) / activeSites) / 10.0)
+                : 0.0;
+
+        List<Map<String, Object>> studioFunnel = new ArrayList<>();
+        try {
+            List<Map<String, Object>> stepCounts = root.jdbcTemplate().queryForList("""
+                    SELECT current_step AS "step", COUNT(*) AS "count"
+                    FROM kkumz_idea
+                    GROUP BY current_step
+                    ORDER BY current_step ASC
+                    """);
+            Map<Integer, Integer> byStep = new LinkedHashMap<>();
+            for (Map<String, Object> row : stepCounts) {
+                int step = row.get("step") instanceof Number n ? n.intValue() : 1;
+                int cnt = row.get("count") instanceof Number n ? n.intValue() : 0;
+                byStep.put(step, cnt);
+            }
+            for (int s = 1; s <= 6; s++) {
+                int reached = 0;
+                for (Map.Entry<Integer, Integer> entry : byStep.entrySet()) {
+                    if (entry.getKey() >= s) {
+                        reached += entry.getValue();
+                    }
+                }
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("step", s);
+                item.put("stepCode", "STEP_" + s);
+                item.put("count", reached);
+                item.put("rate", totalIdeas > 0 ? Math.round((reached * 1000.0) / totalIdeas) / 10.0 : 0.0);
+                studioFunnel.add(item);
+            }
+        } catch (Exception ignored) {
+        }
+
         int effectiveSpecCount = screenSpecCnt > 0 ? screenSpecCnt : specVerCnt;
         int totalAiGenerations = namingCnt + logoCnt + effectiveSpecCount + aiHealedBuilds;
 
@@ -630,14 +823,25 @@ class KkumzCommunityAndAdminSupport {
 
         Map<String, Object> summary = new LinkedHashMap<>();
         summary.put("totalIdeas", totalIdeas);
-        summary.put("publishedIdeas", publishedIdeas > 0 ? publishedIdeas : activeSites);
+        summary.put("publishedIdeas", effectivePublishedIdeas);
+        summary.put("studioConversionRate", studioConversionRate);
+        summary.put("studioConversionTarget", 65.0);
+        summary.put("studioFunnel", studioFunnel);
         summary.put("totalSites", totalSites);
         summary.put("activeSites", activeSites);
+        summary.put("monthlyActiveSites", monthlyActiveSites);
+        summary.put("monthlyOrderCount", monthlyOrderCount);
+        summary.put("monthlyFormCount", monthlyFormCount);
+        summary.put("multisiteActivityRate", multisiteActivityRate);
+        summary.put("multisiteActivityTarget", 50.0);
         summary.put("totalViews", viewsTotal);
         summary.put("totalLikes", totalLikes);
         summary.put("totalBuilds", totalB);
         summary.put("successBuilds", succB);
         summary.put("buildSuccessRate", buildSuccessRate);
+        summary.put("finalBuildSuccessRate", finalBuildSuccessRate);
+        summary.put("buildStabilityTarget", 98.0);
+        summary.put("aiHealRecoveryRate", aiHealRecoveryRate);
         summary.put("avgBuildDurationMs", avgBuildDurationMs);
         summary.put("aiHealedBuilds", aiHealedBuilds);
         summary.put("activePrompts", activePrompts);
@@ -647,10 +851,19 @@ class KkumzCommunityAndAdminSupport {
         summary.put("specCount", effectiveSpecCount);
         summary.put("screenBlueprintCount", screenSpecCnt);
         summary.put("specVersionCount", specVerCnt);
+        summary.put("totalRecruits", totalRecruits);
         summary.put("openRecruits", openRecruits);
         summary.put("activeTeamMembers", activeTeamMembers);
+        summary.put("matchedActiveMembers", matchedActiveMembers);
+        summary.put("pendingApplicants", pendingApplicants);
+        summary.put("teamMatchingRate", teamMatchingRate);
+        summary.put("teamMatchingTarget", 1.5);
         summary.put("totalReports", Math.max(reportTotal, reportPending));
         summary.put("pendingReports", reportPending);
+        summary.put("overduePendingReports", overduePendingReports);
+        summary.put("avgModerationSlaHours", avgModerationSlaHours);
+        summary.put("slaComplianceRate", slaComplianceRate);
+        summary.put("moderationSlaTargetHours", 24.0);
         summary.put("totalComments", totalComments);
         summary.put("siteTypeDistribution", bySiteType);
         summary.put("deployModeDistribution", byDeployMode);
@@ -737,6 +950,7 @@ class KkumzCommunityAndAdminSupport {
                        category AS "stageType",
                        COALESCE(model_override, '') AS "modelName",
                        temperature,
+                       version,
                        system_prompt AS "systemPrompt",
                        user_prompt_template AS "userPromptTemplate",
                        status,
@@ -850,6 +1064,7 @@ class KkumzCommunityAndAdminSupport {
                        category AS "stageType",
                        COALESCE(model_override, '') AS "modelName",
                        temperature,
+                       version,
                        system_prompt AS "systemPrompt",
                        user_prompt_template AS "userPromptTemplate",
                        status,
@@ -905,6 +1120,8 @@ class KkumzCommunityAndAdminSupport {
                        s.published_at AS "publishedAt",
                        s.deployed_url AS "deployedUrl",
                        s.custom_domain AS "customDomain",
+                       s.custom_domain_status AS "customDomainStatus",
+                       s.ssl_status AS "sslStatus",
                        s.is_featured AS "isFeatured",
                        s.visibility,
                        s.like_count AS "likeCount",
@@ -942,7 +1159,7 @@ class KkumzCommunityAndAdminSupport {
         List<Map<String, Object>> list = new ArrayList<>(rows.size());
         for (Map<String, Object> raw : rows) {
             Map<String, Object> item = new LinkedHashMap<>(raw);
-            boolean isPub = root.accessMeta().isSitePubliclyPublished(item);
+            boolean isPub = root.accessMeta().isSiteLinkAccessible(item);
             int activeVer = item.get("activeVersion") instanceof Number n ? n.intValue() : 1;
             Integer pubVer = root.accessMeta().resolvePublishedVersion(item);
             item.put("isPublished", isPub);
@@ -973,7 +1190,7 @@ class KkumzCommunityAndAdminSupport {
         }
         if ("PRIVATE".equals(nextVis) || "DRAFT".equals(nextStatus)) {
             root.jdbcTemplate().update("UPDATE kkumz_site SET published_version = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?", resolvedId);
-        } else if ("ACTIVE".equals(nextStatus) && "PUBLIC".equals(nextVis)) {
+        } else if ("ACTIVE".equals(nextStatus) && Set.of("PUBLIC", "UNLISTED").contains(nextVis)) {
             root.jdbcTemplate().update("""
                     UPDATE kkumz_site
                     SET published_version = COALESCE(published_version, active_version),
@@ -1060,7 +1277,8 @@ class KkumzCommunityAndAdminSupport {
                        r.moderator_username AS "moderatorUsername",
                        r.ai_triage_json::text AS "aiTriageJson",
                        r.resolved_at AS "resolvedAt",
-                       r.created_at AS "createdAt"
+                       r.created_at AS "createdAt",
+                       ROUND((EXTRACT(EPOCH FROM (COALESCE(r.resolved_at, CURRENT_TIMESTAMP) - r.created_at)) / 3600.0)::numeric, 1) AS "elapsedHours"
                 FROM kkumz_moderation_report r
                 JOIN kkumz_site s ON s.id = r.site_id
                 WHERE 1=1
@@ -1082,9 +1300,63 @@ class KkumzCommunityAndAdminSupport {
             if (triageJson != null && !String.valueOf(triageJson).isBlank() && !"null".equalsIgnoreCase(String.valueOf(triageJson))) {
                 item.put("aiTriage", parseJsonObject(String.valueOf(triageJson)));
             }
+            double elapsed = item.get("elapsedHours") instanceof Number n ? n.doubleValue() : 0.0;
+            double remaining = Math.round((24.0 - elapsed) * 10.0) / 10.0;
+            String repStatus = String.valueOf(item.getOrDefault("status", "PENDING")).toUpperCase(Locale.ROOT);
+            String slaStatus;
+            if ("PENDING".equals(repStatus)) {
+                slaStatus = elapsed > 24.0 ? "BREACHED" : (remaining <= 6.0 ? "AT_RISK" : "ON_TRACK");
+            } else {
+                slaStatus = elapsed <= 24.0 ? "COMPLETED_ON_TIME" : "COMPLETED_LATE";
+            }
+            item.put("elapsedHours", elapsed);
+            item.put("remainingSlaHours", remaining);
+            item.put("slaStatus", slaStatus);
+            item.put("slaOverdue", "PENDING".equals(repStatus) && elapsed > 24.0);
             result.add(item);
         }
         return result;
+    }
+
+    Map<String, Object> getSyncInsightFunnelAnalytics() {
+        Map<String, Object> dashboard = getAdminDashboardSummary();
+        List<Map<String, Object>> eventsByType = List.of();
+        List<Map<String, Object>> perSiteConversions = List.of();
+        try {
+            eventsByType = root.jdbcTemplate().queryForList("""
+                    SELECT event_type AS "eventType",
+                           COUNT(*) AS "eventCount",
+                           COALESCE(SUM(amount_krw), 0)::bigint AS "totalAmountKrw"
+                    FROM kkumz_site_conversion_event
+                    WHERE occurred_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+                    GROUP BY event_type
+                    ORDER BY "eventCount" DESC
+                    """);
+            perSiteConversions = root.jdbcTemplate().queryForList("""
+                    SELECT s.site_slug AS "siteSlug",
+                           s.site_name AS "siteName",
+                           s.site_type AS "siteType",
+                           COALESCE(SUM(CASE WHEN e.event_type IN ('ORDER_CREATED', 'ORDER_PAID') THEN 1 ELSE 0 END), 0)::int AS "orderCount",
+                           COALESCE(SUM(CASE WHEN e.event_type = 'FORM_SUBMITTED' THEN 1 ELSE 0 END), 0)::int AS "formCount",
+                           COALESCE(SUM(e.amount_krw), 0)::bigint AS "gmvKrw"
+                    FROM kkumz_site s
+                    LEFT JOIN kkumz_site_conversion_event e
+                           ON e.site_id = s.id AND e.occurred_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+                    WHERE s.status = 'ACTIVE'
+                    GROUP BY s.id, s.site_slug, s.site_name, s.site_type
+                    ORDER BY "orderCount" DESC, "formCount" DESC
+                    """);
+        } catch (Exception ignored) {
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("sourceService", "kkumz");
+        out.put("syncInsightSchemaVersion", "1.0");
+        out.put("studioConversionRate", dashboard.get("studioConversionRate"));
+        out.put("multisiteActivityRate", dashboard.get("multisiteActivityRate"));
+        out.put("studioFunnel", dashboard.get("studioFunnel"));
+        out.put("eventsByType30d", eventsByType);
+        out.put("perSiteConversions30d", perSiteConversions);
+        return out;
     }
 
     Map<String, Object> createModerationReport(String siteIdOrSlug, CreateReportRequest req) {

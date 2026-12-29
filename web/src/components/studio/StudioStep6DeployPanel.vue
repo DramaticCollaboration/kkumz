@@ -52,7 +52,9 @@
             >
               {{
                 siteRuntime.isPublished
-                  ? `전체 공개 배포됨 v${siteRuntime.publishedVersion || siteRuntime.activeVersion}`
+                  ? (siteRuntime.visibility === 'UNLISTED'
+                    ? `일부 공개 배포됨 v${siteRuntime.publishedVersion || siteRuntime.activeVersion}`
+                    : `전체 공개 배포됨 v${siteRuntime.publishedVersion || siteRuntime.activeVersion}`)
                   : '비공개 초안'
               }}
             </span>
@@ -82,7 +84,9 @@
             <strong>
               {{
                 siteRuntime.isPublished
-                  ? `현재 상태: 전체 공개 배포됨 · 배포 버전 v${siteRuntime.publishedVersion || siteRuntime.activeVersion}`
+                  ? (siteRuntime.visibility === 'UNLISTED'
+                    ? `현재 상태: 일부 공개 배포됨 · 배포 버전 v${siteRuntime.publishedVersion || siteRuntime.activeVersion}`
+                    : `현재 상태: 전체 공개 배포됨 · 배포 버전 v${siteRuntime.publishedVersion || siteRuntime.activeVersion}`)
                   : `현재 상태: 비공개 초안 · 작업 버전 v${siteRuntime.activeVersion}`
               }}
             </strong>
@@ -97,9 +101,9 @@
             </p>
           </div>
           <button
-            v-if="siteRuntime.isPublished || siteRuntime.visibility === 'PUBLIC'"
+            v-if="siteRuntime.isPublished || siteRuntime.visibility === 'PUBLIC' || siteRuntime.visibility === 'UNLISTED'"
             type="button"
-            class="secondary-btn"
+            class="secondary-btn shrink-0 whitespace-nowrap"
             data-testid="unpublish-site-btn"
             :disabled="busy"
             @click="emit('unpublish')"
@@ -146,12 +150,54 @@
           </div>
           <div class="field-group">
             <label>연결할 커스텀 도메인</label>
-            <input
-              v-model="deployForm.customDomain"
-              type="text"
-              placeholder="예: www.naetga-stay.kr"
-            />
+            <div class="flex items-center gap-2">
+              <input
+                v-model="deployForm.customDomain"
+                type="text"
+                class="flex-1"
+                placeholder="예: www.naetga-stay.kr"
+              />
+              <button
+                type="button"
+                class="secondary-btn shrink-0 whitespace-nowrap"
+                data-testid="step6-verify-domain-btn"
+                :disabled="busy || verifyingDomain || !deployForm.customDomain.trim()"
+                @click="handleVerifyDomain"
+              >
+                {{ verifyingDomain ? '검증 중...' : 'DNS · SSL 검증' }}
+              </button>
+            </div>
           </div>
+        </div>
+
+        <div
+          v-if="domainCheckResult || siteRuntime.customDomain"
+          class="p-3.5 rounded-xl border text-xs space-y-1.5"
+          :class="
+            (domainCheckResult?.verified || siteRuntime.sslStatus === 'ACTIVE')
+              ? 'bg-emerald-50/70 border-emerald-200 text-emerald-900'
+              : 'bg-amber-50/70 border-amber-200 text-amber-900'
+          "
+          data-testid="step6-domain-status-card"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <strong class="font-bold">
+              커스텀 도메인: {{ domainCheckResult?.customDomain || siteRuntime.customDomain }}
+            </strong>
+            <span class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-white border">
+              {{
+                (domainCheckResult?.verified || siteRuntime.sslStatus === 'ACTIVE')
+                  ? 'DNS 검증 완료 · SSL 활성'
+                  : 'DNS 전파 대기 · SSL 준비중'
+              }}
+            </span>
+          </div>
+          <p class="m-0 leading-relaxed">
+            {{
+              domainCheckResult?.message ||
+              `CNAME 대상: ${siteRuntime.dnsCnameTarget || 'sites.kkumz.empasy.io'} · TXT 토큰: ${siteRuntime.dnsTxtToken || `kkumz-verify-${siteRuntime.siteSlug}`}`
+            }}
+          </p>
         </div>
 
         <div class="field-group">
@@ -180,8 +226,67 @@
         </button>
       </div>
 
-      <div class="release-history-box">
-        <h3>배포 버전 히스토리 &amp; 원클릭 롤백</h3>
+      <div class="release-history-box space-y-5">
+        <div
+          v-if="readiness"
+          class="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-3"
+          data-testid="step6-readiness-coach"
+        >
+          <div class="flex items-center justify-between gap-2">
+            <div>
+              <strong class="text-sm font-extrabold text-slate-900">런칭 준비도 진단 · 전환 코치</strong>
+              <p class="text-[11px] text-slate-500 m-0 mt-0.5">{{ readiness.coachSummary }}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-2xl font-black text-indigo-600 tabular-nums">{{ readiness.score }}점</div>
+              <div class="text-[10px] font-bold text-slate-500">
+                30일 주문 {{ readiness.monthlyOrders || 0 }} · 리드 {{ readiness.monthlyForms || 0 }}
+              </div>
+            </div>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-200 overflow-hidden">
+            <div
+              class="h-full rounded-full transition-all"
+              :class="Number(readiness.score) >= 85 ? 'bg-emerald-500' : 'bg-indigo-600'"
+              :style="{ width: `${Math.min(100, Number(readiness.score || 0))}%` }"
+            ></div>
+          </div>
+          <div class="space-y-1.5">
+            <div
+              v-for="chk in readiness.checks || []"
+              :key="chk.key"
+              class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200/80 text-xs"
+            >
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span
+                    class="w-2 h-2 rounded-full shrink-0"
+                    :class="chk.passed ? 'bg-emerald-500' : 'bg-amber-400'"
+                  ></span>
+                  <span class="font-bold text-slate-800 truncate">{{ chk.label }}</span>
+                </div>
+                <div class="text-[11px] text-slate-500 truncate pl-3.5">{{ chk.detail }}</div>
+              </div>
+              <button
+                v-if="!chk.passed && chk.targetStep && chk.targetStep !== 6"
+                type="button"
+                class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 font-bold text-[11px] shrink-0 whitespace-nowrap hover:bg-indigo-100"
+                @click="emit('go-step', chk.targetStep)"
+              >
+                {{ chk.actionLabel || '보완' }}
+              </button>
+              <span
+                v-else-if="chk.passed"
+                class="text-[11px] font-bold text-emerald-600 shrink-0 whitespace-nowrap"
+              >
+                완료
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <h3>배포 버전 히스토리 &amp; 원클릭 롤백</h3>
         <div class="rel-list">
           <div v-for="rel in siteRuntime.releases || []" :key="rel.id" class="rel-item">
             <div class="rel-top">
@@ -212,6 +317,7 @@
             <p>{{ rel.releaseNote }}</p>
           </div>
         </div>
+        </div>
       </div>
     </div>
     <div v-else class="empty-step-box">
@@ -225,11 +331,12 @@
 </template>
 
 <script setup lang="ts">
+import { ref, watch, onMounted } from 'vue';
 import type { KkumzEntity } from '@/types/kkumz';
-import { formatDeployModeLabel } from '@/api/kkumzApi';
+import { formatDeployModeLabel, kkumzApi } from '@/api/kkumzApi';
 import { formatSiteTypeLabel, renderLogoWithBrand } from './studioFormatters';
 
-defineProps<{
+const props = defineProps<{
   busy: boolean;
   siteRuntime: KkumzEntity | null;
   previewBrandName: string;
@@ -254,6 +361,69 @@ const emit = defineEmits<{
   (e: 'rollback-release', versionNo: number): void;
   (e: 'provision-step4'): void;
 }>();
+
+interface ReadinessCheckItem {
+  key: string;
+  label: string;
+  passed: boolean;
+  weight?: number;
+  detail: string;
+  targetStep?: number;
+  actionLabel?: string;
+}
+
+interface LaunchReadinessResult {
+  score: number;
+  grade?: string;
+  coachSummary?: string;
+  monthlyOrders?: number;
+  monthlyForms?: number;
+  checks?: ReadinessCheckItem[];
+}
+
+const readiness = ref<LaunchReadinessResult | null>(null);
+const verifyingDomain = ref(false);
+const domainCheckResult = ref<KkumzEntity | null>(null);
+
+async function loadReadiness() {
+  const slug = props.siteRuntime?.siteSlug;
+  if (!slug) return;
+  try {
+    readiness.value = (await kkumzApi.getSiteLaunchReadiness(String(slug))) as unknown as LaunchReadinessResult;
+  } catch {
+    readiness.value = null;
+  }
+}
+
+async function handleVerifyDomain() {
+  const slug = props.siteRuntime?.siteSlug;
+  const domain = props.deployForm.customDomain?.trim();
+  if (!slug || !domain) return;
+  verifyingDomain.value = true;
+  try {
+    domainCheckResult.value = await kkumzApi.verifyCustomDomain(String(slug), domain);
+    await loadReadiness();
+  } catch (err: any) {
+    domainCheckResult.value = {
+      customDomain: domain,
+      verified: false,
+      message: err?.response?.data?.message || err?.message || '도메인 검증 중 오류가 발생했습니다.',
+    };
+  } finally {
+    verifyingDomain.value = false;
+  }
+}
+
+watch(
+  () => [props.siteRuntime?.siteSlug, props.siteRuntime?.activeVersion, props.siteRuntime?.publishedVersion],
+  () => {
+    loadReadiness();
+  },
+);
+
+onMounted(() => {
+  loadReadiness();
+});
 </script>
 
 <style scoped src="./studio-view.css"></style>

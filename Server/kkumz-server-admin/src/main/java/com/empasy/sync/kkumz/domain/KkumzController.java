@@ -344,6 +344,19 @@ public class KkumzController {
         return Result.OK(kkumzService.rollbackSiteRelease(siteSlug, versionNo));
     }
 
+    @GetMapping("/sites/{siteSlug}/readiness")
+    public Result<Map<String, Object>> getSiteLaunchReadiness(@PathVariable String siteSlug) {
+        return Result.OK(kkumzService.getSiteLaunchReadiness(siteSlug));
+    }
+
+    @PostMapping("/sites/{siteSlug}/domain/verify")
+    public Result<Map<String, Object>> verifyCustomDomain(
+            @PathVariable String siteSlug,
+            @RequestBody(required = false) VerifyCustomDomainRequest request
+    ) {
+        return Result.OK(kkumzService.verifyCustomDomain(siteSlug, request));
+    }
+
     // =========================================================================
     // 4-2. GitHub 리포지토리 프로비저닝, 양방향 Git Push 동기화 & 사용자 전용 배포 키 관리
     // =========================================================================
@@ -369,6 +382,24 @@ public class KkumzController {
     ) {
         log.info("꿈즈 멀티사이트 WebIDE -> Git 리포지토리 커밋/푸시 동기화: siteSlug={}", siteSlug);
         return Result.OK(kkumzService.pushSiteToGitRepo(siteSlug, request));
+    }
+
+    @PostMapping("/sites/{siteSlug}/git/pull")
+    public Result<Map<String, Object>> pullSiteFromGitRepo(
+            @PathVariable String siteSlug,
+            @RequestBody(required = false) GitPullSyncRequest request
+    ) {
+        log.info("꿈즈 멀티사이트 Git -> WebIDE Pull 동기화: siteSlug={}", siteSlug);
+        return Result.OK(kkumzService.pullSiteFromGitRepo(siteSlug, request));
+    }
+
+    @PostMapping("/sites/{siteSlug}/git/webhook")
+    public Result<Map<String, Object>> handleGitWebhook(
+            @PathVariable String siteSlug,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "X-Hub-Signature-256", required = false) String signature,
+            @RequestBody(required = false) GitWebhookSyncRequest request
+    ) {
+        return Result.OK(kkumzService.handleGitWebhook(siteSlug, signature, request));
     }
 
     @PostMapping("/sites/{siteSlug}/git/rotate-keys")
@@ -613,6 +644,11 @@ public class KkumzController {
         return Result.OK(kkumzService.updateTeamMemberStatus(siteId, memberId, request));
     }
 
+    @GetMapping("/sites/{siteId}/team/recommendations")
+    public Result<List<Map<String, Object>>> getTeamRoleRecommendations(@PathVariable String siteId) {
+        return Result.OK(kkumzService.getTeamRoleRecommendations(siteId));
+    }
+
     @PostMapping("/sites/{siteId}/report")
     public Result<Map<String, Object>> createModerationReport(
             @PathVariable String siteId,
@@ -643,6 +679,11 @@ public class KkumzController {
     @GetMapping("/admin/dashboard/summary")
     public Result<Map<String, Object>> getAdminDashboardSummary() {
         return Result.OK(kkumzService.getAdminDashboardSummary());
+    }
+
+    @GetMapping("/admin/analytics/funnel")
+    public Result<Map<String, Object>> getSyncInsightFunnelAnalytics() {
+        return Result.OK(kkumzService.getSyncInsightFunnelAnalytics());
     }
 
     @GetMapping("/admin/ideas")

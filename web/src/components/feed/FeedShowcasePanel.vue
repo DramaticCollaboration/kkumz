@@ -253,6 +253,14 @@
             <button type="button" class="comment-btn" @click="openCommentModal(item)">
               댓글 {{ item.commentCount }}
             </button>
+            <button
+              type="button"
+              class="comment-btn"
+              data-testid="feed-share-btn"
+              @click="handleShareSite(item)"
+            >
+              {{ copiedSlug === item.siteSlug ? '링크 복사됨' : '공유' }}
+            </button>
             <span class="view-stat">조회 {{ item.viewCount }}</span>
           </div>
 
@@ -486,6 +494,24 @@ async function handleLike(item: KkumzEntity) {
   }
   const res = await kkumzApi.toggleSiteLike(String(item.id || ""), kkumzAuth.user?.username || '');
   item.likeCount = res.likeCount;
+}
+
+const copiedSlug = ref('');
+async function handleShareSite(item: KkumzEntity) {
+  const slug = String(item.siteSlug || '');
+  if (!slug) return;
+  const shareUrl = `${window.location.origin}/s/${slug}`;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(shareUrl);
+    }
+  } catch {
+    // ignore clipboard fallback
+  }
+  copiedSlug.value = slug;
+  setTimeout(() => {
+    if (copiedSlug.value === slug) copiedSlug.value = '';
+  }, 2200);
 }
 
 async function openCommentModal(item: KkumzEntity) {

@@ -118,10 +118,18 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Result<Void>> handleIllegalArgument(IllegalArgumentException e) {
-        log.warn("잘못된 요청 파라미터: {}", e.getMessage());
+        String msg = e.getMessage() != null ? e.getMessage() : SyncMessageResolver.resolve("common.param.invalid");
+        if (msg.startsWith("[404]")) {
+            String cleanMsg = msg.substring(5).trim();
+            log.warn("요청 리소스를 찾을 수 없음 (404): {}", cleanMsg);
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Result.error(404, cleanMsg.isEmpty() ? SyncMessageResolver.resolve("common.not.found") : cleanMsg));
+        }
+        log.warn("잘못된 요청 파라미터: {}", msg);
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .contentType(MediaType.APPLICATION_JSON)
-                .body(Result.error(400, e.getMessage() != null ? e.getMessage() : SyncMessageResolver.resolve("common.param.invalid")));
+                .body(Result.error(400, msg));
     }
 
     @ExceptionHandler(LlmGatewayException.class)

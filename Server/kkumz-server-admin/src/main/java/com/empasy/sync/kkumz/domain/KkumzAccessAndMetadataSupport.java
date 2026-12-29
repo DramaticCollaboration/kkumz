@@ -285,7 +285,7 @@ class KkumzAccessAndMetadataSupport {
                         WHERE s.idea_id = ?
                           AND LOWER(tm.username) = LOWER(?)
                           AND tm.status = 'ACTIVE'
-                          AND tm.member_role IN ('OWNER', 'DEVELOPER', 'EDITOR')
+                          AND tm.member_role IN ('OWNER', 'DEVELOPER', 'EDITOR', 'MD')
                         """, Integer.class, ideaId, user);
                 return teamCnt != null && teamCnt > 0;
             } catch (Exception e) {
@@ -329,7 +329,7 @@ class KkumzAccessAndMetadataSupport {
                         WHERE site_id = ?
                           AND LOWER(username) = LOWER(?)
                           AND status = 'ACTIVE'
-                          AND member_role IN ('OWNER', 'DEVELOPER', 'EDITOR')
+                          AND member_role IN ('OWNER', 'DEVELOPER', 'EDITOR', 'MD')
                         """, Integer.class, siteId, user);
                 return teamCnt != null && teamCnt > 0;
             } catch (Exception e) {
@@ -475,32 +475,54 @@ class KkumzAccessAndMetadataSupport {
                 && publishedVer > 0;
     }
 
+    boolean isSiteLinkAccessible(Map<String, Object> siteRow) {
+        if (siteRow == null) {
+            return false;
+        }
+        if (!siteRow.containsKey("status") && !siteRow.containsKey("visibility") && !siteRow.containsKey("publishedVersion")) {
+            return true;
+        }
+        String status = siteRow.get("status") != null ? String.valueOf(siteRow.get("status")).trim().toUpperCase(Locale.ROOT) : "DRAFT";
+        String visibility = siteRow.get("visibility") != null ? String.valueOf(siteRow.get("visibility")).trim().toUpperCase(Locale.ROOT) : "PRIVATE";
+        Integer publishedVer = resolvePublishedVersion(siteRow);
+        return ("ACTIVE".equals(status) || "PUBLISHED".equals(status))
+                && ("PUBLIC".equals(visibility) || "UNLISTED".equals(visibility))
+                && publishedVer != null
+                && publishedVer > 0;
+    }
+
+    boolean isActiveTeamMember(Map<String, Object> siteRow, String currentUsername) {
+        if (siteRow == null || currentUsername == null || currentUsername.isBlank()) {
+            return false;
+        }
+        String siteId = siteRow.get("id") != null ? String.valueOf(siteRow.get("id")).trim() : "";
+        if (siteId.isEmpty()) {
+            return false;
+        }
+        try {
+            Integer teamCnt = root.jdbcTemplate().queryForObject("""
+                    SELECT COUNT(*)
+                    FROM kkumz_team_member
+                    WHERE site_id = ?
+                      AND LOWER(username) = LOWER(?)
+                      AND status = 'ACTIVE'
+                    """, Integer.class, siteId, currentUsername.trim());
+            return teamCnt != null && teamCnt > 0;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
     boolean canViewSite(Map<String, Object> siteRow, String currentUsername) {
         if (siteRow == null) {
             return false;
         }
         if (currentUsername != null && !currentUsername.isBlank()) {
-            if (canEditSite(siteRow, currentUsername)) {
+            if (canEditSite(siteRow, currentUsername) || isActiveTeamMember(siteRow, currentUsername)) {
                 return true;
             }
-            String siteId = siteRow.get("id") != null ? String.valueOf(siteRow.get("id")).trim() : "";
-            if (!siteId.isEmpty()) {
-                try {
-                    Integer teamCnt = root.jdbcTemplate().queryForObject("""
-                            SELECT COUNT(*)
-                            FROM kkumz_team_member
-                            WHERE site_id = ?
-                              AND LOWER(username) = LOWER(?)
-                              AND status = 'ACTIVE'
-                            """, Integer.class, siteId, currentUsername.trim());
-                    if (teamCnt != null && teamCnt > 0) {
-                        return true;
-                    }
-                } catch (Exception ignored) {
-                }
-            }
         }
-        return isSitePubliclyPublished(siteRow);
+        return isSiteLinkAccessible(siteRow);
     }
 
     void assertSiteReadable(Map<String, Object> siteRow) {
@@ -563,6 +585,12 @@ class KkumzAccessAndMetadataSupport {
                        published_at AS "publishedAt",
                        deployed_url AS "deployedUrl",
                        custom_domain AS "customDomain",
+                       custom_domain_status AS "customDomainStatus",
+                       dns_cname_target AS "dnsCnameTarget",
+                       dns_txt_token AS "dnsTxtToken",
+                       dns_verified_at AS "dnsVerifiedAt",
+                       ssl_status AS "sslStatus",
+                       ssl_expires_at AS "sslExpiresAt",
                        is_featured AS "isFeatured",
                        visibility,
                        like_count AS "likeCount",
@@ -578,9 +606,41 @@ class KkumzAccessAndMetadataSupport {
                 """, siteIdOrSlug, siteIdOrSlug);
 
         if (rows.isEmpty()) {
-            throw new IllegalArgumentException("존재하지 않는 멀티사이트입니다: " + siteIdOrSlug);
+            throw new IllegalArgumentException("[404] 존재하지 않는 멀티사이트입니다: " + siteIdOrSlug);
         }
         return new LinkedHashMap<>(rows.get(0));
+    }
+
+    void recordConversionEvent(
+            String siteId,
+            String ideaId,
+            String siteSlug,
+            String eventType,
+            String actorUsername,
+            long amountKrw,
+            Map<String, Object> metadata
+    ) {
+        if (eventType == null || eventType.isBlank()) {
+            return;
+        }
+        try {
+            root.jdbcTemplate().update("""
+                    INSERT INTO kkumz_site_conversion_event (
+                        id, site_id, idea_id, site_slug, event_type, actor_username, amount_krw, metadata_json, occurred_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?::jsonb, CURRENT_TIMESTAMP)
+                    """,
+                    "cevt-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12),
+                    siteId,
+                    (ideaId != null && !ideaId.isBlank() && !"null".equalsIgnoreCase(ideaId)) ? ideaId : null,
+                    siteSlug,
+                    eventType.trim().toUpperCase(Locale.ROOT),
+                    actorUsername != null && !actorUsername.isBlank() ? actorUsername.trim() : "guest",
+                    Math.max(0L, amountKrw),
+                    toJson(metadata != null ? metadata : Map.of())
+            );
+        } catch (Exception e) {
+            log.debug("전환 텔레메트리 기록 생략 (eventType={}, siteSlug={}): {}", eventType, siteSlug, e.getMessage());
+        }
     }
 
     Map<String, Object> getLatestRelease(String siteId, int versionNo) {
@@ -694,7 +754,7 @@ class KkumzAccessAndMetadataSupport {
             siteMap.put("likeCount", siteLikeCountObj != null ? siteLikeCountObj : 0);
             siteMap.put("commentCount", siteCommentCountObj != null ? siteCommentCountObj : 0);
             siteMap.put("viewCount", siteViewCountObj != null ? siteViewCountObj : 0);
-            boolean isPub = isSitePubliclyPublished(siteMap);
+            boolean isPub = isSiteLinkAccessible(siteMap);
             Integer pubVer = resolvePublishedVersion(siteMap);
             siteMap.put("isPublished", isPub);
             siteMap.put("publishedVersion", pubVer);

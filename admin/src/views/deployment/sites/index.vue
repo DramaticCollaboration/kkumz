@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <PageWrapper dense contentFullHeight :contentBackground="false">
     <BasicTable @register="registerTable">
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'logoSvg'">
@@ -15,8 +15,17 @@
         </template>
         <template v-else-if="column.key === 'deployMode'">
           <Tag>
-            {{ resolveDeployModeLabel(record.deployMode) }} (v{{ record.activeVersion }})
+            {{ resolveDeployModeLabel(record.deployMode) }} v{{ record.activeVersion }}
           </Tag>
+        </template>
+        <template v-else-if="column.key === 'customDomain'">
+          <div v-if="record.customDomain" class="flex items-center justify-center gap-1 flex-wrap">
+            <span class="font-mono text-xs text-slate-700">{{ record.customDomain }}</span>
+            <Tag :color="record.sslStatus === 'ACTIVE' ? 'success' : 'warning'" class="!m-0 !text-[10px]">
+              {{ record.sslStatus === 'ACTIVE' ? 'SSL 활성' : 'DNS 대기' }}
+            </Tag>
+          </div>
+          <span v-else class="text-xs text-slate-400">미설정</span>
         </template>
         <template v-else-if="column.key === 'status'">
           <Tag :color="record.status === 'ACTIVE' ? 'success' : 'error'">
@@ -27,6 +36,12 @@
       <template #action="{ record }">
         <TableAction
           :actions="[
+            {
+              label: '도메인 검증',
+              icon: 'ant-design:safety-outlined',
+              ifShow: () => Boolean(record.customDomain),
+              onClick: handleVerifyDomain.bind(null, record),
+            },
             {
               label: record.status === 'ACTIVE' ? t('appUi.k825c8915') : t('appUi.k105ee254'),
               icon: record.status === 'ACTIVE' ? 'ant-design:stop-outlined' : 'ant-design:check-circle-outlined',
@@ -49,14 +64,15 @@
         />
       </template>
     </BasicTable>
-  </div>
+  </PageWrapper>
 </template>
 
 <script lang="ts" setup>
   import { Tag } from 'ant-design-vue';
+  import { PageWrapper } from '/@/components/Page';
   import { BasicTable, useTable, TableAction } from '/@/components/Table';
   import { useMessage } from '/@/hooks/web/useMessage';
-  import { getAdminSiteList, updateAdminSiteStatus, rollbackAdminSiteRelease } from '/@/api/kkumz';
+  import { getAdminSiteList, updateAdminSiteStatus, rollbackAdminSiteRelease, verifyAdminSiteDomain } from '/@/api/kkumz';
   import { sanitizeSvgMarkup } from '/@/utils/sanitizeHtml';
   import { useI18n } from '/@/hooks/web/useI18n';
   const { t } = useI18n();
@@ -102,23 +118,34 @@
     },
     columns: [
       { title: t('appUi.kd2ba3ac7'), dataIndex: 'logoSvg', key: 'logoSvg', width: 115 },
-      { title: t('appUi.ke4171b02'), dataIndex: 'siteName', width: 155 },
-      { title: t('appUi.k3b4a102e'), dataIndex: 'siteSlug', key: 'siteSlug', width: 145 },
-      { title: t('appUi.k73456d62'), dataIndex: 'siteType', key: 'siteType', width: 140 },
-      { title: t('appUi.ka39b046b'), dataIndex: 'deployMode', key: 'deployMode', width: 165 },
-      { title: t('appUi.k27b3430a'), dataIndex: 'ownerUsername', width: 115 },
-      { title: t('appUi.k274b7b80'), dataIndex: 'viewCount', width: 90, defaultHidden: true },
-      { title: t('appUi.k224a2886'), dataIndex: 'likeCount', width: 90, defaultHidden: true },
-      { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 105 },
+      { title: t('appUi.ke4171b02'), dataIndex: 'siteName', width: 150 },
+      { title: t('appUi.k3b4a102e'), dataIndex: 'siteSlug', key: 'siteSlug', width: 140 },
+      { title: '도메인·SSL', dataIndex: 'customDomain', key: 'customDomain', width: 190 },
+      { title: t('appUi.k73456d62'), dataIndex: 'siteType', key: 'siteType', width: 130 },
+      { title: t('appUi.ka39b046b'), dataIndex: 'deployMode', key: 'deployMode', width: 155 },
+      { title: t('appUi.k27b3430a'), dataIndex: 'ownerUsername', width: 110 },
+      { title: t('appUi.k274b7b80'), dataIndex: 'viewCount', width: 85, defaultHidden: true },
+      { title: t('appUi.k224a2886'), dataIndex: 'likeCount', width: 85, defaultHidden: true },
+      { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 95 },
     ],
     actionColumn: {
-      width: 190,
+      width: 240,
       title: t('appUi.kc29fba5a'),
       dataIndex: 'action',
       slots: { customRender: 'action' },
       fixed: 'right',
     },
   });
+
+  async function handleVerifyDomain(record: Recordable) {
+    const res = await verifyAdminSiteDomain(record.siteSlug, record.customDomain);
+    if (res?.verified) {
+      createMessage.success(res.message || '도메인 및 SSL 검증이 완료되었습니다.');
+    } else {
+      createMessage.warning(res?.message || 'DNS 전파 대기 상태입니다.');
+    }
+    reload();
+  }
 
   async function handleToggleStatus(record: Recordable) {
     const nextStatus = record.status === 'ACTIVE' ? 'SUSPENDED' : 'ACTIVE';

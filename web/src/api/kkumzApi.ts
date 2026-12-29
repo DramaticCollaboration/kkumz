@@ -667,6 +667,16 @@ export const kkumzApi = {
     const res = await http.post(`/sites/${encodeURIComponent(siteSlug)}/rollback/${versionNo}`);
     return unwrap<KkumzEntity>(res);
   },
+  async getSiteLaunchReadiness(siteSlug: string) {
+    const res = await http.get(`/sites/${encodeURIComponent(siteSlug)}/readiness`);
+    return unwrap<KkumzEntity>(res);
+  },
+  async verifyCustomDomain(siteSlug: string, customDomain?: string) {
+    const res = await http.post(`/sites/${encodeURIComponent(siteSlug)}/domain/verify`, {
+      customDomain,
+    });
+    return unwrap<KkumzEntity>(res);
+  },
 
   // 4-2. GitHub 리포지토리 프로비저닝, Git 커밋/푸시 & 사용자 전용 배포 키 관리
   async getSiteGitRepo(siteSlug: string) {
@@ -701,6 +711,17 @@ export const kkumzApi = {
     },
   ) {
     const res = await http.post(`/sites/${encodeURIComponent(siteSlug)}/git/push`, payload || {});
+    return unwrap<KkumzEntity>(res);
+  },
+  async pullSiteFromGitRepo(
+    siteSlug: string,
+    payload?: {
+      branch?: string;
+      githubPatToken?: string;
+      username?: string;
+    },
+  ) {
+    const res = await http.post(`/sites/${encodeURIComponent(siteSlug)}/git/pull`, payload || {});
     return unwrap<KkumzEntity>(res);
   },
   async rotateSiteGitKeys(
@@ -924,6 +945,10 @@ export const kkumzApi = {
       `/sites/${encodeURIComponent(siteId)}/team/members/${encodeURIComponent(memberId)}/status`,
       payload,
     );
+    return unwrap<KkumzEntity[]>(res);
+  },
+  async getTeamRoleRecommendations(siteId: string) {
+    const res = await http.get(`/sites/${encodeURIComponent(siteId)}/team/recommendations`);
     return unwrap<KkumzEntity[]>(res);
   },
   async reportContent(

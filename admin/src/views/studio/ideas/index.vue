@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <PageWrapper dense contentFullHeight :contentBackground="false">
     <BasicTable @register="registerTable">
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'logoSvg'">
@@ -38,11 +38,12 @@
       </template>
     </BasicTable>
     <IdeaDetailModal @register="registerDetailModal" />
-  </div>
+  </PageWrapper>
 </template>
 
 <script lang="ts" setup>
   import { Tag } from 'ant-design-vue';
+  import { PageWrapper } from '/@/components/Page';
   import { BasicTable, useTable, TableAction } from '/@/components/Table';
   import { useModal } from '/@/components/Modal';
   import { useMessage } from '/@/hooks/web/useMessage';

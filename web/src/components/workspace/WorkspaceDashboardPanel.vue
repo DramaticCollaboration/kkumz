@@ -17,7 +17,7 @@
       <div class="auth-gate-badge">OWNERSHIP WORKSPACE</div>
       <h2>로그인이 필요한 개인 창작 워크스페이스입니다</h2>
       <p>
-        꿈즈(Kkumz)에서는 본인이 만든 브랜드 아이디어와 사이트만 안전하게 수정·배포할 수 있습니다.
+        꿈즈에서는 본인이 만든 브랜드 아이디어와 사이트만 안전하게 수정·배포할 수 있습니다.
         로그인하거나 새 계정을 가입하여 나만의 프로젝트를 관리해 보세요.
       </p>
       <div class="auth-gate-actions">
@@ -81,7 +81,7 @@
             <div class="idea-top">
               <div class="idea-badges">
                 <span class="type-tag">{{ formatSiteTypeLabel(idea.siteType) }}</span>
-                <span class="owner-tag">{{ idea.isOwner ? '소유자' : '협업 팀원' }}</span>
+                <span class="owner-tag whitespace-nowrap shrink-0">{{ idea.isOwner ? '소유자' : '협업 팀원' }}</span>
                 <span
                   v-if="isIdeaPublished(idea)"
                   class="publish-badge published"
@@ -157,11 +157,11 @@
           <div v-for="app in pendingApplicants" :key="app.id" class="applicant-card">
             <div class="applicant-info">
               <div class="applicant-head">
-                <strong>{{ app.displayName }}</strong>
-                <span class="role-pill">{{ app.specialty }}</span>
+                <strong>{{ app.displayName || app.username }}</strong>
+                <span class="role-pill">{{ app.positionRole || app.memberRole || '협업 멤버' }}</span>
                 <span class="site-pill">{{ app.siteName }}</span>
               </div>
-              <p class="applicant-pitch">{{ app.pitchMessage }}</p>
+              <p class="applicant-pitch">{{ app.applicationMessage || '프로젝트 합류를 신청했습니다.' }}</p>
             </div>
             <div class="applicant-actions">
               <button

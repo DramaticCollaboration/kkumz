@@ -257,7 +257,18 @@
       >
         <div class="name-top">
           <span class="score-pill">추천도 {{ name.score }}점</span>
-          <span class="slug-ok">인터넷 주소 사용 가능</span>
+          <span
+            v-if="name.slugAvailable !== false"
+            class="slug-ok"
+          >
+            인터넷 주소 사용 가능
+          </span>
+          <span
+            v-else
+            class="px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-50 text-rose-700 border border-rose-200"
+          >
+            이미 사용 중인 주소
+          </span>
         </div>
         <h4>{{ name.brandName }}</h4>
         <div class="pronun">{{ name.pronunciation }} · /s/{{ name.siteSlug }}</div>

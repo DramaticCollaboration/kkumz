@@ -1650,3 +1650,26 @@ INSERT INTO sys_user (id, username, realname, password, salt, avatar, email, pho
 
 INSERT INTO sys_dict (id, dict_name, dict_code, description, del_flag, create_by, dict_name_i18n) VALUES
 ('dict-kkumz-archived-001', '레거시 캠페인 채널', 'kkumz_legacy_channel', '종료된 초기 프로모션 캠페인 채널 코드(휴지통 보관 샘플)', 1, 'admin', '{"ko-KR":"레거시 캠페인 채널","en-US":"Legacy Campaign Channel"}'::jsonb);
+
+-- ==============================================================================
+-- 멀티사이트 실전 전환·주문·리드 텔레메트리 시드 (kkumz_site_conversion_event)
+-- ==============================================================================
+INSERT INTO kkumz_site_conversion_event (
+    id, site_id, idea_id, site_slug, event_type, actor_username, amount_krw, metadata_json, occurred_at
+) VALUES
+('cevt-kkumz-001', 'site-kkumz-001', 'idea-kkumz-001', 'matcha-atelier', 'SITE_DEPLOYED', 'soyeon.jeju', 0, '{"deployMode":"CUSTOM_BUNDLE","version":2}'::jsonb, CURRENT_TIMESTAMP - INTERVAL '4 days'),
+('cevt-kkumz-002', 'site-kkumz-001', 'idea-kkumz-001', 'matcha-atelier', 'ORDER_PAID', 'guest.buyer01', 64000, '{"orderSn":"KKUMZ-SEED-001","product":"제주 세레모니얼 첫물 말차 30g"}'::jsonb, CURRENT_TIMESTAMP - INTERVAL '2 days'),
+('cevt-kkumz-003', 'site-kkumz-002', 'idea-kkumz-002', 'desk-orbit', 'SITE_DEPLOYED', 'minjun.maker', 0, '{"deployMode":"DYNAMIC_SDUI","version":2}'::jsonb, CURRENT_TIMESTAMP - INTERVAL '3 days'),
+('cevt-kkumz-004', 'site-kkumz-002', 'idea-kkumz-002', 'desk-orbit', 'ORDER_PAID', 'guest.buyer02', 149000, '{"orderSn":"KKUMZ-SEED-002","product":"Qi2 3-in-1 알루미늄 충전 독"}'::jsonb, CURRENT_TIMESTAMP - INTERVAL '1 day'),
+('cevt-kkumz-005', 'site-kkumz-003', 'idea-kkumz-003', 'seoul-run-club', 'FORM_SUBMITTED', 'guest.runner', 0, '{"formType":"GUEST_RUN_APPLY","pace":"530"}'::jsonb, CURRENT_TIMESTAMP - INTERVAL '18 hours'),
+('cevt-kkumz-006', 'site-kkumz-004', 'idea-kkumz-004', 'bean-chronicle', 'ORDER_PAID', 'guest.coffee01', 38000, '{"orderSn":"KKUMZ-SEED-004","product":"게이샤 싱글오리진 원두 200g"}'::jsonb, CURRENT_TIMESTAMP - INTERVAL '10 hours'),
+('cevt-kkumz-007', 'site-kkumz-004', 'idea-kkumz-004', 'bean-chronicle', 'FORM_SUBMITTED', 'guest.coffee02', 0, '{"formType":"CUPPING_CLASS"}'::jsonb, CURRENT_TIMESTAMP - INTERVAL '6 hours');
+
+UPDATE kkumz_site
+SET custom_domain_status = 'VERIFIED',
+    dns_cname_target = 'sites.kkumz.empasy.io',
+    dns_txt_token = 'kkumz-verify-' || site_slug,
+    dns_verified_at = CURRENT_TIMESTAMP - INTERVAL '1 day',
+    ssl_status = 'ACTIVE',
+    ssl_expires_at = CURRENT_TIMESTAMP + INTERVAL '89 days'
+WHERE custom_domain IS NOT NULL AND TRIM(custom_domain) <> '';

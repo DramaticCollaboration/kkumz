@@ -1196,4 +1196,294 @@ class KkumzGitIntegrationSupport {
             log.warn("로컬 Git 작업 디렉터리 기록 경고 (siteSlug={}): {}", siteSlug, e.getMessage());
         }
     }
+
+    private static final Map<String, String> EXTENSION_LANGUAGE_MAP = Map.of(
+            "html", "html",
+            "htm", "html",
+            "css", "css",
+            "js", "javascript",
+            "ts", "typescript",
+            "vue", "vue",
+            "json", "json"
+    );
+
+    Map<String, Object> pullSiteFromGitRepo(String siteIdOrSlug, GitPullSyncRequest req) {
+        root.accessMeta().assertSiteEditable(siteIdOrSlug);
+        long startNs = System.nanoTime();
+        Map<String, Object> site = root.accessMeta().findSiteByIdOrSlug(siteIdOrSlug);
+        String siteId = String.valueOf(site.get("id"));
+        String siteSlug = String.valueOf(site.get("siteSlug"));
+        Map<String, Object> repo = findSiteGitRepoNullable(siteId);
+        if (repo == null) {
+            throw new IllegalStateException("연동된 Git 리포지토리가 없습니다. 먼저 Git 저장소를 프로비저닝해 주세요.");
+        }
+        String branch = (req != null && req.getBranch() != null && !req.getBranch().isBlank())
+                ? sanitizeGitIdentifier(req.getBranch().trim(), String.valueOf(repo.getOrDefault("defaultBranch", "main")))
+                : String.valueOf(repo.getOrDefault("defaultBranch", "main"));
+        String actor = (req != null && req.getUsername() != null && !req.getUsername().isBlank())
+                ? req.getUsername().trim()
+                : String.valueOf(site.getOrDefault("ownerUsername", "admin"));
+
+        List<Map<String, Object>> pulledFiles = new ArrayList<>();
+        String sourceLabel = "MANAGED_GIT_WORKSPACE";
+        String patToken = (req != null && req.getGithubPatToken() != null && !req.getGithubPatToken().isBlank())
+                ? req.getGithubPatToken().trim()
+                : resolveConfiguredGitHubToken();
+        String repoOwner = String.valueOf(repo.getOrDefault("repoOwner", "kkumz-sites"));
+        String repoName = String.valueOf(repo.getOrDefault("repoName", siteSlug));
+
+        if (patToken != null && !patToken.isBlank() && Boolean.TRUE.equals(repo.get("githubRemoteSynced"))) {
+            pulledFiles = fetchFilesFromGitHubBranch(patToken, repoOwner, repoName, branch);
+            if (!pulledFiles.isEmpty()) {
+                sourceLabel = "GITHUB_API";
+            }
+        }
+        if (pulledFiles.isEmpty()) {
+            pulledFiles = readGitWorkspaceFiles(siteSlug);
+        }
+        if (pulledFiles.isEmpty()) {
+            throw new IllegalStateException("Git 저장소에서 가져올 소스 파일이 없습니다.");
+        }
+
+        List<String> validationErrors = validateWebIdeSourceFiles(pulledFiles);
+        if (!validationErrors.isEmpty()) {
+            throw new IllegalArgumentException("Git Pull 코드 검증 실패: " + String.join("; ", validationErrors));
+        }
+
+        int currentVer = ((Number) site.get("activeVersion")).intValue();
+        int nextVer = root.buildDeploy().nextReleaseVersion(siteId, currentVer);
+        Map<String, Object> latestRel = root.accessMeta().getLatestRelease(siteId, currentVer);
+        String releaseId = "rel-" + siteId + "-v" + nextVer;
+        long durationMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
+        String nowTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
+        String commitSha = calculateGitCommitSha(siteId, repoName, "git-pull-" + branch + "-" + nextVer, pulledFiles);
+        String buildLog = "[" + nowTime + "] [Git Pull Sync] source=" + sourceLabel + ", branch=" + branch
+                + ", files=" + pulledFiles.size() + " -> v" + nextVer + " (" + durationMs + "ms)";
+
+        root.jdbcTemplate().update("""
+                INSERT INTO kkumz_site_release (
+                    id, site_id, version_no, release_note, deploy_mode, design_tokens_json,
+                    layout_schema_json, webide_files_json, minio_bundle_path, build_status, build_log, created_by, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?, 'SUCCESS', ?, ?, CURRENT_TIMESTAMP)
+                """,
+                releaseId, siteId, nextVer, "Git Pull 동기화 (" + branch + ")",
+                String.valueOf(latestRel.getOrDefault("deployMode", "CUSTOM_BUNDLE")),
+                String.valueOf(latestRel.get("designTokensJson")),
+                String.valueOf(latestRel.get("layoutSchemaJson")),
+                toJson(pulledFiles),
+                "/s/" + siteSlug + "/releases/v" + nextVer,
+                buildLog, actor
+        );
+        root.jdbcTemplate().update("""
+                INSERT INTO kkumz_build_job (
+                    id, site_id, release_id, job_type, deploy_mode, status, duration_ms,
+                    ai_patch_applied, build_log, triggered_by, started_at, finished_at
+                ) VALUES (?, ?, ?, 'GIT_PULL_SYNC', ?, 'SUCCESS', ?, FALSE, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """,
+                "job-" + UUID.randomUUID().toString().substring(0, 8),
+                siteId, releaseId,
+                String.valueOf(latestRel.getOrDefault("deployMode", "CUSTOM_BUNDLE")),
+                durationMs, buildLog, actor
+        );
+        root.jdbcTemplate().update("""
+                UPDATE kkumz_site
+                SET active_version = ?, updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """, nextVer, siteId);
+        root.jdbcTemplate().update("""
+                UPDATE kkumz_site_git_repo
+                SET last_commit_sha = ?, last_commit_message = ?, last_synced_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+                WHERE site_id = ?
+                """, commitSha, "pull(" + branch + "): sync " + pulledFiles.size() + " files to v" + nextVer, siteId);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("siteSlug", siteSlug);
+        result.put("source", sourceLabel);
+        result.put("branch", branch);
+        result.put("activeVersion", nextVer);
+        result.put("fileCount", pulledFiles.size());
+        result.put("commitSha", commitSha);
+        result.put("buildLog", buildLog);
+        return result;
+    }
+
+    Map<String, Object> handleGitWebhook(String siteIdOrSlug, String signatureHeader, GitWebhookSyncRequest req) {
+        Map<String, Object> site = root.accessMeta().findSiteByIdOrSlug(siteIdOrSlug);
+        String siteId = String.valueOf(site.get("id"));
+        String siteSlug = String.valueOf(site.get("siteSlug"));
+        List<Map<String, Object>> repoRows = root.jdbcTemplate().queryForList(
+                "SELECT id, site_secret_key AS \"siteSecretKey\", default_branch AS \"defaultBranch\" FROM kkumz_site_git_repo WHERE site_id = ? LIMIT 1",
+                siteId
+        );
+        if (repoRows.isEmpty()) {
+            throw new IllegalStateException("Git 리포지토리가 구성되지 않은 사이트입니다: " + siteSlug);
+        }
+        String secretKey = String.valueOf(repoRows.get(0).getOrDefault("siteSecretKey", ""));
+        if (signatureHeader == null || signatureHeader.isBlank()) {
+            throw new SecurityException("[401] 웹훅 서명 헤더(X-Hub-Signature-256)가 필요합니다.");
+        }
+        String payloadCanonical = toJson(req != null ? req : Map.of());
+        String expectedSig = "sha256=" + computeHmacSha256Hex(secretKey, payloadCanonical);
+        if (!java.security.MessageDigest.isEqual(
+                expectedSig.getBytes(StandardCharsets.UTF_8),
+                signatureHeader.trim().getBytes(StandardCharsets.UTF_8))) {
+            throw new SecurityException("[403] Git 웹훅 HMAC-SHA256 서명 검증에 실패했습니다.");
+        }
+
+        String commitSha = req != null && req.getCommitSha() != null && !req.getCommitSha().isBlank()
+                ? req.getCommitSha().trim()
+                : UUID.randomUUID().toString().replace("-", "");
+        String commitMsg = req != null && req.getCommitMessage() != null && !req.getCommitMessage().isBlank()
+                ? req.getCommitMessage().trim()
+                : "webhook: external git push received";
+        String pusher = req != null && req.getPusher() != null && !req.getPusher().isBlank()
+                ? req.getPusher().trim()
+                : "github-webhook";
+
+        Integer newVersion = null;
+        if (req != null && req.getFiles() != null && !req.getFiles().isEmpty()) {
+            List<String> errs = validateWebIdeSourceFiles(req.getFiles());
+            if (!errs.isEmpty()) {
+                throw new IllegalArgumentException("웹훅 파일 검증 실패: " + String.join("; ", errs));
+            }
+            int currentVer = ((Number) site.get("activeVersion")).intValue();
+            int nextVer = root.buildDeploy().nextReleaseVersion(siteId, currentVer);
+            Map<String, Object> latestRel = root.accessMeta().getLatestRelease(siteId, currentVer);
+            String releaseId = "rel-" + siteId + "-v" + nextVer;
+            root.jdbcTemplate().update("""
+                    INSERT INTO kkumz_site_release (
+                        id, site_id, version_no, release_note, deploy_mode, design_tokens_json,
+                        layout_schema_json, webide_files_json, minio_bundle_path, build_status, build_log, created_by, created_at
+                    ) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?::jsonb, ?, 'SUCCESS', ?, ?, CURRENT_TIMESTAMP)
+                    """,
+                    releaseId, siteId, nextVer, commitMsg,
+                    String.valueOf(latestRel.getOrDefault("deployMode", "CUSTOM_BUNDLE")),
+                    String.valueOf(latestRel.get("designTokensJson")),
+                    String.valueOf(latestRel.get("layoutSchemaJson")),
+                    toJson(req.getFiles()),
+                    "/s/" + siteSlug + "/releases/v" + nextVer,
+                    "[Git Webhook] " + commitSha + " applied by " + pusher, pusher
+            );
+            root.jdbcTemplate().update("UPDATE kkumz_site SET active_version = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+                    nextVer, siteId);
+            newVersion = nextVer;
+        }
+        root.jdbcTemplate().update("""
+                UPDATE kkumz_site_git_repo
+                SET last_commit_sha = ?, last_commit_message = ?, last_synced_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP
+                WHERE site_id = ?
+                """, commitSha, commitMsg, siteId);
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("siteSlug", siteSlug);
+        res.put("verified", true);
+        res.put("commitSha", commitSha);
+        res.put("commitMessage", commitMsg);
+        res.put("syncedVersion", newVersion);
+        return res;
+    }
+
+    private List<Map<String, Object>> readGitWorkspaceFiles(String siteSlug) {
+        Path repoDir = root.assets().resolveUploadDir().resolve("git-repos").resolve(siteSlug);
+        if (!Files.isDirectory(repoDir)) {
+            return List.of();
+        }
+        List<Map<String, Object>> files = new ArrayList<>();
+        try (var stream = Files.walk(repoDir, 4)) {
+            stream.filter(Files::isRegularFile).forEach(p -> {
+                String rel = repoDir.relativize(p).toString().replace('\\', '/');
+                if (rel.startsWith(".git/") || rel.startsWith("node_modules/")) {
+                    return;
+                }
+                String language = resolveLanguageFromPath(rel);
+                if (language != null) {
+                    try {
+                        Map<String, Object> entry = new LinkedHashMap<>();
+                        entry.put("path", rel);
+                        entry.put("language", language);
+                        entry.put("content", Files.readString(p, StandardCharsets.UTF_8));
+                        files.add(entry);
+                    } catch (IOException ignored) {
+                    }
+                }
+            });
+        } catch (IOException e) {
+            log.warn("로컬 Git 작업 디렉터리 읽기 실패: {}", e.getMessage());
+        }
+        return files;
+    }
+
+    private List<Map<String, Object>> fetchFilesFromGitHubBranch(String patToken, String owner, String repoName, String branch) {
+        List<Map<String, Object>> files = new ArrayList<>();
+        try {
+            HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
+            HttpRequest treeReq = HttpRequest.newBuilder()
+                    .uri(URI.create("https://api.github.com/repos/" + owner + "/" + repoName + "/git/trees/" + branch + "?recursive=1"))
+                    .header("Authorization", "Bearer " + patToken)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "Kkumz-Studio-Git-Agent")
+                    .GET()
+                    .build();
+            HttpResponse<String> treeRes = client.send(treeReq, HttpResponse.BodyHandlers.ofString());
+            if (treeRes.statusCode() != 200) {
+                return List.of();
+            }
+            JsonNode treeArr = root.objectMapper().readTree(treeRes.body()).path("tree");
+            if (!treeArr.isArray()) {
+                return List.of();
+            }
+            for (JsonNode node : treeArr) {
+                if (!"blob".equals(node.path("type").asText())) continue;
+                String relPath = node.path("path").asText("");
+                String language = resolveLanguageFromPath(relPath);
+                if (language == null) continue;
+                if (files.size() >= 15) break;
+                String blobUrl = node.path("url").asText("");
+                if (blobUrl.isBlank()) continue;
+                HttpRequest blobReq = HttpRequest.newBuilder()
+                        .uri(URI.create(blobUrl))
+                        .header("Authorization", "Bearer " + patToken)
+                        .header("Accept", "application/vnd.github+json")
+                        .header("User-Agent", "Kkumz-Studio-Git-Agent")
+                        .GET()
+                        .build();
+                HttpResponse<String> blobRes = client.send(blobReq, HttpResponse.BodyHandlers.ofString());
+                if (blobRes.statusCode() == 200) {
+                    String b64 = root.objectMapper().readTree(blobRes.body()).path("content").asText("").replaceAll("\\s+", "");
+                    String decoded = new String(Base64.getDecoder().decode(b64), StandardCharsets.UTF_8);
+                    Map<String, Object> f = new LinkedHashMap<>();
+                    f.put("path", relPath);
+                    f.put("language", language);
+                    f.put("content", decoded);
+                    files.add(f);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("GitHub 원격 Pull 조회 경고 ({}/{}): {}", owner, repoName, e.getMessage());
+        }
+        return files;
+    }
+
+    private String resolveLanguageFromPath(String relPath) {
+        if (relPath == null || !relPath.contains(".")) {
+            return null;
+        }
+        String ext = relPath.substring(relPath.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT);
+        return EXTENSION_LANGUAGE_MAP.get(ext);
+    }
+
+    private String computeHmacSha256Hex(String secret, String message) {
+        try {
+            javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+            mac.init(new javax.crypto.spec.SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+            byte[] raw = mac.doFinal(message.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(raw.length * 2);
+            for (byte b : raw) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            throw new IllegalStateException("HMAC-SHA256 서명 계산 실패", e);
+        }
+    }
 }

@@ -21,8 +21,8 @@
           </div>
 
           <h1
-            class="sf-heading text-3xl sm:text-4xl lg:text-[2.9rem] font-bold leading-[1.24] tracking-tight"
-            :style="{ color: 'var(--sf-ink)' }"
+            class="sf-heading text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight"
+            :style="{ color: 'var(--sf-ink)', lineHeight: '1.36' }"
           >
             {{ heroTitle }}
           </h1>

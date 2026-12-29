@@ -37,8 +37,8 @@ class KkumzStorefrontRuntimeSupport {
         String ownerUser = site.get("ownerUsername") != null ? String.valueOf(site.get("ownerUsername")).trim() : "";
         boolean isOwner = currentUser != null && !currentUser.isBlank() && currentUser.equalsIgnoreCase(ownerUser);
         boolean canEdit = isOwner || (currentUser != null && !currentUser.isBlank() && root.accessMeta().canEditSite(site, currentUser));
-        boolean isPublished = root.accessMeta().isSitePubliclyPublished(site);
-        boolean canViewAsMember = canEdit || (currentUser != null && !currentUser.isBlank() && root.accessMeta().canViewSite(site, currentUser) && !isPublished);
+        boolean isPublished = root.accessMeta().isSiteLinkAccessible(site);
+        boolean canViewAsMember = canEdit || (currentUser != null && !currentUser.isBlank() && root.accessMeta().isActiveTeamMember(site, currentUser));
 
         if (root.accessMeta().isHttpRequestActive() && !isPublished && !canViewAsMember) {
             throw new SecurityException("[403] 아직 배포되지 않았거나 비공개 상태인 사이트입니다.");
@@ -182,6 +182,21 @@ class KkumzStorefrontRuntimeSupport {
         runtime.put("releases", allReleases);
         runtime.put("screenSpecs", root.ideaSpec().listIdeaScreensInternal(ideaId));
         runtime.put("assets", ideaAssets);
+        String ideaSpecMarkdown = "";
+        if (ideaId != null && !ideaId.isBlank() && !"null".equalsIgnoreCase(ideaId)) {
+            try {
+                List<Map<String, Object>> specRows = root.jdbcTemplate().queryForList(
+                        "SELECT spec_markdown AS \"specMarkdown\" FROM kkumz_idea WHERE id = ? LIMIT 1",
+                        ideaId
+                );
+                if (!specRows.isEmpty() && specRows.get(0).get("specMarkdown") != null) {
+                    ideaSpecMarkdown = String.valueOf(specRows.get(0).get("specMarkdown"));
+                }
+            } catch (Exception ignored) {
+                ideaSpecMarkdown = "";
+            }
+        }
+        runtime.put("specMarkdown", ideaSpecMarkdown);
         runtime.put("products", List.of());
         runtime.put("categories", List.of());
         runtime.put("coupons", List.of());
@@ -202,7 +217,22 @@ class KkumzStorefrontRuntimeSupport {
         boolean hasLiveShopProducts = false;
         boolean hasLiveShopCategories = false;
         if (capabilities.commerceEnabled()) {
-            commerceData = loadCommerceData(shopSiteId, resolvedSlug);
+            try {
+                commerceData = loadCommerceData(shopSiteId, resolvedSlug);
+                runtime.put("commerceSyncStatus", "LIVE");
+            } catch (Exception commerceErr) {
+                log.warn("SyncShop 스토어 데이터 실시간 동기화 지연 (siteSlug={}, shopSiteId={}): {}",
+                        resolvedSlug, shopSiteId, commerceErr.getMessage());
+                commerceData = Map.of(
+                        "shopSiteId", shopSiteId != null ? shopSiteId : 0L,
+                        "products", List.of(),
+                        "banners", List.of(),
+                        "categories", List.of(),
+                        "coupons", List.of()
+                );
+                runtime.put("commerceSyncStatus", "DEGRADED");
+                runtime.put("commerceSyncWarning", "커머스 엔진 실시간 연결이 일시 지연되어 저장된 카탈로그 스냅샷을 표시합니다.");
+            }
             runtime.put("commerce", commerceData);
             List<Map<String, Object>> skuList = commerceData.get("skus") instanceof List<?> sl
                     ? castMapList(sl)
@@ -444,6 +474,16 @@ class KkumzStorefrontRuntimeSupport {
                 receiverName + " 고객님이 '" + productName + "' " + totalQty + "건(" + payAmount + "원) 주문을 생성했습니다.",
                 "/s/" + resolvedSlug
         );
+        long orderAmountKrw = payAmount instanceof Number n ? n.longValue() : 0L;
+        root.accessMeta().recordConversionEvent(
+                String.valueOf(site.get("id")),
+                site.get("ideaId") != null ? String.valueOf(site.get("ideaId")) : null,
+                resolvedSlug,
+                "ORDER_CREATED",
+                receiverName,
+                orderAmountKrw,
+                Map.of("orderSn", orderSn, "productName", productName, "quantity", totalQty)
+        );
         apiResult.put("shopSiteId", shopSiteId);
         apiResult.put("status", "PENDING_PAYMENT");
         apiResult.put("paymentRequired", true);
@@ -530,6 +570,16 @@ class KkumzStorefrontRuntimeSupport {
                 summaryProductName + " (" + confirmedPayAmount + "원) 결제가 완료되었습니다.",
                 "/s/" + resolvedSlug
         );
+        long paidAmountKrw = confirmedPayAmount instanceof Number n ? n.longValue() : 0L;
+        root.accessMeta().recordConversionEvent(
+                String.valueOf(site.get("id")),
+                site.get("ideaId") != null ? String.valueOf(site.get("ideaId")) : null,
+                resolvedSlug,
+                "ORDER_PAID",
+                "buyer",
+                paidAmountKrw,
+                Map.of("orderSn", orderSn, "productName", summaryProductName)
+        );
 
         Map<String, Object> res = new LinkedHashMap<>(shopConfirmed);
         res.put("orderSn", orderSn);
@@ -585,33 +635,44 @@ class KkumzStorefrontRuntimeSupport {
 
         SyncServiceApiClient apiClient = root.syncServiceApiClient();
         boolean useExternalCms = cmsSiteId != null && apiClient != null && apiClient.isCmsEnabled();
+        String submissionId = "fsub-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 14);
+        String formIdStr = req.getFormId() != null ? String.valueOf(req.getFormId()) : null;
         Map<String, Object> apiResult;
         if (useExternalCms) {
             apiResult = new LinkedHashMap<>(apiClient.submitCmsForm(cmsSiteId, resolvedSlug, payload));
             apiResult.put("cmsSiteId", cmsSiteId);
+            apiResult.putIfAbsent("submissionId", submissionId);
         } else {
-            String submissionId = "fsub-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 14);
-            String formIdStr = req.getFormId() != null ? String.valueOf(req.getFormId()) : null;
-            root.jdbcTemplate().update("""
-                    INSERT INTO kkumz_form_submission (
-                        id, site_id, site_slug, form_id, applicant_name, phone, option_value, message,
-                        extra_fields_json, privacy_agreed, status, submitted_at, updated_at
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, TRUE, 'RECEIVED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-                    """,
-                    submissionId,
-                    siteId,
-                    resolvedSlug,
-                    formIdStr,
-                    applicant,
-                    phone,
-                    req.getOptionValue() != null ? req.getOptionValue().trim() : null,
-                    req.getMessage() != null ? req.getMessage().trim() : null,
-                    toJson(payload)
-            );
             apiResult = new LinkedHashMap<>();
             apiResult.put("submissionId", submissionId);
             apiResult.put("storage", "KKUMZ_NATIVE");
         }
+        // SyncCMS 활성 시에도 워크스페이스 문의 접수함 및 멀티사이트 활성도 KPI 집계를 위해 로컬 원장에 함께 기록합니다.
+        root.jdbcTemplate().update("""
+                INSERT INTO kkumz_form_submission (
+                    id, site_id, site_slug, form_id, applicant_name, phone, option_value, message,
+                    extra_fields_json, privacy_agreed, status, submitted_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, TRUE, 'RECEIVED', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                """,
+                submissionId,
+                siteId,
+                resolvedSlug,
+                formIdStr,
+                applicant,
+                phone,
+                req.getOptionValue() != null ? req.getOptionValue().trim() : null,
+                req.getMessage() != null ? req.getMessage().trim() : null,
+                toJson(payload)
+        );
+        root.accessMeta().recordConversionEvent(
+                siteId,
+                site.get("ideaId") != null ? String.valueOf(site.get("ideaId")) : null,
+                resolvedSlug,
+                "FORM_SUBMITTED",
+                applicant,
+                0L,
+                Map.of("submissionId", submissionId, "optionValue", req.getOptionValue() != null ? req.getOptionValue().trim() : "")
+        );
 
         root.accessMeta().createNotification(
                 String.valueOf(site.get("ownerUsername")),

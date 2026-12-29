@@ -109,6 +109,15 @@
             <button
               type="button"
               class="secondary-btn"
+              data-testid="step5-git-pull-btn"
+              :disabled="busy || pullingGit || !activeSiteSlug"
+              @click="handlePullFromGit"
+            >
+              {{ pullingGit ? 'Pull 동기화 중...' : 'Git → WebIDE Pull 동기화' }}
+            </button>
+            <button
+              type="button"
+              class="secondary-btn"
               :disabled="busy || !activeSiteSlug"
               @click="handleDownloadSshKey"
             >
@@ -140,6 +149,15 @@
             </button>
           </template>
         </div>
+      </div>
+
+      <div
+        v-if="gitPullFeedback"
+        class="px-3.5 py-2 rounded-xl bg-indigo-50 border border-indigo-200 text-xs font-bold text-indigo-800 flex items-center justify-between gap-2"
+        data-testid="step5-git-pull-feedback"
+      >
+        <span>{{ gitPullFeedback }}</span>
+        <button type="button" class="underline shrink-0" @click="gitPullFeedback = ''">닫기</button>
       </div>
 
       <div v-if="showGitConfigForm || !gitRepoInfo" class="git-config-bar">
@@ -444,6 +462,27 @@ async function handleDownloadSshKey() {
 async function handleDownloadGitArchive() {
   if (!props.activeSiteSlug) return;
   await kkumzApi.downloadGitArchive(props.activeSiteSlug);
+}
+
+const pullingGit = ref(false);
+const gitPullFeedback = ref('');
+
+async function handlePullFromGit() {
+  if (!props.activeSiteSlug) return;
+  pullingGit.value = true;
+  gitPullFeedback.value = '';
+  try {
+    const res = await kkumzApi.pullSiteFromGitRepo(props.activeSiteSlug, {
+      branch: props.gitForm.defaultBranch || 'main',
+      githubPatToken: props.gitForm.githubPatToken || undefined,
+    });
+    gitPullFeedback.value = `Git Pull 완료 (v${res.activeVersion} · ${res.fileCount}개 파일 동기화)`;
+    emit('go-step', 5);
+  } catch (err: any) {
+    gitPullFeedback.value = err?.response?.data?.message || err?.message || 'Git Pull 동기화에 실패했습니다.';
+  } finally {
+    pullingGit.value = false;
+  }
 }
 
 function insertCommerceSdkSnippet() {

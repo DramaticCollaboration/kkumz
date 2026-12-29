@@ -62,11 +62,11 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
     );
 
     private static final Pattern PUBLIC_SITE_READ_PATTERN = Pattern.compile(
-            "^/api/v1/kkumz/sites/[^/]+/(runtime|comments|recruits|members|commerce/search|robots\\.txt|sitemap\\.xml)$"
+            "^/api/v1/kkumz/sites/[^/]+/(runtime|comments|recruits|members|readiness|team/recommendations|commerce/search|robots\\.txt|sitemap\\.xml)$"
     );
 
     private static final Pattern PUBLIC_SITE_INTERACTION_PATTERN = Pattern.compile(
-            "^/api/v1/kkumz/sites/[^/]+/(cms/form-submit|concierge|polls/vote|commerce/order|commerce/order/guest-lookup|commerce/payment/toss/confirm)$"
+            "^/api/v1/kkumz/sites/[^/]+/(cms/form-submit|concierge|polls/vote|commerce/order|commerce/order/guest-lookup|commerce/payment/toss/confirm|git/webhook)$"
     );
 
     private final KkumzSystemService systemService;

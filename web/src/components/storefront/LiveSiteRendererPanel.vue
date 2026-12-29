@@ -19,17 +19,41 @@
         <span
           class="inline-block px-3.5 py-1 rounded-full bg-amber-500/15 text-amber-300 border border-amber-400/30 text-xs font-extrabold tracking-wide"
         >
-          PRIVATE DRAFT ISOLATION · HTTP 403
+          {{ errorStatusCode === 404 ? 'SITE NOT FOUND · HTTP 404' : errorStatusCode >= 500 ? 'SERVICE UNAVAILABLE · HTTP ' + errorStatusCode : 'PRIVATE DRAFT ISOLATION · HTTP 403' }}
         </span>
         <h1 class="text-2xl font-extrabold text-white">
-          아직 배포되지 않았거나 비공개 상태인 사이트입니다
+          {{
+            errorStatusCode === 404
+              ? '요청하신 브랜드 사이트를 찾을 수 없습니다'
+              : errorStatusCode >= 500
+                ? '사이트를 불러오는 중 일시적인 오류가 발생했습니다'
+                : '아직 배포되지 않았거나 비공개 상태인 사이트입니다'
+          }}
         </h1>
         <p class="text-sm text-slate-300 leading-relaxed">
-          요청하신 <code class="px-2 py-0.5 rounded bg-slate-800 text-amber-200 font-mono">/s/{{ currentSlug }}</code>
-          사이트는 현재 소유자가 제작 중인 초안이거나 비공개 상태로 전환되어 있습니다.<br />
-          소유자가 스튜디오에서 사이트 배포를 완료한 이후에만 외부 방문자가 열람할 수 있습니다.
+          <template v-if="errorStatusCode === 404">
+            요청하신 <code class="px-2 py-0.5 rounded bg-slate-800 text-amber-200 font-mono">/s/{{ currentSlug }}</code>
+            경로에 등록된 사이트가 없습니다. 주소를 다시 확인하거나 쇼케이스 피드에서 공개 사이트를 둘러보세요.
+          </template>
+          <template v-else-if="errorStatusCode >= 500">
+            일시적인 서버 통신 지연으로 <code class="px-2 py-0.5 rounded bg-slate-800 text-amber-200 font-mono">/s/{{ currentSlug }}</code>
+            정보를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.
+          </template>
+          <template v-else>
+            요청하신 <code class="px-2 py-0.5 rounded bg-slate-800 text-amber-200 font-mono">/s/{{ currentSlug }}</code>
+            사이트는 현재 소유자가 제작 중인 초안이거나 비공개 상태로 전환되어 있습니다.<br />
+            소유자가 스튜디오에서 사이트 배포를 완료한 이후에만 외부 방문자가 열람할 수 있습니다.
+          </template>
         </p>
         <div class="pt-2 flex flex-wrap items-center justify-center gap-3">
+          <button
+            v-if="errorStatusCode >= 500"
+            type="button"
+            class="px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold transition"
+            @click="loadRuntime"
+          >
+            다시 시도
+          </button>
           <button
             type="button"
             class="px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold transition"
@@ -124,6 +148,7 @@ const router = useRouter();
 const resolvedFallbackSlug = ref('');
 const currentSlug = computed(() => (route.params.siteSlug as string) || resolvedFallbackSlug.value || '');
 const loading = ref(false);
+const errorStatusCode = ref(0);
 const runtime = ref<Record<string, any> | null>(null);
 const bespokeMode = computed(() => isBespokeRuntime(runtime.value));
 const accessBlocked = ref(false);
@@ -164,6 +189,7 @@ async function loadRuntime() {
   if (!currentSlug.value) return;
   loading.value = true;
   accessBlocked.value = false;
+  errorStatusCode.value = 0;
   orderResult.value = null;
   formSubmitResult.value = null;
   conciergeMessages.value = [];
@@ -174,8 +200,10 @@ async function loadRuntime() {
       const titleName = runtime.value.brandName || runtime.value.siteName || currentSlug.value;
       document.title = `${titleName} — Official Brand Site`;
     }
-  } catch {
+  } catch (err: any) {
     runtime.value = null;
+    const status = Number(err?.response?.status || err?.status || 0);
+    errorStatusCode.value = status >= 400 ? status : 403;
     accessBlocked.value = true;
   } finally {
     loading.value = false;

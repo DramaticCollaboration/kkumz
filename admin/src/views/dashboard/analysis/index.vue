@@ -131,9 +131,62 @@
           </div>
           <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1">
             <span>{{ t('appUi.k620e6a6f') }} {{ kpi.totalReports }}{{ t('appUi.kd202b4d7') }}</span>
-            <span :class="kpi.pendingReports > 0 ? 'text-rose-500 font-semibold' : 'text-slate-400'">
-              {{ kpi.pendingReports > 0 ? t('appUi.k348477d0') : t('appUi.k98b3a353') }}
+            <span :class="kpi.overduePendingReports > 0 || kpi.pendingReports > 0 ? 'text-rose-500 font-semibold' : 'text-slate-400'">
+              {{ kpi.overduePendingReports > 0 ? `SLA 초과 ${kpi.overduePendingReports}건` : kpi.pendingReports > 0 ? t('appUi.k348477d0') : t('appUi.k98b3a353') }}
             </span>
+          </div>
+        </Card>
+      </div>
+
+      <!-- 1-B. 5대 핵심 정량 KPI 목표 달성 현황 & 스튜디오 6단계 퍼널 -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <Card title="5대 핵심 KPI 목표 달성 현황" size="small" :loading="loading" class="lg:col-span-8 !rounded-xl shadow-xs">
+          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 py-1">
+            <div
+              v-for="item in benchmarkKpis"
+              :key="item.key"
+              class="p-3 rounded-xl border bg-slate-50/70 flex flex-col justify-between gap-2 cursor-pointer hover:border-indigo-300 transition-colors"
+              :class="item.met ? 'border-emerald-200/80' : 'border-amber-200/90'"
+              @click="go(item.route)"
+            >
+              <div class="flex items-center justify-between gap-1">
+                <span class="text-[11px] font-bold text-slate-600 truncate">{{ item.label }}</span>
+                <Tag :color="item.met ? 'success' : 'warning'" class="!m-0 !text-[10px] !px-1.5">
+                  {{ item.met ? '달성' : '개선 필요' }}
+                </Tag>
+              </div>
+              <div class="text-xl font-extrabold text-slate-900 tabular-nums">{{ item.displayValue }}</div>
+              <Progress
+                :percent="item.progressPercent"
+                :show-info="false"
+                :stroke-color="item.met ? '#10b981' : '#f59e0b'"
+                size="small"
+              />
+              <div class="text-[10px] text-slate-500 flex items-center justify-between gap-1">
+                <span>목표 {{ item.targetLabel }}</span>
+                <span class="truncate text-slate-400">{{ item.subText }}</span>
+              </div>
+            </div>
+          </div>
+        </Card>
+
+        <Card title="스튜디오 6단계 전환 퍼널" size="small" :loading="loading" class="lg:col-span-4 !rounded-xl shadow-xs">
+          <div class="space-y-2 py-0.5">
+            <div v-for="stepItem in studioFunnelItems" :key="stepItem.step" class="space-y-0.5">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-semibold text-slate-700">{{ stepItem.step }}단계 · {{ stepItem.label }}</span>
+                <span class="font-mono font-bold text-slate-800">{{ stepItem.count }}건 ({{ stepItem.rate }}%)</span>
+              </div>
+              <Progress
+                :percent="Math.min(100, Math.round(stepItem.rate))"
+                :show-info="false"
+                stroke-color="#4f46e5"
+                size="small"
+              />
+            </div>
+            <div v-if="!studioFunnelItems.length" class="py-6 text-center text-xs text-slate-400">
+              퍼널 데이터가 없습니다.
+            </div>
           </div>
         </Card>
       </div>
@@ -356,14 +409,109 @@
       aiHealedBuilds: Number(s.aiHealedBuilds ?? 0),
       openRecruits: Number(s.openRecruits ?? 0),
       activeTeamMembers: Number(s.activeTeamMembers ?? 0),
+      matchedActiveMembers: Number(s.matchedActiveMembers ?? 0),
+      totalRecruits: Number(s.totalRecruits ?? 0),
       pendingApplicants: Number(s.pendingApplicants ?? 0),
       totalAiPromptCalls: Number(s.totalAiPromptCalls ?? namingCount + logoCount + specCount),
       namingCount,
       logoCount,
       specCount,
       pendingReports,
+      overduePendingReports: Number(s.overduePendingReports ?? 0),
       totalReports,
+      studioConversionRate: Number(s.studioConversionRate ?? 0),
+      finalBuildSuccessRate: Number(s.finalBuildSuccessRate ?? s.buildSuccessRate ?? 100),
+      multisiteActivityRate: Number(s.multisiteActivityRate ?? 0),
+      monthlyActiveSites: Number(s.monthlyActiveSites ?? 0),
+      monthlyOrderCount: Number(s.monthlyOrderCount ?? 0),
+      monthlyFormCount: Number(s.monthlyFormCount ?? 0),
+      teamMatchingRate: Number(s.teamMatchingRate ?? 0),
+      avgModerationSlaHours: Number(s.avgModerationSlaHours ?? 0),
+      slaComplianceRate: Number(s.slaComplianceRate ?? 100),
     };
+  });
+
+  const FUNNEL_STEP_LABELS: Record<number, string> = {
+    1: '아이디어 입력',
+    2: '브랜드·로고',
+    3: '기능명세서',
+    4: '라이브 프리뷰',
+    5: '코드 편집',
+    6: '라이브 배포',
+  };
+
+  const studioFunnelItems = computed(() => {
+    const raw = summary.value?.studioFunnel;
+    if (!Array.isArray(raw)) return [];
+    return raw.map((item) => {
+      const step = Number(item.step || 1);
+      return {
+        step,
+        label: FUNNEL_STEP_LABELS[step] || `${step}단계`,
+        count: Number(item.count || 0),
+        rate: Number(item.rate || 0),
+      };
+    });
+  });
+
+  const benchmarkKpis = computed(() => {
+    const k = kpi.value;
+    const slaMet = k.overduePendingReports === 0 && k.avgModerationSlaHours <= 24;
+    const slaProgress = k.avgModerationSlaHours <= 0
+      ? (k.overduePendingReports === 0 ? 100 : 20)
+      : Math.max(0, Math.min(100, Math.round((24 / Math.max(k.avgModerationSlaHours, 1)) * 100)));
+    return [
+      {
+        key: 'conversion',
+        label: '스튜디오 전환율',
+        displayValue: `${k.studioConversionRate}%`,
+        targetLabel: '65% 이상',
+        subText: `${k.publishedIdeas}/${k.totalIdeas}건`,
+        progressPercent: Math.min(100, Math.round((k.studioConversionRate / 65) * 100)),
+        met: k.studioConversionRate >= 65,
+        route: '/studio/ideas',
+      },
+      {
+        key: 'build',
+        label: '빌드 안정성',
+        displayValue: `${k.finalBuildSuccessRate}%`,
+        targetLabel: '98% 이상',
+        subText: `자동 패치 ${k.aiHealedBuilds}건`,
+        progressPercent: Math.min(100, Math.round(k.finalBuildSuccessRate)),
+        met: k.finalBuildSuccessRate >= 98,
+        route: '/deployment/builds',
+      },
+      {
+        key: 'activity',
+        label: '멀티사이트 활성도',
+        displayValue: `${k.multisiteActivityRate}%`,
+        targetLabel: '50% 이상',
+        subText: `주문 ${k.monthlyOrderCount} · 폼 ${k.monthlyFormCount}`,
+        progressPercent: Math.min(100, Math.round((k.multisiteActivityRate / 50) * 100)),
+        met: k.multisiteActivityRate >= 50,
+        route: '/deployment/sites',
+      },
+      {
+        key: 'matching',
+        label: '팀빌딩 매칭률',
+        displayValue: `${k.teamMatchingRate}명`,
+        targetLabel: '1.5명/공고',
+        subText: `승인 ${k.matchedActiveMembers}명 / ${k.totalRecruits}건`,
+        progressPercent: Math.min(100, Math.round((k.teamMatchingRate / 1.5) * 100)),
+        met: k.teamMatchingRate >= 1.5,
+        route: '/community/projects',
+      },
+      {
+        key: 'sla',
+        label: '모더레이션 SLA',
+        displayValue: `${k.avgModerationSlaHours}시간`,
+        targetLabel: '24시간 이내',
+        subText: `준수율 ${k.slaComplianceRate}%`,
+        progressPercent: slaProgress,
+        met: slaMet,
+        route: '/community/moderation',
+      },
+    ];
   });
 
   function formatSiteType(type: string) {
@@ -393,38 +541,35 @@
   }
 
   function formatDeployMode(mode: string) {
-    switch (mode) {
-      case 'CUSTOM_BUNDLE':
-        return t('appUi.k8bb944fb');
-      case 'DYNAMIC_SDUI':
-        return t('appUi.k2f258cb1');
-      default:
-        return mode || t('appUi.k2f258cb1');
-    }
+    const normalized = String(mode || '').toUpperCase();
+    const labels: Record<string, string> = {
+      CUSTOM_BUNDLE: t('appUi.k8bb944fb'),
+      DYNAMIC_SDUI: t('appUi.k2f258cb1'),
+      BESPOKE_CODE_RUNTIME: '맞춤형 코드 런타임',
+    };
+    return labels[normalized] || t('appUi.k2f258cb1');
   }
 
   function formatBuildStatus(status: string) {
-    switch (status) {
-      case 'SUCCESS':
-        return t('appUi.k23b64411');
-      case 'FAILED':
-        return t('appUi.k732fe33a');
-      default:
-        return t('appUi.k0dae9079');
-    }
+    const normalized = String(status || '').toUpperCase();
+    const labels: Record<string, string> = {
+      SUCCESS: t('appUi.k23b64411'),
+      FAILED: t('appUi.k732fe33a'),
+    };
+    return labels[normalized] || t('appUi.k0dae9079');
   }
 
   function formatJobType(jobType: string) {
-    switch (jobType) {
-      case 'WEBIDE_BUNDLE_BUILD':
-        return t('appUi.k0778ffe0');
-      case 'CHAT_HOT_RELOAD':
-        return t('appUi.k1b709fa6');
-      case 'INITIAL_PROVISION':
-        return t('appUi.kb2ef704f');
-      default:
-        return jobType || t('appUi.kf56f8ff2');
-    }
+    const normalized = String(jobType || '').toUpperCase();
+    const labels: Record<string, string> = {
+      WEBIDE_BUNDLE_BUILD: t('appUi.k0778ffe0'),
+      CHAT_HOT_RELOAD: t('appUi.k1b709fa6'),
+      INITIAL_PROVISION: t('appUi.kb2ef704f'),
+      LIVE_RELEASE_DEPLOY: '라이브 배포',
+      AI_AUTO_HEAL_BUILD: 'AI 빌드 자동 패치',
+      GIT_PULL_SYNC: 'Git 동기화',
+    };
+    return labels[normalized] || t('appUi.kf56f8ff2');
   }
 
   function formatReportStatus(status: string) {

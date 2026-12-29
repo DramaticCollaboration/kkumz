@@ -416,6 +416,7 @@
 .step-labels strong {
   font-size: 13px;
   color: #0f172a;
+  white-space: nowrap;
 }
 .opt-badge {
   font-size: 10px;
@@ -424,6 +425,8 @@
   color: #64748b;
   padding: 1px 6px;
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .step-labels small {
   font-size: 11px;

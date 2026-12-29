@@ -2,6 +2,7 @@
 -- Kkumz (꿈즈) 도메인 전용 비즈니스 스키마 (02_schema_domain.sql)
 -- ============================================================================
 
+DROP TABLE IF EXISTS kkumz_site_conversion_event CASCADE;
 DROP TABLE IF EXISTS kkumz_poll_vote CASCADE;
 DROP TABLE IF EXISTS kkumz_form_submission CASCADE;
 DROP TABLE IF EXISTS kkumz_feature_catalog CASCADE;
@@ -122,6 +123,12 @@ CREATE TABLE kkumz_site (
     published_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
     deployed_url VARCHAR(255) NOT NULL,
     custom_domain VARCHAR(255),
+    custom_domain_status VARCHAR(32) NOT NULL DEFAULT 'UNCONFIGURED',
+    dns_cname_target VARCHAR(255) NOT NULL DEFAULT 'sites.kkumz.empasy.io',
+    dns_txt_token VARCHAR(128),
+    dns_verified_at TIMESTAMP WITH TIME ZONE,
+    ssl_status VARCHAR(32) NOT NULL DEFAULT 'NONE',
+    ssl_expires_at TIMESTAMP WITH TIME ZONE,
     is_featured BOOLEAN NOT NULL DEFAULT FALSE,
     visibility VARCHAR(32) NOT NULL DEFAULT 'PRIVATE',
     like_count INTEGER NOT NULL DEFAULT 0,
@@ -452,3 +459,20 @@ CREATE TABLE kkumz_poll_vote (
 
 CREATE INDEX idx_kkumz_poll_vote_site ON kkumz_poll_vote (site_id, poll_key, option_index);
 COMMENT ON TABLE kkumz_poll_vote IS 'Kkumz 멀티사이트 방문자 투표 영속 원장';
+
+-- 22. Kkumz 멀티사이트 전환·주문·리드·퍼널 텔레메트리 원장 (SyncInsight 연동 기반)
+CREATE TABLE kkumz_site_conversion_event (
+    id                  VARCHAR(64) PRIMARY KEY,
+    site_id             VARCHAR(64) REFERENCES kkumz_site(id) ON DELETE CASCADE,
+    idea_id             VARCHAR(64) REFERENCES kkumz_idea(id) ON DELETE CASCADE,
+    site_slug           VARCHAR(64),
+    event_type          VARCHAR(48) NOT NULL,
+    actor_username      VARCHAR(64),
+    amount_krw          BIGINT NOT NULL DEFAULT 0,
+    metadata_json       JSONB NOT NULL DEFAULT '{}'::jsonb,
+    occurred_at         TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_kkumz_conv_event_site_time ON kkumz_site_conversion_event (site_id, event_type, occurred_at DESC);
+CREATE INDEX idx_kkumz_conv_event_type_time ON kkumz_site_conversion_event (event_type, occurred_at DESC);
+COMMENT ON TABLE kkumz_site_conversion_event IS 'Kkumz 멀티사이트 전환·주문·리드·퍼널 텔레메트리 원장 (SyncInsight 연동 기반)';

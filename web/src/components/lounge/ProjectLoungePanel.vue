@@ -18,21 +18,37 @@
           {{ p.brandName }}
         </button>
       </div>
-      <div v-if="runtime" class="flex items-center gap-2">
+      <div v-if="runtime" class="flex items-center gap-2 shrink-0">
         <button
           v-if="runtime.canEdit"
-          class="kkumz-btn-secondary text-xs py-1.5"
+          type="button"
+          class="px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-extrabold whitespace-nowrap transition"
           @click="router.push(`/studio/${runtime.ideaId}`)"
         >
           AI 스튜디오 편집
         </button>
         <button
-          class="kkumz-btn-primary text-xs py-1.5"
+          type="button"
+          class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold whitespace-nowrap transition shadow-xs"
           @click="openLiveSiteInNewTab(runtime.siteSlug || '')"
         >
           라이브 사이트 방문
         </button>
       </div>
+    </div>
+
+    <div
+      v-if="loungeNotice"
+      class="px-4 py-3 rounded-2xl border text-xs font-bold flex items-center justify-between gap-2"
+      :class="
+        loungeNoticeType === 'error'
+          ? 'bg-rose-50 border-rose-200 text-rose-700'
+          : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+      "
+      data-testid="lounge-notice-banner"
+    >
+      <span>{{ loungeNotice }}</span>
+      <button type="button" class="underline shrink-0" @click="loungeNotice = ''">닫기</button>
     </div>
 
     <div v-if="loading" class="py-16 text-center text-sm font-bold text-slate-400">
@@ -98,6 +114,42 @@
               </button>
             </div>
 
+            <!-- 스마트 팀원 포지션 추천 -->
+            <div
+              v-if="runtime.canEdit && roleRecommendations.length > 0"
+              class="p-4 rounded-2xl bg-indigo-50/50 border border-indigo-200/80 space-y-2.5"
+              data-testid="lounge-role-recommendations"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <strong class="text-xs font-extrabold text-indigo-900">AI 팀빌딩 추천 포지션</strong>
+                <span class="text-[11px] text-indigo-600 font-semibold">클릭 1회로 맞춤 공고 초안 채우기</span>
+              </div>
+              <div class="grid grid-cols-1 md:grid-cols-2 gap-2">
+                <div
+                  v-for="rec in roleRecommendations.slice(0, 2)"
+                  :key="rec.positionRole"
+                  class="p-3 rounded-xl bg-white border border-indigo-100 flex flex-col justify-between gap-2"
+                >
+                  <div>
+                    <div class="flex items-center gap-1.5 mb-1">
+                      <span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold whitespace-nowrap shrink-0">
+                        {{ formatPositionRoleLabel(rec.positionRole) }}
+                      </span>
+                      <span class="text-[11px] font-bold text-slate-500">권한 {{ formatMemberRoleLabel(String(rec.recommendedMemberRole || '')) }}</span>
+                    </div>
+                    <p class="text-[11px] text-slate-600 m-0 leading-relaxed">{{ rec.reason }}</p>
+                  </div>
+                  <button
+                    type="button"
+                    class="self-start px-3 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-extrabold transition"
+                    @click="applyRoleRecommendation(rec)"
+                  >
+                    이 포지션 공고 채우기
+                  </button>
+                </div>
+              </div>
+            </div>
+
             <!-- 신규 모집 공고 등록 폼 -->
             <div
               v-if="runtime.canEdit && showNewRecruitForm"
@@ -145,15 +197,15 @@
                 :key="rec.id"
                 class="p-4 rounded-2xl border border-slate-200 hover:border-indigo-300 transition bg-slate-50/50 space-y-2.5"
               >
-                <div class="flex items-center justify-between">
-                  <div class="flex items-center gap-2">
-                    <span class="kkumz-badge bg-indigo-600 text-white">
+                <div class="flex items-start justify-between gap-2">
+                  <div class="flex items-center gap-2 min-w-0 flex-wrap">
+                    <span class="kkumz-badge bg-indigo-600 text-white whitespace-nowrap shrink-0">
                       {{ formatPositionRoleLabel(rec.positionRole) }}
                     </span>
-                    <span class="text-sm font-extrabold text-slate-900">{{ rec.title }}</span>
+                    <span class="text-sm font-extrabold text-slate-900 break-keep">{{ rec.title }}</span>
                   </div>
                   <span
-                    class="kkumz-badge"
+                    class="kkumz-badge whitespace-nowrap shrink-0"
                     :class="
                       rec.status === 'OPEN'
                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
@@ -191,12 +243,12 @@
               <div>
                 <h2 class="text-lg font-extrabold text-slate-900">팀 멤버 & 지원자 승인 관리</h2>
                 <p class="text-xs text-slate-500">
-                  합류한 팀원의 권한(오너 / 에디터 / 뷰어)을 설정하거나 지원자를 승인합니다.
+                  합류한 팀원의 역할 권한(오너 · 에디터 · 개발자 · 커머스 MD · 뷰어)을 설정하거나 지원자를 승인합니다.
                 </p>
               </div>
               <button
                 v-if="runtime.canEdit"
-                class="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold"
+                class="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-extrabold whitespace-nowrap shrink-0"
                 @click="showInviteForm = !showInviteForm"
               >
                 + 팀원 직접 초대
@@ -206,7 +258,7 @@
             <!-- 팀원 직접 초대 폼 -->
             <div
               v-if="runtime.canEdit && showInviteForm"
-              class="p-4 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 md:grid-cols-4 gap-2"
+              class="p-4 rounded-2xl bg-slate-50 border border-slate-200 grid grid-cols-1 md:grid-cols-5 gap-2"
             >
               <input
                 v-model="inviteForm.username"
@@ -220,9 +272,18 @@
                 placeholder="이름 / 닉네임"
                 class="kkumz-input text-xs py-2 bg-white"
               />
+              <select v-model="inviteForm.positionRole" class="kkumz-input text-xs py-2 bg-white">
+                <option value="FRONTEND">프론트엔드 개발</option>
+                <option value="MD">커머스 상품 MD</option>
+                <option value="DESIGNER">브랜드 디자이너</option>
+                <option value="MARKETER">그로스 마케터</option>
+                <option value="PLANNER">서비스 기획</option>
+              </select>
               <select v-model="inviteForm.memberRole" class="kkumz-input text-xs py-2 bg-white">
-                <option value="EDITOR">에디터 (공동 편집)</option>
-                <option value="VIEWER">뷰어 (열람 전용)</option>
+                <option value="EDITOR">에디터 · 공동 편집</option>
+                <option value="DEVELOPER">개발자 · WebIDE 권한</option>
+                <option value="MD">커머스 MD · 상품 운영</option>
+                <option value="VIEWER">뷰어 · 열람 전용</option>
               </select>
               <button class="kkumz-btn-primary text-xs py-2" @click="handleInviteMember">초대 발송</button>
             </div>
@@ -270,14 +331,24 @@
                   </span>
 
                   <template v-if="runtime.canEdit && (m.status === 'APPLIED' || m.status === 'INVITED' || m.status === 'PENDING')">
-                    <button
-                      class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-500"
-                      @click="handleMemberStatus(String(m.id || ''), 'ACTIVE', 'EDITOR')"
+                    <select
+                      :value="getApprovalRole(m)"
+                      class="px-2 py-1 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-700"
+                      @change="setApprovalRole(String(m.id || ''), ($event.target as HTMLSelectElement).value)"
                     >
-                      승인(에디터)
+                      <option value="EDITOR">에디터</option>
+                      <option value="DEVELOPER">개발자</option>
+                      <option value="MD">커머스 MD</option>
+                      <option value="VIEWER">뷰어</option>
+                    </select>
+                    <button
+                      class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-500 whitespace-nowrap"
+                      @click="handleMemberStatus(String(m.id || ''), 'ACTIVE', getApprovalRole(m))"
+                    >
+                      승인
                     </button>
                     <button
-                      class="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-300"
+                      class="px-2.5 py-1 rounded-lg bg-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-300 whitespace-nowrap"
                       @click="handleMemberStatus(String(m.id || ''), 'REJECTED')"
                     >
                       거절
@@ -294,8 +365,12 @@
           <div class="kkumz-card p-6 space-y-4">
             <h2 class="text-lg font-extrabold text-slate-900">서비스 기획 요약</h2>
             <pre
+              v-if="runtime.specMarkdown && String(runtime.specMarkdown).trim()"
               class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 whitespace-pre-wrap font-sans leading-relaxed max-h-60 overflow-y-auto"
             >{{ runtime.specMarkdown }}</pre>
+            <div v-else class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
+              등록된 서비스 기능명세서가 없습니다.
+            </div>
           </div>
 
           <!-- 커뮤니티 피드백 & 응원 댓글 -->
@@ -423,10 +498,9 @@
             class="kkumz-input text-xs bg-white"
           />
           <select v-model="reportForm.reasonCategory" class="kkumz-input text-xs bg-white">
-            <option value="SPAM">스팸 / 도배성 사이트</option>
-            <option value="PHISHING">피싱 / 사기 의심 커머스</option>
-            <option value="COPYRIGHT">상표권 / 디자인 도용</option>
-            <option value="INAPPROPRIATE">부적절한 콘텐츠</option>
+            <option value="SPAM_PROMOTION">스팸 및 불법 홍보</option>
+            <option value="COPYRIGHT_TRADEMARK">저작권·상표권 침해</option>
+            <option value="INFO_VERIFICATION">허위 채용·모집 정보</option>
           </select>
           <textarea
             v-model="reportForm.reasonDetail"
@@ -478,6 +552,42 @@ const runtime = ref<KkumzEntity | null>(null);
 const recruits = ref<KkumzEntity[]>([]);
 const members = ref<KkumzEntity[]>([]);
 const comments = ref<KkumzEntity[]>([]);
+const roleRecommendations = ref<KkumzEntity[]>([]);
+const approvalRoleSelections = ref<Record<string, string>>({});
+const loungeNotice = ref('');
+const loungeNoticeType = ref<'success' | 'error'>('success');
+
+function showNotice(msg: string, type: 'success' | 'error' = 'success') {
+  loungeNotice.value = msg;
+  loungeNoticeType.value = type;
+}
+
+function getApprovalRole(m: KkumzEntity): string {
+  const id = String(m.id || '');
+  if (id && approvalRoleSelections.value[id]) {
+    return approvalRoleSelections.value[id];
+  }
+  const preset = String(m.memberRole || '').toUpperCase();
+  if (['EDITOR', 'DEVELOPER', 'MD', 'VIEWER'].includes(preset)) {
+    return preset;
+  }
+  return 'EDITOR';
+}
+
+function setApprovalRole(memberId: string, role: string) {
+  if (!memberId) return;
+  approvalRoleSelections.value = { ...approvalRoleSelections.value, [memberId]: role };
+}
+
+function applyRoleRecommendation(rec: KkumzEntity) {
+  newRecruit.value.positionRole = String(rec.positionRole || 'FRONTEND');
+  newRecruit.value.title = String(rec.suggestedTitle || '');
+  newRecruit.value.description = String(rec.suggestedDescription || '');
+  newRecruit.value.skillsText = Array.isArray(rec.suggestedSkills)
+    ? rec.suggestedSkills.join(', ')
+    : '';
+  showNewRecruitForm.value = true;
+}
 
 const showNewRecruitForm = ref(false);
 const newRecruit = ref({
@@ -491,6 +601,7 @@ const showInviteForm = ref(false);
 const inviteForm = ref({
   username: '',
   displayName: '',
+  positionRole: 'FRONTEND',
   memberRole: 'EDITOR',
 });
 
@@ -511,7 +622,7 @@ const newComment = ref({
 const showReportModal = ref(false);
 const reportForm = ref({
   reporterUsername: '',
-  reasonCategory: 'SPAM',
+  reasonCategory: 'SPAM_PROMOTION',
   reasonDetail: '',
 });
 
@@ -524,9 +635,13 @@ function openLiveSiteInNewTab(slug: string) {
 function formatMemberRoleLabel(role?: string) {
   switch ((role || '').toUpperCase()) {
     case 'OWNER':
-      return '오너(창업자)';
+      return '오너';
     case 'EDITOR':
-      return '에디터(공동편집)';
+      return '에디터';
+    case 'DEVELOPER':
+      return '개발자';
+    case 'MD':
+      return '커머스 MD';
     case 'VIEWER':
       return '뷰어';
     default:
@@ -577,6 +692,12 @@ async function loadLoungeData() {
     recruits.value = data.recruits || [];
     members.value = data.teamMembers || [];
     comments.value = data.comments || [];
+    try {
+      const sId = String(siteInfo.id || data.siteId || siteInfo.siteId || currentSlug.value);
+      roleRecommendations.value = (await kkumzApi.getTeamRoleRecommendations(sId)) || [];
+    } catch {
+      roleRecommendations.value = [];
+    }
   } finally {
     loading.value = false;
   }
@@ -636,7 +757,7 @@ async function submitTeamApplication() {
   const applicantDisplayName =
     applyForm.value.displayName.trim() || kkumzAuth.user?.realname || applicantUsername;
   if (!applicantUsername || !applicantDisplayName) {
-    alert('지원자 아이디와 이름을 입력해 주세요.');
+    showNotice('지원자 아이디와 이름을 입력해 주세요.', 'error');
     return;
   }
   const siteId = String(runtime.value.siteId || '');
@@ -648,6 +769,7 @@ async function submitTeamApplication() {
     applicationMessage: applyForm.value.applicationMessage,
   });
   applyingRecruit.value = null;
+  showNotice('팀 포지션 지원이 접수되었습니다.');
 }
 
 async function handleInviteMember() {
@@ -657,12 +779,13 @@ async function handleInviteMember() {
     username: inviteForm.value.username,
     displayName: inviteForm.value.displayName || inviteForm.value.username,
     memberRole: inviteForm.value.memberRole,
-    positionRole: 'FRONTEND',
+    positionRole: inviteForm.value.positionRole || 'FRONTEND',
     message: '팀 오너 직접 초대',
   });
   inviteForm.value.username = '';
   inviteForm.value.displayName = '';
   showInviteForm.value = false;
+  showNotice('팀원 초대가 완료되었습니다.');
 }
 
 async function handleMemberStatus(memberId: string, status: string, memberRole?: string) {
@@ -673,6 +796,7 @@ async function handleMemberStatus(memberId: string, status: string, memberRole?:
     memberRole,
   });
   recruits.value = await kkumzApi.listSiteRecruits(siteId);
+  showNotice(status === 'ACTIVE' ? `팀원 합류가 승인되었습니다 (${formatMemberRoleLabel(memberRole)}).` : '지원이 반려 처리되었습니다.');
 }
 
 async function handleAddComment() {
@@ -702,7 +826,7 @@ async function submitReport() {
   const siteId = String(runtime.value.siteId || '');
   const reporter = reportForm.value.reporterUsername.trim() || kkumzAuth.user?.username || '';
   if (!reporter || !reportForm.value.reasonDetail.trim()) {
-    alert('신고자 아이디와 상세 사유를 입력해 주세요.');
+    showNotice('신고자 아이디와 상세 사유를 입력해 주세요.', 'error');
     return;
   }
   await kkumzApi.reportContent(siteId, {
@@ -714,7 +838,7 @@ async function submitReport() {
   });
   showReportModal.value = false;
   reportForm.value.reasonDetail = '';
-  alert('신고가 접수되었습니다. 운영팀 모더레이션 심사 후 조치됩니다.');
+  showNotice('신고가 접수되었습니다. 운영팀 모더레이션 큐에서 24시간 내 심사됩니다.');
 }
 
 watch(

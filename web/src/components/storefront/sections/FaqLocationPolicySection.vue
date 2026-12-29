@@ -64,7 +64,7 @@
             {{ copyOverrides.faqKicker || 'FREQUENTLY ASKED QUESTIONS' }}
           </span>
           <h2 class="sf-heading text-2xl font-bold" :style="{ color: 'var(--sf-ink)' }">
-            {{ copyOverrides.faqTitle || '자주 묻는 질문 (FAQ)' }}
+            {{ copyOverrides.faqTitle || '자주 묻는 질문' }}
           </h2>
         </div>
 

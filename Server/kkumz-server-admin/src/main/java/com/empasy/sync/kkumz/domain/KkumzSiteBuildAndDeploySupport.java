@@ -723,7 +723,7 @@ class KkumzSiteBuildAndDeploySupport {
         return getWebIdeFiles(siteSlug);
     }
 
-    private int nextReleaseVersion(String siteId, int currentActiveVer) {
+    int nextReleaseVersion(String siteId, int currentActiveVer) {
         Integer maxRelVer = root.jdbcTemplate().queryForObject(
                 "SELECT COALESCE(MAX(version_no), 0) FROM kkumz_site_release WHERE site_id = ?",
                 Integer.class, siteId
@@ -812,7 +812,17 @@ class KkumzSiteBuildAndDeploySupport {
             );
         }
 
-        if ("PRIVATE".equalsIgnoreCase(visibility)) {
+        String normalizedVisibility = (visibility != null && !visibility.isBlank())
+                ? visibility.trim().toUpperCase(Locale.ROOT)
+                : "PUBLIC";
+        if (!ALLOWED_SITE_VISIBILITIES.contains(normalizedVisibility)) {
+            normalizedVisibility = "PUBLIC";
+        }
+        String existingDomain = site.get("customDomain") != null ? String.valueOf(site.get("customDomain")).trim() : "";
+        String nextDomain = customDomain != null ? customDomain.trim() : "";
+        boolean domainChanged = !nextDomain.equalsIgnoreCase(existingDomain);
+
+        if ("PRIVATE".equals(normalizedVisibility)) {
             root.jdbcTemplate().update("""
                     UPDATE kkumz_site
                     SET deploy_mode = ?, visibility = 'PRIVATE', custom_domain = ?, active_version = ?,
@@ -833,32 +843,67 @@ class KkumzSiteBuildAndDeploySupport {
         } else {
             root.jdbcTemplate().update("""
                     UPDATE kkumz_site
-                    SET deploy_mode = ?, visibility = 'PUBLIC', custom_domain = ?, active_version = ?,
+                    SET deploy_mode = ?, visibility = ?, custom_domain = ?, active_version = ?,
                         published_version = ?, published_at = CURRENT_TIMESTAMP, status = 'ACTIVE', updated_at = CURRENT_TIMESTAMP
                     WHERE id = ?
                     """,
-                    deployMode, customDomain, finalVer, finalVer, siteId
+                    deployMode, normalizedVisibility, customDomain, finalVer, finalVer, siteId
             );
             if (ideaId != null && !ideaId.isBlank() && !"null".equalsIgnoreCase(ideaId)) {
                 root.jdbcTemplate().update("""
                         UPDATE kkumz_idea
-                        SET status = 'PUBLISHED', visibility = 'PUBLIC', current_step = 6, updated_at = CURRENT_TIMESTAMP
+                        SET status = 'PUBLISHED', visibility = ?, current_step = 6, updated_at = CURRENT_TIMESTAMP
                         WHERE id = ?
                         """,
-                        ideaId
+                        normalizedVisibility, ideaId
                 );
             }
+        }
+        if (domainChanged && !nextDomain.isBlank()) {
+            boolean managedSubdomain = nextDomain.toLowerCase(Locale.ROOT).endsWith(".kkumz.io");
+            root.jdbcTemplate().update("""
+                    UPDATE kkumz_site
+                    SET custom_domain_status = ?,
+                        dns_txt_token = COALESCE(dns_txt_token, ?),
+                        ssl_status = ?,
+                        dns_verified_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE NULL END,
+                        ssl_expires_at = CASE WHEN ? THEN CURRENT_TIMESTAMP + INTERVAL '90 days' ELSE NULL END
+                    WHERE id = ?
+                    """,
+                    managedSubdomain ? "VERIFIED" : "PENDING_DNS",
+                    "kkumz-verify-" + siteSlug,
+                    managedSubdomain ? "ACTIVE" : "PENDING",
+                    managedSubdomain,
+                    managedSubdomain,
+                    siteId
+            );
         }
 
         root.accessMeta().createNotification(
                 String.valueOf(site.get("ownerUsername")),
                 "BUILD_DONE",
-                site.get("siteName") + " v" + finalVer + ("PRIVATE".equalsIgnoreCase(visibility) ? " 비공개 전환 완료" : " 라이브 배포 완료"),
-                "PRIVATE".equalsIgnoreCase(visibility)
+                site.get("siteName") + " v" + finalVer + ("PRIVATE".equals(normalizedVisibility) ? " 비공개 전환 완료" : " 라이브 배포 완료"),
+                "PRIVATE".equals(normalizedVisibility)
                         ? "사이트가 비공개 초안 모드로 전환되어 외부 노출이 중지되었습니다."
-                        : "멀티사이트 런타임(/s/" + siteSlug + ")에 최신 릴리즈가 반영되었습니다.",
+                        : ("UNLISTED".equals(normalizedVisibility)
+                                ? "링크 보유자 전용 공개(/s/" + siteSlug + ")로 최신 릴리즈가 반영되었습니다."
+                                : "멀티사이트 런타임(/s/" + siteSlug + ")에 최신 릴리즈가 반영되었습니다."),
                 "/s/" + siteSlug
         );
+        if (!"PRIVATE".equals(normalizedVisibility)) {
+            String deployActor = (req != null && req.getUsername() != null && !req.getUsername().isBlank())
+                    ? req.getUsername().trim()
+                    : String.valueOf(site.getOrDefault("ownerUsername", "admin"));
+            root.accessMeta().recordConversionEvent(
+                    siteId,
+                    ideaId,
+                    siteSlug,
+                    "SITE_DEPLOYED",
+                    deployActor,
+                    0L,
+                    Map.of("deployMode", deployMode, "visibility", normalizedVisibility, "version", finalVer)
+            );
+        }
 
         return root.runtime().getSiteRuntime(siteSlug);
     }
@@ -967,7 +1012,7 @@ class KkumzSiteBuildAndDeploySupport {
             }
         }
 
-        int nextVer = currentVer + 1;
+        int nextVer = nextReleaseVersion(siteId, currentVer);
         String releaseId = "rel-" + siteId + "-v" + nextVer;
         String nowTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));
         long durationMs = Math.max(1L, (System.nanoTime() - startNs) / 1_000_000L);
@@ -1617,5 +1662,225 @@ class KkumzSiteBuildAndDeploySupport {
                 layout.put(flagKey, true);
             }
         }
+    }
+
+    private static final java.util.Set<String> ALLOWED_SITE_VISIBILITIES = java.util.Set.of("PUBLIC", "UNLISTED", "PRIVATE");
+
+    private static final java.util.regex.Pattern VALID_DOMAIN_PATTERN =
+            java.util.regex.Pattern.compile("^(?=.{4,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,63}$");
+
+    Map<String, Object> verifyCustomDomain(String siteIdOrSlug, VerifyCustomDomainRequest req) {
+        root.accessMeta().assertSiteEditable(siteIdOrSlug);
+        Map<String, Object> site = root.accessMeta().findSiteByIdOrSlug(siteIdOrSlug);
+        String siteId = String.valueOf(site.get("id"));
+        String siteSlug = String.valueOf(site.get("siteSlug"));
+        String rawDomain = (req != null && req.getCustomDomain() != null && !req.getCustomDomain().isBlank())
+                ? req.getCustomDomain().trim().toLowerCase(Locale.ROOT)
+                : (site.get("customDomain") != null ? String.valueOf(site.get("customDomain")).trim().toLowerCase(Locale.ROOT) : "");
+        if (rawDomain.isBlank()) {
+            throw new IllegalArgumentException("검증할 커스텀 도메인을 입력해 주세요.");
+        }
+        rawDomain = rawDomain.replaceFirst("^https?://", "").replaceFirst("/.*$", "");
+        if (!VALID_DOMAIN_PATTERN.matcher(rawDomain).matches()) {
+            throw new IllegalArgumentException("올바른 도메인 형식이 아닙니다: " + rawDomain);
+        }
+
+        String cnameTarget = site.get("dnsCnameTarget") != null && !String.valueOf(site.get("dnsCnameTarget")).isBlank()
+                ? String.valueOf(site.get("dnsCnameTarget")).trim()
+                : "sites.kkumz.empasy.io";
+        String txtToken = site.get("dnsTxtToken") != null && !String.valueOf(site.get("dnsTxtToken")).isBlank()
+                ? String.valueOf(site.get("dnsTxtToken")).trim()
+                : "kkumz-verify-" + siteSlug;
+
+        boolean verified = false;
+        String resolvedAddress = "";
+        String verifyMessage;
+
+        if (rawDomain.endsWith(".kkumz.io") || rawDomain.endsWith(".empasy.io")) {
+            verified = true;
+            resolvedAddress = cnameTarget;
+            verifyMessage = "관리형 서브도메인 DNS 및 와일드카드 SSL 인증서가 정상 확인되었습니다.";
+        } else {
+            try {
+                java.net.InetAddress[] addrs = java.net.InetAddress.getAllByName(rawDomain);
+                if (addrs != null && addrs.length > 0) {
+                    boolean allPublic = true;
+                    List<String> ipList = new ArrayList<>();
+                    for (java.net.InetAddress addr : addrs) {
+                        if (addr.isLoopbackAddress() || addr.isSiteLocalAddress() || addr.isAnyLocalAddress()) {
+                            allPublic = false;
+                        }
+                        ipList.add(addr.getHostAddress());
+                    }
+                    resolvedAddress = String.join(", ", ipList);
+                    if (allPublic) {
+                        verified = true;
+                        verifyMessage = "DNS 레코드(" + resolvedAddress + ") 확인 및 SSL 인증서 발급 준비가 완료되었습니다.";
+                    } else {
+                        verifyMessage = "사설 IP 또는 로컬 주소로 연결되어 있어 외부 DNS 검증에 실패했습니다.";
+                    }
+                } else {
+                    verifyMessage = "도메인 DNS 레코드가 아직 전파되지 않았습니다. CNAME과 TXT 레코드를 등록해 주세요.";
+                }
+            } catch (Exception dnsEx) {
+                verifyMessage = "도메인 DNS 조회 결과가 없습니다. CNAME(" + cnameTarget + ") 및 TXT(" + txtToken + ") 레코드를 등록한 뒤 다시 확인해 주세요.";
+            }
+        }
+
+        String nextDomainStatus = verified ? "VERIFIED" : "PENDING_DNS";
+        String nextSslStatus = verified ? "ACTIVE" : "PENDING";
+        root.jdbcTemplate().update("""
+                UPDATE kkumz_site
+                SET custom_domain = ?,
+                    custom_domain_status = ?,
+                    dns_cname_target = ?,
+                    dns_txt_token = ?,
+                    dns_verified_at = CASE WHEN ? THEN CURRENT_TIMESTAMP ELSE NULL END,
+                    ssl_status = ?,
+                    ssl_expires_at = CASE WHEN ? THEN CURRENT_TIMESTAMP + INTERVAL '90 days' ELSE NULL END,
+                    updated_at = CURRENT_TIMESTAMP
+                WHERE id = ?
+                """,
+                rawDomain, nextDomainStatus, cnameTarget, txtToken, verified, nextSslStatus, verified, siteId
+        );
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("siteSlug", siteSlug);
+        result.put("customDomain", rawDomain);
+        result.put("customDomainStatus", nextDomainStatus);
+        result.put("sslStatus", nextSslStatus);
+        result.put("verified", verified);
+        result.put("dnsCnameTarget", cnameTarget);
+        result.put("dnsTxtHost", "_kkumz-verify." + rawDomain);
+        result.put("dnsTxtToken", txtToken);
+        result.put("resolvedAddress", resolvedAddress);
+        result.put("message", verifyMessage);
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> getSiteLaunchReadiness(String siteIdOrSlug) {
+        root.accessMeta().assertSiteReadable(siteIdOrSlug);
+        Map<String, Object> site = root.accessMeta().findSiteByIdOrSlug(siteIdOrSlug);
+        String siteId = String.valueOf(site.get("id"));
+        String siteSlug = String.valueOf(site.get("siteSlug"));
+        String ideaId = site.get("ideaId") != null ? String.valueOf(site.get("ideaId")) : "";
+        String siteType = String.valueOf(site.getOrDefault("siteType", "COMMERCE")).toUpperCase(Locale.ROOT);
+        int activeVer = site.get("activeVersion") instanceof Number n ? n.intValue() : 1;
+
+        Map<String, Object> latestRel = root.accessMeta().getLatestRelease(siteId, activeVer);
+        Map<String, Object> layout = parseJsonObject(String.valueOf(latestRel.get("layoutSchemaJson")));
+        List<String> enabledFeatures = extractStringList(layout.get("enabledFeatures"));
+
+        String specMarkdown = "";
+        int screenCount = 0;
+        if (!ideaId.isBlank() && !"null".equalsIgnoreCase(ideaId)) {
+            List<Map<String, Object>> ideaRows = root.jdbcTemplate().queryForList(
+                    "SELECT spec_markdown AS \"specMarkdown\" FROM kkumz_idea WHERE id = ? LIMIT 1", ideaId);
+            if (!ideaRows.isEmpty() && ideaRows.get(0).get("specMarkdown") != null) {
+                specMarkdown = String.valueOf(ideaRows.get(0).get("specMarkdown")).trim();
+            }
+            Integer sc = root.jdbcTemplate().queryForObject(
+                    "SELECT COUNT(*) FROM kkumz_screen_spec WHERE idea_id = ?", Integer.class, ideaId);
+            screenCount = sc != null ? sc : 0;
+        }
+
+        int productCount = layout.get("customProducts") instanceof List<?> lp ? lp.size() : 0;
+        int articleCount = layout.get("customArticles") instanceof List<?> la ? la.size() : 0;
+        boolean hasBrandKit = site.get("siteName") != null && !String.valueOf(site.get("siteName")).isBlank()
+                && site.get("logoSvg") != null && String.valueOf(site.get("logoSvg")).contains("<svg");
+        boolean hasSpec = specMarkdown.length() >= 80 && screenCount >= 2;
+        boolean hasCoreContent = "CMS_SITE".equals(siteType)
+                ? (articleCount >= 1 || !enabledFeatures.isEmpty())
+                : (productCount >= 1 || site.get("shopSiteId") != null);
+        boolean hasLeadOrConcierge = !Boolean.FALSE.equals(layout.get("showAiConcierge"))
+                || !Boolean.FALSE.equals(layout.get("showCmsForm"));
+        boolean isPublished = root.accessMeta().isSiteLinkAccessible(site);
+        String domainStatus = String.valueOf(site.getOrDefault("customDomainStatus", "UNCONFIGURED"));
+        boolean hasVerifiedDomain = "VERIFIED".equalsIgnoreCase(domainStatus);
+
+        int monthlyOrders = 0;
+        int monthlyForms = 0;
+        try {
+            Integer ordCnt = root.jdbcTemplate().queryForObject("""
+                    SELECT COUNT(*) FROM kkumz_site_conversion_event
+                    WHERE site_id = ? AND event_type IN ('ORDER_CREATED', 'ORDER_PAID')
+                      AND occurred_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+                    """, Integer.class, siteId);
+            monthlyOrders = ordCnt != null ? ordCnt : 0;
+            Integer frmCnt = root.jdbcTemplate().queryForObject("""
+                    SELECT COUNT(*) FROM kkumz_form_submission
+                    WHERE site_id = ? AND submitted_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+                    """, Integer.class, siteId);
+            Integer evtFrmCnt = root.jdbcTemplate().queryForObject("""
+                    SELECT COUNT(*) FROM kkumz_site_conversion_event
+                    WHERE site_id = ? AND event_type = 'FORM_SUBMITTED'
+                      AND occurred_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+                    """, Integer.class, siteId);
+            monthlyForms = Math.max(frmCnt != null ? frmCnt : 0, evtFrmCnt != null ? evtFrmCnt : 0);
+        } catch (Exception ignored) {
+        }
+        boolean hasConversionActivity = (monthlyOrders + monthlyForms) > 0;
+
+        List<Map<String, Object>> checks = new ArrayList<>();
+        checks.add(buildReadinessCheck("BRAND_KIT", "브랜드명 및 벡터 로고 확정", hasBrandKit, 20,
+                hasBrandKit ? "브랜드명과 SVG 로고가 적용되었습니다." : "2단계에서 브랜드명과 로고를 확정해 주세요.", 2, "브랜드 편집"));
+        checks.add(buildReadinessCheck("SPEC_BLUEPRINT", "기능명세서 및 화면 블루프린트", hasSpec, 15,
+                hasSpec ? "명세서와 " + screenCount + "개 화면 설계가 준비되었습니다." : "3단계에서 기능명세서와 화면 설계를 보완해 주세요.", 3, "기획서 확인"));
+        checks.add(buildReadinessCheck("CORE_CONTENT", "실전 상품·아티클 콘텐츠 구성", hasCoreContent, 20,
+                hasCoreContent ? "상품 " + productCount + "건 · 아티클 " + articleCount + "건 구성 완료" : "4단계에서 상품 또는 브랜드 저널을 추가해 주세요.", 4, "콘텐츠 편집"));
+        checks.add(buildReadinessCheck("CONVERSION_WIDGET", "고객 문의 폼 · AI 컨시어지 활성", hasLeadOrConcierge, 15,
+                hasLeadOrConcierge ? "방문자 문의 접수 및 AI 상담 위젯이 활성화되어 있습니다." : "4단계에서 문의 폼 또는 AI 상담 기능을 켜 주세요.", 4, "전환 기능 설정"));
+        checks.add(buildReadinessCheck("LIVE_DEPLOY", "라이브 사이트 발행 완료", isPublished, 15,
+                isPublished ? "v" + activeVer + " 버전이 외부 방문자에게 정상 서비스 중입니다." : "6단계에서 라이브 배포를 실행해 사이트를 오픈해 주세요.", 6, "라이브 배포"));
+        checks.add(buildReadinessCheck("CUSTOM_DOMAIN_SSL", "커스텀 도메인 DNS · SSL 검증", hasVerifiedDomain, 15,
+                hasVerifiedDomain ? String.valueOf(site.get("customDomain")) + " 도메인 SSL 활성" : "6단계에서 커스텀 도메인 DNS/SSL 검증을 완료해 주세요.", 6, "도메인 검증"));
+
+        int score = 0;
+        for (Map<String, Object> c : checks) {
+            if (Boolean.TRUE.equals(c.get("passed"))) {
+                score += ((Number) c.get("weight")).intValue();
+            }
+        }
+        String grade = score >= 85 ? "READY_TO_SCALE" : (score >= 60 ? "LAUNCH_READY" : "NEEDS_POLISH");
+        String coachSummary = hasConversionActivity
+                ? "최근 30일간 실주문 " + monthlyOrders + "건 · 리드 폼 " + monthlyForms + "건이 발생하고 있습니다."
+                : "첫 고객 전환을 위해 쇼케이스 피드에 사이트를 공개하고 대표 상품·문의 폼을 최상단에 배치해 보세요.";
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("siteId", siteId);
+        result.put("siteSlug", siteSlug);
+        result.put("siteName", site.get("siteName"));
+        result.put("score", score);
+        result.put("grade", grade);
+        result.put("coachSummary", coachSummary);
+        result.put("checks", checks);
+        result.put("monthlyOrders", monthlyOrders);
+        result.put("monthlyForms", monthlyForms);
+        result.put("monthlyConversions", monthlyOrders + monthlyForms);
+        result.put("customDomain", site.get("customDomain"));
+        result.put("customDomainStatus", domainStatus);
+        result.put("sslStatus", site.getOrDefault("sslStatus", "NONE"));
+        return result;
+    }
+
+    private Map<String, Object> buildReadinessCheck(
+            String key,
+            String label,
+            boolean passed,
+            int weight,
+            String detail,
+            int targetStep,
+            String actionLabel
+    ) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("key", key);
+        item.put("label", label);
+        item.put("passed", passed);
+        item.put("weight", weight);
+        item.put("detail", detail);
+        item.put("targetStep", targetStep);
+        item.put("actionLabel", actionLabel);
+        return item;
     }
 }

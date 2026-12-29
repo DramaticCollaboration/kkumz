@@ -18,6 +18,12 @@
           <span class="selector-label">작업 프로젝트</span>
           <select :value="selectedIdeaId" :disabled="busy" aria-label="작업 프로젝트 선택" @change="onSelectChange">
             <option value="">+ 새 브랜드 아이디어 만들기</option>
+            <option
+              v-if="selectedIdeaId && !ideas.some((i) => i.id === selectedIdeaId)"
+              :value="selectedIdeaId"
+            >
+              {{ siteRuntime?.siteName || activeSiteSlug || selectedIdeaId }} · {{ formatSiteTypeLabel(siteRuntime?.siteType) }}
+            </option>
             <option v-for="item in ideas" :key="item.id" :value="item.id">
               {{ item.selectedBrandName || item.title }} · {{ formatSiteTypeLabel(item.siteType) }}
             </option>

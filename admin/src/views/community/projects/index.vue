@@ -1,5 +1,5 @@
 <template>
-  <div>
+  <PageWrapper dense contentFullHeight :contentBackground="false">
     <BasicTable @register="registerTable">
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'logoSvg'">
@@ -13,23 +13,50 @@
         <template v-else-if="column.key === 'recruits'">
           <div class="flex flex-wrap gap-1">
             <Tag v-for="rec in record.openRecruits || []" :key="rec.id">
-              {{ rec.positionRole }} ({{ rec.currentCount }}/{{ rec.headcount }})
+              {{ formatRecruitRole(rec.positionRole) }} ({{ rec.recruitedCount ?? rec.currentCount ?? 0 }}/{{ rec.headcount }})
             </Tag>
             <span v-if="!record.openRecruits?.length" class="text-xs text-slate-400">{{ t('appUi.k006b2b95') }}</span>
           </div>
         </template>
       </template>
     </BasicTable>
-  </div>
+  </PageWrapper>
 </template>
 
 <script lang="ts" setup>
+  import { ref, onMounted } from 'vue';
   import { Tag } from 'ant-design-vue';
+  import { PageWrapper } from '/@/components/Page';
   import { BasicTable, useTable } from '/@/components/Table';
+  import { initDictOptions } from '/@/utils/dict';
   import { getAdminProjectList } from '/@/api/kkumz';
   import { sanitizeSvgMarkup } from '/@/utils/sanitizeHtml';
   import { useI18n } from '/@/hooks/web/useI18n';
   const { t } = useI18n();
+
+  const roleDictMap = ref<Record<string, string>>({});
+
+  function formatRecruitRole(role?: string) {
+    const key = String(role || '').toUpperCase();
+    return roleDictMap.value[key] || role || '-';
+  }
+
+  onMounted(async () => {
+    try {
+      const items = await initDictOptions('kkumz_recruit_role');
+      if (Array.isArray(items)) {
+        const next: Record<string, string> = {};
+        for (const it of items) {
+          const val = String(it.value || it.itemValue || '').toUpperCase();
+          const txt = String(it.text || it.label || it.itemText || val);
+          if (val) next[val] = txt;
+        }
+        roleDictMap.value = next;
+      }
+    } catch {
+      // keep fallback
+    }
+  });
 
   const [registerTable] = useTable({
     title: t('appUi.k24455e49'),

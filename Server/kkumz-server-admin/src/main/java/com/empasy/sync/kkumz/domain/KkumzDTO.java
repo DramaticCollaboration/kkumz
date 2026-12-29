@@ -518,4 +518,37 @@ public class KkumzDTO {
         private String githubPatToken;
         private String username;
     }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class VerifyCustomDomainRequest {
+        private String customDomain;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class GitPullSyncRequest {
+        private String branch;
+        private String githubPatToken;
+        private String username;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class GitWebhookSyncRequest {
+        private String ref;
+        private String commitSha;
+        private String commitMessage;
+        private String pusher;
+        private List<Map<String, Object>> files;
+    }
 }

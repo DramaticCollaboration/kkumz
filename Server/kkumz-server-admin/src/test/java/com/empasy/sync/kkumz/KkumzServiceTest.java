@@ -1016,15 +1016,16 @@ class KkumzServiceTest {
         when(jdbcTemplate.queryForObject(contains("FROM kkumz_team_member"), eq(Integer.class), anyString(), anyString()))
                 .thenReturn(0);
 
-        // [시나리오 C] 소유자(soyeon.jeju)가 deploySite 실행 -> status='ACTIVE', visibility='PUBLIC', published_version=1로 전환
+        // [시나리오 C] 소유자(soyeon.jeju)가 deploySite 실행 -> status='ACTIVE', visibility=PUBLIC/UNLISTED, published_version=1로 전환
         doAnswer(inv -> {
+            String vis = inv.getArgument(2);
             siteState.put("status", "ACTIVE");
-            siteState.put("visibility", "PUBLIC");
+            siteState.put("visibility", vis);
             siteState.put("activeVersion", 1);
             siteState.put("publishedVersion", 1);
             return 1;
-        }).when(jdbcTemplate).update(contains("SET deploy_mode = ?, visibility = 'PUBLIC'"),
-                any(), any(), any(), any(), any());
+        }).when(jdbcTemplate).update(contains("SET deploy_mode = ?, visibility = ?"),
+                any(), any(), any(), any(), any(), any());
 
         String soyeonToken = KkumzSystemService.issueSignedToken("soyeon.jeju", List.of("ROLE_CREATOR"));
         String minjunToken = KkumzSystemService.issueSignedToken("minjun.maker", List.of("ROLE_CREATOR"));

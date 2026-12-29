@@ -2,6 +2,7 @@ import { defHttp } from '/@/utils/http/axios';
 
 export enum KkumzAdminApi {
   DashboardSummary = '/api/v1/kkumz/admin/dashboard/summary',
+  FunnelAnalytics = '/api/v1/kkumz/admin/analytics/funnel',
   Ideas = '/api/v1/kkumz/admin/ideas',
   Prompts = '/api/v1/kkumz/admin/prompts',
   Sites = '/api/v1/kkumz/admin/sites',
@@ -14,6 +15,9 @@ export enum KkumzAdminApi {
 // 1. 운영 종합 대시보드 KPI
 export const getDashboardSummary = () =>
   defHttp.get({ url: KkumzAdminApi.DashboardSummary });
+
+export const getAdminFunnelAnalytics = () =>
+  defHttp.get({ url: KkumzAdminApi.FunnelAnalytics });
 
 // 2. AI 스튜디오 관제 — 아이디어 & 명세서 관리
 export const getAdminIdeaList = (params?: Recordable) =>
@@ -59,6 +63,15 @@ export const updateAdminSiteStatus = (siteId: string, params: { status?: string;
 export const rollbackAdminSiteRelease = (siteSlug: string, versionNo: number) =>
   defHttp.post(
     { url: `/api/v1/kkumz/sites/${encodeURIComponent(siteSlug)}/rollback/${versionNo}` },
+    { successMessageMode: 'none' },
+  );
+
+export const verifyAdminSiteDomain = (siteSlug: string, customDomain?: string) =>
+  defHttp.post(
+    {
+      url: `/api/v1/kkumz/sites/${encodeURIComponent(siteSlug)}/domain/verify`,
+      params: { customDomain },
+    },
     { successMessageMode: 'none' },
   );
 
