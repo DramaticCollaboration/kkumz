@@ -199,7 +199,9 @@ INSERT INTO sys_dict (id, dict_name, dict_code, description, create_by, dict_nam
 ('dict-kkumz-030', '메시지 발송 채널', 'messageType', '테스트 알림 발송 대상 채널 코드', 'admin', '{"ko-KR":"메시지 발송 채널","en-US":"Message Delivery Channel"}'::jsonb),
 ('dict-kkumz-031', '사용자 계정 상태', 'user_status', '시스템 사용자 계정 정상/비활성 상태 코드', 'admin', '{"ko-KR":"사용자 계정 상태","en-US":"User Account Status"}'::jsonb),
 ('dict-kkumz-032', '성별 구분', 'sex', '사용자 성별 분류 코드', 'admin', '{"ko-KR":"성별 구분","en-US":"Gender"}'::jsonb),
-('dict-kkumz-033', '유효 상태', 'valid_status', '공통 유효/비활성 상태 구분 코드', 'admin', '{"ko-KR":"유효 상태","en-US":"Valid Status"}'::jsonb);
+('dict-kkumz-033', '유효 상태', 'valid_status', '공통 유효/비활성 상태 구분 코드', 'admin', '{"ko-KR":"유효 상태","en-US":"Valid Status"}'::jsonb),
+('dict-kkumz-034', 'AI 사전심사 심각도', 'kkumz_triage_severity', '커뮤니티 신고 AI 사전심사 위험 심각도 등급', 'admin', '{"ko-KR":"AI 사전심사 심각도","en-US":"AI Triage Severity"}'::jsonb),
+('dict-kkumz-035', 'AI 사전심사 권고 조치', 'kkumz_triage_action', '커뮤니티 신고 AI 사전심사 권고 처분 코드', 'admin', '{"ko-KR":"AI 사전심사 권고 조치","en-US":"AI Triage Recommended Action"}'::jsonb);
 
 INSERT INTO sys_dict_item (id, dict_id, item_text, item_value, description, sort_order, status, item_text_i18n) VALUES
 ('ditem-kkumz-1101', 'dict-kkumz-011', 'AI & LLM 엔진', 'AI_LLM', 'AI 모델 및 추론 타임아웃 설정', 1, 1, '{"ko-KR":"AI & LLM 엔진","en-US":"AI & LLM Engine"}'::jsonb),
@@ -289,7 +291,15 @@ INSERT INTO sys_dict_item (id, dict_id, item_text, item_value, description, sort
 ('ditem-kkumz-3201', 'dict-kkumz-032', '남성', '1', '남성', 1, 1, '{"ko-KR":"남성","en-US":"Male"}'::jsonb),
 ('ditem-kkumz-3202', 'dict-kkumz-032', '여성', '2', '여성', 2, 1, '{"ko-KR":"여성","en-US":"Female"}'::jsonb),
 ('ditem-kkumz-3301', 'dict-kkumz-033', '활성', '1', '활성', 1, 1, '{"ko-KR":"활성","en-US":"Active"}'::jsonb),
-('ditem-kkumz-3302', 'dict-kkumz-033', '비활성', '0', '비활성', 2, 1, '{"ko-KR":"비활성","en-US":"Inactive"}'::jsonb);
+('ditem-kkumz-3302', 'dict-kkumz-033', '비활성', '0', '비활성', 2, 1, '{"ko-KR":"비활성","en-US":"Inactive"}'::jsonb),
+('ditem-kkumz-3401', 'dict-kkumz-034', '치명', 'CRITICAL', '즉시 차단 및 긴급 심사가 필요한 치명적 위반', 1, 1, '{"ko-KR":"치명","en-US":"Critical"}'::jsonb),
+('ditem-kkumz-3402', 'dict-kkumz-034', '높음', 'HIGH', '우선 심사가 필요한 고위험 위반', 2, 1, '{"ko-KR":"높음","en-US":"High"}'::jsonb),
+('ditem-kkumz-3403', 'dict-kkumz-034', '보통', 'MEDIUM', '일반 정책 검토 대상 위반', 3, 1, '{"ko-KR":"보통","en-US":"Medium"}'::jsonb),
+('ditem-kkumz-3404', 'dict-kkumz-034', '낮음', 'LOW', '경미한 문의 또는 낮은 위험도', 4, 1, '{"ko-KR":"낮음","en-US":"Low"}'::jsonb),
+('ditem-kkumz-3501', 'dict-kkumz-035', '기각 · 이상 없음', 'DISMISS', '정책 위반 사항 없음으로 기각 권고', 1, 1, '{"ko-KR":"기각 · 이상 없음","en-US":"Dismiss"}'::jsonb),
+('ditem-kkumz-3502', 'dict-kkumz-035', '경고 조치', 'WARN', '운영자 경고 및 시정 요청 권고', 2, 1, '{"ko-KR":"경고 조치","en-US":"Warn"}'::jsonb),
+('ditem-kkumz-3503', 'dict-kkumz-035', '콘텐츠 숨김', 'HIDE_CONTENT', '위반 게시물·댓글 즉시 비공개 숨김 권고', 3, 1, '{"ko-KR":"콘텐츠 숨김","en-US":"Hide Content"}'::jsonb),
+('ditem-kkumz-3504', 'dict-kkumz-035', '사이트 정지 검토', 'REVIEW_FOR_SUSPENSION', '중대 위반으로 멀티사이트 정지 처분 검토 권고', 4, 1, '{"ko-KR":"사이트 정지 검토","en-US":"Review for Suspension"}'::jsonb);
 
 -- ============================================================================
 -- 시스템 통합 동적 환경설정 초기 시드 (sys_config)

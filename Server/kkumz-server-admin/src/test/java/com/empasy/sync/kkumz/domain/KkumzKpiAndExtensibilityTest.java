@@ -450,4 +450,67 @@ class KkumzKpiAndExtensibilityTest {
         assertTrue(names.contains("kkumz_agent_roster"));
         assertEquals(5, tools.size());
     }
+
+    @Test
+    @DisplayName("런칭 준비도 진단은 SyncShop 실상품 수와 SyncCMS 아티클 수를 정확히 집계해 0건 불일치를 방지한다")
+    void getSiteLaunchReadiness_countsLiveSyncShopProductsAndCmsArticles() {
+        SyncServiceApiClient mockApi = mock(SyncServiceApiClient.class);
+        service.setSyncServiceApiClient(mockApi);
+
+        Map<String, Object> site = new LinkedHashMap<>();
+        site.put("id", "site-live-cnt");
+        site.put("siteSlug", "desk-orbit");
+        site.put("ideaId", "idea-live-cnt");
+        site.put("siteName", "데스크 오빗");
+        site.put("siteType", "COMMERCE");
+        site.put("logoSvg", "<svg viewBox=\"0 0 40 40\"></svg>");
+        site.put("shopSiteId", 201L);
+        site.put("cmsSiteId", 301L);
+        site.put("activeVersion", 2);
+        site.put("publishedVersion", 2);
+        site.put("status", "ACTIVE");
+        site.put("visibility", "PUBLIC");
+        site.put("customDomain", "desk-orbit.kkumz.io");
+        site.put("customDomainStatus", "VERIFIED");
+        site.put("sslStatus", "ACTIVE");
+
+        Map<String, Object> rel = new LinkedHashMap<>();
+        rel.put("layoutSchemaJson", "{\"showAiConcierge\":true,\"showCmsForm\":true}");
+
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_site WHERE site_slug = ?"), eq("desk-orbit"), eq("desk-orbit")))
+                .thenReturn(List.of(site));
+        when(jdbcTemplate.queryForList(contains("WHERE site_id = ? AND version_no = ?"), eq("site-live-cnt"), eq(2)))
+                .thenReturn(List.of(rel));
+        when(jdbcTemplate.queryForList(contains("FROM kkumz_idea WHERE id = ?"), eq("idea-live-cnt")))
+                .thenReturn(List.of(Map.of("specMarkdown", "# 데스크 오빗 상세 기능명세서\n\n프리미엄 알루미늄 데스크테리어 커머스 플랫폼과 고객 맞춤 셋업 컨시어지, 실결제 및 배송 관리 기능을 정의합니다.")));
+        when(jdbcTemplate.queryForObject(contains("FROM kkumz_screen_spec WHERE idea_id = ?"), eq(Integer.class), eq("idea-live-cnt")))
+                .thenReturn(3);
+        when(jdbcTemplate.queryForObject(contains("ORDER_CREATED"), eq(Integer.class), eq("site-live-cnt")))
+                .thenReturn(2);
+        when(jdbcTemplate.queryForObject(contains("FROM kkumz_form_submission"), eq(Integer.class), eq("site-live-cnt")))
+                .thenReturn(1);
+        when(jdbcTemplate.queryForObject(contains("FORM_SUBMITTED"), eq(Integer.class), eq("site-live-cnt")))
+                .thenReturn(1);
+
+        when(mockApi.fetchShopBootstrap(201L, "desk-orbit")).thenReturn(Map.of(
+                "products", List.of(Map.of("id", 1), Map.of("id", 2), Map.of("id", 3))
+        ));
+        when(mockApi.isCmsEnabled()).thenReturn(true);
+        when(mockApi.fetchCmsBootstrap(301L, "desk-orbit")).thenReturn(Map.of(
+                "articles", List.of(Map.of("id", 10), Map.of("id", 11))
+        ));
+
+        Map<String, Object> readiness = service.getSiteLaunchReadiness("desk-orbit");
+
+        assertEquals(100, readiness.get("score"));
+        assertEquals(3, readiness.get("productCount"));
+        assertEquals(2, readiness.get("articleCount"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> checks = (List<Map<String, Object>>) readiness.get("checks");
+        Map<String, Object> coreCheck = checks.stream()
+                .filter(c -> "CORE_CONTENT".equals(c.get("key")))
+                .findFirst()
+                .orElseThrow();
+        assertEquals("상품 3건 · 아티클 2건 구성 완료", coreCheck.get("detail"));
+    }
 }

@@ -42,7 +42,7 @@
           </template>
           <template v-else-if="column.key === 'aiTriage'">
             <Tag v-if="record.aiTriage?.severity" :color="getSeverityColor(record.aiTriage.severity)">
-              {{ record.aiTriage.severity }}
+              {{ formatSeverityLabel(record.aiTriage.severity) }}
             </Tag>
             <span v-else class="text-xs text-slate-400">분석 대기</span>
           </template>
@@ -83,6 +83,7 @@
 
   const [registerModal, { openModal }] = useModal();
   const reasonDictMap = ref<Record<string, string>>({});
+  const severityDictMap = ref<Record<string, string>>({});
   const slaSummary = ref({
     avgHours: 0,
     pendingCount: 0,
@@ -115,6 +116,11 @@
     return SEVERITY_COLORS[String(sev || '').toUpperCase()] || 'default';
   }
 
+  function formatSeverityLabel(sev?: string) {
+    const key = String(sev || '').toUpperCase();
+    return severityDictMap.value[key] || sev || '-';
+  }
+
   function getSlaTagColor(slaStatus?: string) {
     return SLA_COLORS[String(slaStatus || '').toUpperCase()] || 'default';
   }
@@ -133,8 +139,9 @@
 
   async function loadMetadata() {
     try {
-      const [dictItems, s] = await Promise.all([
+      const [dictItems, severityItems, s] = await Promise.all([
         initDictOptions('kkumz_report_reason'),
+        initDictOptions('kkumz_triage_severity'),
         getDashboardSummary(),
       ]);
       if (Array.isArray(dictItems)) {
@@ -145,6 +152,15 @@
           if (val) next[val] = txt;
         }
         reasonDictMap.value = next;
+      }
+      if (Array.isArray(severityItems)) {
+        const nextSev: Record<string, string> = {};
+        for (const it of severityItems) {
+          const val = String(it.value || it.itemValue || '').toUpperCase();
+          const txt = String(it.text || it.label || it.itemText || val);
+          if (val) nextSev[val] = txt;
+        }
+        severityDictMap.value = nextSev;
       }
       if (s) {
         slaSummary.value = {
@@ -168,6 +184,7 @@
     showTableSetting: true,
     showIndexColumn: false,
     bordered: true,
+    scroll: { x: 1020 },
     formConfig: {
       labelWidth: 90,
       schemas: [
@@ -184,20 +201,20 @@
       ],
     },
     columns: [
-      { title: t('appUi.kb8bb19d8'), dataIndex: 'id', width: 115 },
-      { title: t('appUi.k55e1d4c0'), dataIndex: 'siteName', width: 135 },
-      { title: t('appUi.k40c5662e'), dataIndex: 'siteSlug', width: 120 },
-      { title: t('appUi.k95baa4f6'), dataIndex: 'reasonCategory', key: 'reasonCategory', width: 130 },
-      { title: t('appUi.kbcd6a5b7'), dataIndex: 'reasonDetail', width: 215, ellipsis: true },
-      { title: 'SLA 타이머', dataIndex: 'slaStatus', key: 'slaStatus', width: 115 },
-      { title: 'AI 사전심사', dataIndex: 'aiTriage', key: 'aiTriage', width: 100 },
-      { title: t('appUi.k4f5f63a0'), dataIndex: 'reporterUsername', width: 110 },
-      { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 100 },
+      { title: t('appUi.kb8bb19d8'), dataIndex: 'id', width: 105, ellipsis: true },
+      { title: t('appUi.k55e1d4c0'), dataIndex: 'siteName', width: 115, ellipsis: true },
+      { title: t('appUi.k40c5662e'), dataIndex: 'siteSlug', width: 110, defaultHidden: true },
+      { title: t('appUi.k95baa4f6'), dataIndex: 'reasonCategory', key: 'reasonCategory', width: 120 },
+      { title: t('appUi.kbcd6a5b7'), dataIndex: 'reasonDetail', width: 185, ellipsis: true },
+      { title: 'SLA 타이머', dataIndex: 'slaStatus', key: 'slaStatus', width: 102 },
+      { title: 'AI 사전심사', dataIndex: 'aiTriage', key: 'aiTriage', width: 84 },
+      { title: t('appUi.k4f5f63a0'), dataIndex: 'reporterUsername', width: 105, ellipsis: true },
+      { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 92 },
       { title: t('appUi.k9240fc60'), dataIndex: 'actionTaken', width: 180, defaultHidden: true },
       { title: t('appUi.kefe20c17'), dataIndex: 'createdAt', width: 150, defaultHidden: true },
     ],
     actionColumn: {
-      width: 115,
+      width: 105,
       title: t('appUi.k7e8360b9'),
       dataIndex: 'action',
       slots: { customRender: 'action' },
@@ -206,7 +223,12 @@
   });
 
   function handleResolve(record: Recordable) {
-    openModal(true, { record });
+    openModal(true, {
+      record: {
+        ...record,
+        reasonCategoryLabel: formatReasonCategory(record.reasonCategory),
+      },
+    });
   }
 
   function handleResolved() {

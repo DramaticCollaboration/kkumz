@@ -1787,12 +1787,54 @@ class KkumzSiteBuildAndDeploySupport {
 
         int productCount = layout.get("customProducts") instanceof List<?> lp ? lp.size() : 0;
         int articleCount = layout.get("customArticles") instanceof List<?> la ? la.size() : 0;
+        Long shopSiteId = site.get("shopSiteId") != null ? ((Number) site.get("shopSiteId")).longValue() : null;
+        Long cmsSiteId = site.get("cmsSiteId") != null ? ((Number) site.get("cmsSiteId")).longValue() : null;
+        SyncServiceApiClient apiClient = root.syncServiceApiClient();
+        if (apiClient != null) {
+            if (shopSiteId != null) {
+                try {
+                    Map<String, Object> shopBoot = apiClient.fetchShopBootstrap(shopSiteId, siteSlug);
+                    if (shopBoot != null && shopBoot.get("products") instanceof List<?> sp && !sp.isEmpty()) {
+                        productCount = sp.size();
+                    }
+                    if (articleCount == 0 && shopBoot != null && shopBoot.get("subjects") instanceof List<?> subj && !subj.isEmpty()) {
+                        articleCount = subj.size();
+                    }
+                } catch (Exception e) {
+                    log.debug("런칭 준비도 SyncShop 상품 수 조회 생략 (siteSlug={}): {}", siteSlug, e.getMessage());
+                }
+            }
+            if (cmsSiteId != null && apiClient.isCmsEnabled()) {
+                try {
+                    Map<String, Object> cmsBoot = apiClient.fetchCmsBootstrap(cmsSiteId, siteSlug);
+                    if (cmsBoot != null && cmsBoot.get("articles") instanceof List<?> ca && !ca.isEmpty()) {
+                        articleCount = ca.size();
+                    }
+                } catch (Exception e) {
+                    log.debug("런칭 준비도 SyncCMS 아티클 수 조회 생략 (siteSlug={}): {}", siteSlug, e.getMessage());
+                }
+            } else if (shopSiteId != null) {
+                try {
+                    Map<String, Object> shopCms = apiClient.fetchShopCmsContent(shopSiteId, siteSlug);
+                    if (shopCms != null && shopCms.get("articles") instanceof List<?> ca && !ca.isEmpty()) {
+                        articleCount = ca.size();
+                    }
+                } catch (Exception e) {
+                    log.debug("런칭 준비도 SyncShop 내장 CMS 아티클 수 조회 생략 (siteSlug={}): {}", siteSlug, e.getMessage());
+                }
+            }
+        }
         boolean hasBrandKit = site.get("siteName") != null && !String.valueOf(site.get("siteName")).isBlank()
                 && site.get("logoSvg") != null && String.valueOf(site.get("logoSvg")).contains("<svg");
         boolean hasSpec = specMarkdown.length() >= 80 && screenCount >= 2;
         boolean hasCoreContent = "CMS_SITE".equals(siteType)
                 ? (articleCount >= 1 || !enabledFeatures.isEmpty())
-                : (productCount >= 1 || site.get("shopSiteId") != null);
+                : (productCount >= 1 || articleCount >= 1 || shopSiteId != null);
+        String coreContentDetail = (productCount > 0 || articleCount > 0)
+                ? "상품 " + productCount + "건 · 아티클 " + articleCount + "건 구성 완료"
+                : (hasCoreContent
+                        ? "멀티사이트 엔진 연동 완료 — 4단계에서 대표 상품·아티클을 추가해 보세요."
+                        : "4단계에서 상품 또는 브랜드 저널을 추가해 주세요.");
         boolean hasLeadOrConcierge = !Boolean.FALSE.equals(layout.get("showAiConcierge"))
                 || !Boolean.FALSE.equals(layout.get("showCmsForm"));
         boolean isPublished = root.accessMeta().isSiteLinkAccessible(site);
@@ -1828,7 +1870,7 @@ class KkumzSiteBuildAndDeploySupport {
         checks.add(buildReadinessCheck("SPEC_BLUEPRINT", "기능명세서 및 화면 블루프린트", hasSpec, 15,
                 hasSpec ? "명세서와 " + screenCount + "개 화면 설계가 준비되었습니다." : "3단계에서 기능명세서와 화면 설계를 보완해 주세요.", 3, "기획서 확인"));
         checks.add(buildReadinessCheck("CORE_CONTENT", "실전 상품·아티클 콘텐츠 구성", hasCoreContent, 20,
-                hasCoreContent ? "상품 " + productCount + "건 · 아티클 " + articleCount + "건 구성 완료" : "4단계에서 상품 또는 브랜드 저널을 추가해 주세요.", 4, "콘텐츠 편집"));
+                coreContentDetail, 4, "콘텐츠 편집"));
         checks.add(buildReadinessCheck("CONVERSION_WIDGET", "고객 문의 폼 · AI 컨시어지 활성", hasLeadOrConcierge, 15,
                 hasLeadOrConcierge ? "방문자 문의 접수 및 AI 상담 위젯이 활성화되어 있습니다." : "4단계에서 문의 폼 또는 AI 상담 기능을 켜 주세요.", 4, "전환 기능 설정"));
         checks.add(buildReadinessCheck("LIVE_DEPLOY", "라이브 사이트 발행 완료", isPublished, 15,
@@ -1858,6 +1900,8 @@ class KkumzSiteBuildAndDeploySupport {
         result.put("monthlyOrders", monthlyOrders);
         result.put("monthlyForms", monthlyForms);
         result.put("monthlyConversions", monthlyOrders + monthlyForms);
+        result.put("productCount", productCount);
+        result.put("articleCount", articleCount);
         result.put("customDomain", site.get("customDomain"));
         result.put("customDomainStatus", domainStatus);
         result.put("sslStatus", site.getOrDefault("sslStatus", "NONE"));

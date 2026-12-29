@@ -20,8 +20,8 @@
         <div v-if="currentRecord.aiTriage" class="pt-1.5 border-t border-slate-200/80 space-y-1">
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-bold text-indigo-700">AI 사전심사 자문</span>
-            <Tag color="warning" class="!m-0">{{ currentRecord.aiTriage.severity || 'MEDIUM' }}</Tag>
-            <Tag color="blue" class="!m-0">권고: {{ currentRecord.aiTriage.recommendedAction || 'WARN' }}</Tag>
+            <Tag color="warning" class="!m-0">{{ formatSeverityLabel(currentRecord.aiTriage.severity) }}</Tag>
+            <Tag color="blue" class="!m-0">권고: {{ formatRecommendedAction(currentRecord.aiTriage.recommendedAction) }}</Tag>
             <span v-if="currentRecord.aiTriage.confidence != null" class="text-slate-500">
               신뢰도 {{ Math.round(Number(currentRecord.aiTriage.confidence) * 100) }}%
             </span>
@@ -38,10 +38,11 @@
 </template>
 
 <script lang="ts" setup>
-  import { ref } from 'vue';
+  import { ref, onMounted } from 'vue';
   import { Tag } from 'ant-design-vue';
   import { BasicModal, useModalInner } from '/@/components/Modal';
   import { BasicForm, useForm } from '/@/components/Form';
+  import { initDictOptions } from '/@/utils/dict';
   import { resolveModerationReport } from '/@/api/kkumz';
   import { useUserStore } from '/@/store/modules/user';
   import { useI18n } from '/@/hooks/web/useI18n';
@@ -51,6 +52,51 @@
   const userStore = useUserStore();
   const reportId = ref('');
   const currentRecord = ref<Recordable | null>(null);
+  const severityDictMap = ref<Record<string, string>>({});
+  const actionDictMap = ref<Record<string, string>>({});
+
+  async function loadTriageDicts() {
+    try {
+      const [sevItems, actItems] = await Promise.all([
+        initDictOptions('kkumz_triage_severity'),
+        initDictOptions('kkumz_triage_action'),
+      ]);
+      if (Array.isArray(sevItems)) {
+        const next: Record<string, string> = {};
+        for (const it of sevItems) {
+          const val = String(it.value || it.itemValue || '').toUpperCase();
+          const txt = String(it.text || it.label || it.itemText || val);
+          if (val) next[val] = txt;
+        }
+        severityDictMap.value = next;
+      }
+      if (Array.isArray(actItems)) {
+        const next: Record<string, string> = {};
+        for (const it of actItems) {
+          const val = String(it.value || it.itemValue || '').toUpperCase();
+          const txt = String(it.text || it.label || it.itemText || val);
+          if (val) next[val] = txt;
+        }
+        actionDictMap.value = next;
+      }
+    } catch {
+      // ignore dictionary load fallback
+    }
+  }
+
+  onMounted(() => {
+    loadTriageDicts();
+  });
+
+  function formatSeverityLabel(sev?: string) {
+    const key = String(sev || '').toUpperCase();
+    return severityDictMap.value[key] || sev || '-';
+  }
+
+  function formatRecommendedAction(act?: string) {
+    const key = String(act || '').toUpperCase();
+    return actionDictMap.value[key] || act || '-';
+  }
 
   const [registerForm, { resetFields, setFieldsValue, validate }] = useForm({
     labelWidth: 120,
@@ -115,7 +161,7 @@
       reportId.value = data.record.id;
       setFieldsValue({
         siteName: data.record.siteName || data.record.siteSlug,
-        reasonCategory: data.record.reasonCategory,
+        reasonCategory: data.record.reasonCategoryLabel || data.record.reasonCategory,
         reasonDetail: data.record.reasonDetail,
         status: data.record.status === 'PENDING' ? 'RESOLVED' : data.record.status,
         actionTaken: data.record.actionTaken || '',

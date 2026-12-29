@@ -98,16 +98,16 @@
         <div class="lg:col-span-7 space-y-6">
           <!-- 모집 중인 포지션 -->
           <div class="kkumz-card p-6 space-y-4">
-            <div class="flex items-center justify-between">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 class="text-lg font-extrabold text-slate-900">오픈된 팀원 모집 포지션</h2>
-                <p class="text-xs text-slate-500">
+                <p class="text-xs text-slate-500 mt-0.5">
                   함께 브랜드를 성장시킬 디자이너·개발자·마케터·공동창업자를 모집합니다.
                 </p>
               </div>
               <button
                 v-if="runtime.canEdit"
-                class="px-3.5 py-1.5 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-extrabold border border-indigo-200 hover:bg-indigo-100"
+                class="shrink-0 whitespace-nowrap self-start sm:self-auto px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-extrabold border border-indigo-200 hover:bg-indigo-100"
                 @click="showNewRecruitForm = !showNewRecruitForm"
               >
                 + 신규 모집 공고 등록
