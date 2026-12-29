@@ -494,7 +494,7 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       clarificationAnswers.value = {};
       preferredRenderTrack.value = '';
       if (route.params.ideaId) {
-        router.replace({ name: 'StudioView' }).catch(() => {});
+        router.replace({ name: 'StudioRootView' }).catch(() => {});
       }
       return;
     }
@@ -1389,13 +1389,18 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
         siteRuntime.value = null;
         accessDenied.value = false;
         activeStep.value = 1;
+        const querySiteType = String(route.query.siteType || '').trim().toUpperCase();
+        if (querySiteType === 'COMMERCE' || querySiteType === 'CMS_SITE' || querySiteType === 'HYBRID') {
+          formStep1.value.siteType = querySiteType;
+        }
       }
       if (String(route.query.fastTrack || '') === '1' && formStep1.value.promptText.trim()) {
         router
-          .replace({
-            name: 'StudioView',
-            params: selectedIdeaId.value ? { ideaId: selectedIdeaId.value } : undefined,
-          })
+          .replace(
+            selectedIdeaId.value
+              ? { name: 'StudioView', params: { ideaId: selectedIdeaId.value } }
+              : { name: 'StudioRootView' },
+          )
           .catch(() => {});
         await runOneClickAutoComplete();
       }

@@ -420,9 +420,16 @@ async function startStudioWithPrompt(fastTrack = false) {
   }
   if (!quickPrompt.value.trim()) {
     try {
+      const nextQuery: Record<string, string> = {};
+      if (quickSiteType.value) {
+        nextQuery.siteType = quickSiteType.value;
+      }
+      if (fastTrack) {
+        nextQuery.fastTrack = '1';
+      }
       await router.push({
-        name: 'StudioView',
-        query: fastTrack ? { fastTrack: '1' } : undefined,
+        name: 'StudioRootView',
+        query: Object.keys(nextQuery).length > 0 ? nextQuery : undefined,
       });
     } catch (err: unknown) {
       if (!isChunkLoadError(err)) {
@@ -443,11 +450,18 @@ async function startStudioWithPrompt(fastTrack = false) {
       siteType: quickSiteType.value,
       visibility: 'PUBLIC',
     });
-    await router.push({
-      name: 'StudioView',
-      params: { ideaId: created.id },
-      query: fastTrack ? { fastTrack: '1' } : undefined,
-    });
+    if (created?.id) {
+      await router.push({
+        name: 'StudioView',
+        params: { ideaId: String(created.id) },
+        query: fastTrack ? { fastTrack: '1' } : undefined,
+      });
+    } else {
+      await router.push({
+        name: 'StudioRootView',
+        query: fastTrack ? { fastTrack: '1' } : undefined,
+      });
+    }
   } catch (err: unknown) {
     if (isChunkLoadError(err) || kkumzAuth.authModalOpen) {
       return;
@@ -508,7 +522,11 @@ function openStudio(item: KkumzEntity) {
   if (!item.canEdit) {
     return;
   }
-  router.push({ name: 'StudioView', params: { ideaId: item.ideaId } });
+  if (item.ideaId) {
+    router.push({ name: 'StudioView', params: { ideaId: String(item.ideaId) } });
+  } else {
+    router.push({ name: 'StudioRootView' });
+  }
 }
 
 function openLounge(item: KkumzEntity) {
