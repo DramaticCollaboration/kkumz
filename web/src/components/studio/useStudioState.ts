@@ -518,8 +518,11 @@ export function useStudioState() {
     if (!siteSlug) return;
     const href = router.resolve({ name: 'LiveSiteRendererView', params: { siteSlug } }).href;
     if (typeof window !== 'undefined') {
-      const popup = window.open(href, '_blank', 'noopener,noreferrer');
-      if (popup) return;
+      const popup = window.open(href, '_blank');
+      if (popup) {
+        popup.opener = null;
+        return;
+      }
     }
     router.push({ name: 'LiveSiteRendererView', params: { siteSlug } });
   }
