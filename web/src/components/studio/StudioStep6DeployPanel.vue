@@ -12,6 +12,15 @@
       </div>
       <div class="header-btns" v-if="siteRuntime">
         <button
+          type="button"
+          class="secondary-btn"
+          data-testid="step6-go-lounge-btn"
+          :disabled="busy"
+          @click="router.push({ name: 'ProjectLoungeView', params: { siteSlug: siteRuntime.siteSlug || '' } })"
+        >
+          팀빌딩 라운지
+        </button>
+        <button
           v-if="siteRuntime.shopSiteId"
           type="button"
           class="secondary-btn"
@@ -40,7 +49,8 @@
         <div
           v-if="siteRuntime.logoSvg"
           class="preflight-logo"
-          v-html="renderLogoWithBrand(siteRuntime.logoSvg, siteRuntime.siteName, previewBrandName)"
+          :style="resolveLogoBackdropStyle(siteRuntime.logoSvg, siteRuntime.designTokens?.surface)"
+          v-html="sanitizeSvg(renderLogoWithBrand(siteRuntime.logoSvg, siteRuntime.siteName, previewBrandName))"
         ></div>
         <div class="preflight-meta">
           <strong>
@@ -332,9 +342,14 @@
 
 <script setup lang="ts">
 import { ref, watch, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
 import type { KkumzEntity } from '@/types/kkumz';
 import { formatDeployModeLabel, kkumzApi } from '@/api/kkumzApi';
+import { sanitizeSvg } from '@/utils/sanitizeHtml';
+import { resolveLogoBackdropStyle } from '@/utils/colorContrast';
 import { formatSiteTypeLabel, renderLogoWithBrand } from './studioFormatters';
+
+const router = useRouter();
 
 const props = defineProps<{
   busy: boolean;

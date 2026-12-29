@@ -559,10 +559,10 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
 
       syncCustomBrandFromSelection(detail);
 
-      const slug = detail.site?.siteSlug || detail.deployedSites?.[0]?.siteSlug || detail.selectedSiteSlug;
-      if (slug) {
+      const provisionedSlug = detail.site?.siteSlug || detail.deployedSites?.[0]?.siteSlug || '';
+      if (provisionedSlug) {
         try {
-          siteRuntime.value = (await kkumzApi.getSiteRuntime(slug)) as StudioEntity;
+          siteRuntime.value = (await kkumzApi.getSiteRuntime(provisionedSlug)) as StudioEntity;
           syncVisualFormFromRuntime(siteRuntime.value);
         } catch {
           siteRuntime.value = null;
@@ -642,7 +642,7 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
         const slug =
           recovered?.site?.siteSlug ||
           recovered?.deployedSites?.[0]?.siteSlug ||
-          recovered?.selectedSiteSlug;
+          '';
         if (slug) {
           const rt = (await kkumzApi.getSiteRuntime(slug)) as StudioEntity;
           if (rt && rt.siteSlug) {
@@ -1395,15 +1395,12 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
     }
     try {
       ideas.value = isAuthenticated.value ? (((await kkumzApi.listIdeas({ mineOnly: true })) || []) as StudioEntity[]) : [];
-      const targetId = routeIdeaId || String(ideas.value[0]?.id ?? '');
+      const startFresh = String(route.query.new || '') === '1';
+      const targetId = startFresh ? '' : (routeIdeaId || String(ideas.value[0]?.id ?? ''));
       if (targetId) {
         await onSelectIdea(targetId);
       } else {
-        selectedIdeaId.value = '';
-        currentIdea.value = null;
-        siteRuntime.value = null;
-        accessDenied.value = false;
-        activeStep.value = 1;
+        await onSelectIdea('', true);
         const querySiteType = String(route.query.siteType || '').trim().toUpperCase();
         if (querySiteType === 'COMMERCE' || querySiteType === 'CMS_SITE' || querySiteType === 'HYBRID') {
           formStep1.value.siteType = querySiteType;

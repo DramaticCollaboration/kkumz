@@ -96,7 +96,7 @@
           <button
             class="primary-cta"
             type="button"
-            @click="handleProtectedNav('/studio', '새 브랜드 아이디어를 만들고 내 사이트로 저장하려면 로그인해 주세요.')"
+            @click="handleProtectedNav('/studio?new=1', '새 브랜드 아이디어를 만들고 내 사이트로 저장하려면 로그인해 주세요.')"
           >
             + 새 아이디어 시작
           </button>
@@ -177,7 +177,7 @@
           <button
             class="primary-cta mobile-full-cta"
             type="button"
-            @click="mobileMenuOpen = false; handleProtectedNav('/studio', '새 브랜드 아이디어를 만들고 내 사이트로 저장하려면 로그인해 주세요.')"
+            @click="mobileMenuOpen = false; handleProtectedNav('/studio?new=1', '새 브랜드 아이디어를 만들고 내 사이트로 저장하려면 로그인해 주세요.')"
           >
             + 새 아이디어 시작
           </button>

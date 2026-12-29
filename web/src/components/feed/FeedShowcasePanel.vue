@@ -189,11 +189,16 @@
     <section v-else class="showcase-grid">
       <article v-for="item in feedItems" :key="item.id" class="showcase-card">
         <div
-          class="card-banner"
+          class="card-banner cursor-pointer"
+          :class="{ 'is-dark-banner': isDarkColor(item.designTokens?.surface) }"
           :style="{
             background: item.designTokens?.surface || '#f8fafc',
-            borderBottomColor: (item.designTokens?.primary || '#1e293b') + '15',
+            borderBottomColor: isDarkColor(item.designTokens?.surface)
+              ? 'rgba(255, 255, 255, 0.12)'
+              : (item.designTokens?.primary || '#1e293b') + '15',
           }"
+          title="라이브 사이트 열기"
+          @click="openLiveSite(item)"
         >
           <div class="banner-top">
             <div class="badge-row">
@@ -214,12 +219,18 @@
               {{ formatDeployModeLabel(item.deployMode) }}
             </span>
           </div>
-          <div class="logo-preview" v-html="sanitizeSvg(item.logoSvg)"></div>
+          <div
+            class="logo-preview rounded-xl px-3 py-1.5 inline-flex items-center border"
+            :style="resolveLogoBackdropStyle(item.logoSvg, item.designTokens?.surface)"
+            v-html="sanitizeSvg(item.logoSvg)"
+          ></div>
         </div>
 
         <div class="card-body">
           <div class="title-row">
-            <h2>{{ item.siteName }}</h2>
+            <h2 class="cursor-pointer hover:text-indigo-600 transition-colors" @click="openLiveSite(item)">
+              {{ item.siteName }}
+            </h2>
           </div>
           <p class="slogan">{{ item.brandSlogan }}</p>
 
@@ -326,6 +337,7 @@ import { onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { isChunkLoadError } from '@/router/chunkRecovery';
 import { sanitizeSvg } from '@/utils/sanitizeHtml';
+import { isDarkColor, resolveLogoBackdropStyle } from '@/utils/colorContrast';
 import {
   kkumzApi,
   kkumzAuth,
@@ -1205,6 +1217,11 @@ onMounted(() => {
   border: 1px solid rgba(226, 232, 240, 0.6);
   white-space: nowrap;
   flex-shrink: 0;
+}
+.card-banner.is-dark-banner .deploy-pill {
+  background: rgba(15, 23, 42, 0.78);
+  color: #f1f5f9;
+  border-color: rgba(255, 255, 255, 0.24);
 }
 .logo-preview {
   height: 44px;

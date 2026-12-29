@@ -43,9 +43,12 @@
 
     <div
       class="brand-kit-preview"
+      :class="{ 'is-dark-surface': isPreviewSurfaceDark }"
       :style="{
-        background: customBrandForm.colorPalette.surface || selectedLogoObj?.colorPalette?.surface || '#f8fafc',
-        borderColor: customBrandForm.colorPalette.primary || selectedLogoObj?.colorPalette?.primary || '#cbd5e1',
+        background: previewSurfaceHex,
+        borderColor: isPreviewSurfaceDark
+          ? 'rgba(148, 163, 184, 0.35)'
+          : (customBrandForm.colorPalette.primary || selectedLogoObj?.colorPalette?.primary || '#cbd5e1'),
       }"
     >
       <div class="kit-main-row">
@@ -62,7 +65,12 @@
             </button>
           </div>
           <div class="kit-brand-row">
-            <div v-if="previewLogoSvg" class="kit-logo" v-html="sanitizeSvg(previewLogoSvg)"></div>
+            <div
+              v-if="previewLogoSvg"
+              class="kit-logo"
+              :style="previewLogoBackdropStyle"
+              v-html="sanitizeSvg(previewLogoSvg)"
+            ></div>
             <div class="kit-info">
               <strong v-if="previewBrandName">{{ previewBrandName }}</strong>
               <strong v-else class="kit-pending-name">
@@ -105,16 +113,28 @@
               <small>배경색: {{ customBrandForm.colorPalette.surface }}</small>
             </label>
           </div>
-          <span
-            v-if="previewBrandName"
-            class="kit-sample-btn"
-            :style="{
-              background: customBrandForm.colorPalette.primary || '#4f46e5',
-              borderRadius: customBrandForm.colorPalette.radius || '12px',
-            }"
+          <button
+            v-if="previewBrandName && step2Tab === 'NAMES'"
+            type="button"
+            class="kit-sample-btn kit-action-btn"
+            data-testid="step2-preview-next-logos-btn"
+            :style="previewCtaStyle"
+            :disabled="busy"
+            @click="step2Tab = 'LOGOS'"
           >
-            {{ previewBrandName }} 둘러보기 →
-          </span>
+            다음: 로고 &amp; 컬러 선택 →
+          </button>
+          <button
+            v-else-if="previewBrandName"
+            type="button"
+            class="kit-sample-btn kit-action-btn"
+            data-testid="step2-preview-confirm-btn"
+            :style="previewCtaStyle"
+            :disabled="busy"
+            @click="emit('confirm-brand')"
+          >
+            {{ easyMode ? '이 브랜드로 사이트 만들기 →' : '브랜드 확정 · 3단계 이동 →' }}
+          </button>
         </div>
       </div>
 
@@ -346,7 +366,10 @@
           :class="{ selected: selectedLogoId === logo.id }"
           @click="emit('select-logo', logo)"
         >
-          <div class="svg-stage" :style="{ background: logo.colorPalette?.surface || '#f8fafc' }">
+          <div
+            class="svg-stage"
+            :style="resolveLogoBackdropStyle(renderLogoWithBrand(logo.svgCode, undefined, previewBrandName), logo.colorPalette?.surface)"
+          >
             <div class="svg-inner" v-html="sanitizeSvg(renderLogoWithBrand(logo.svgCode, undefined, previewBrandName))"></div>
           </div>
           <div class="logo-meta">
@@ -355,9 +378,13 @@
               <span v-if="selectedLogoId === logo.id" class="selected-pill">선택됨</span>
             </div>
             <div class="swatches" v-if="logo.colorPalette">
-              <span v-for="(hex, key) in logo.colorPalette" :key="key" class="swatch-item">
-                <i :style="{ background: String(hex) }"></i>
-                {{ hex }}
+              <span
+                v-for="sw in getColorSwatches(logo.colorPalette)"
+                :key="sw.key"
+                class="swatch-item"
+              >
+                <i :style="{ background: sw.hex }"></i>
+                {{ sw.hex }}
               </span>
             </div>
           </div>
@@ -386,11 +413,17 @@
 
 <script setup lang="ts">
 import type { KkumzEntity } from '@/types/kkumz';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { sanitizeSvg } from '@/utils/sanitizeHtml';
+import {
+  isDarkColor,
+  parseHexColor,
+  resolveAccessibleButtonStyle,
+  resolveLogoBackdropStyle,
+} from '@/utils/colorContrast';
 import { sanitizeBrandStoryText, renderLogoWithBrand } from './studioFormatters';
 
-defineProps<{
+const props = defineProps<{
   busy: boolean;
   assetUploading: boolean;
   easyMode: boolean;
@@ -435,6 +468,29 @@ const step2Tab = ref<'NAMES' | 'LOGOS'>('NAMES');
 const showBrandDirectEditor = ref(false);
 const showSvgCodeEditor = ref(false);
 const logoInputRef = ref<HTMLInputElement | null>(null);
+
+const previewSurfaceHex = computed(
+  () => props.customBrandForm.colorPalette.surface || props.selectedLogoObj?.colorPalette?.surface || '#f8fafc',
+);
+const isPreviewSurfaceDark = computed(() => isDarkColor(previewSurfaceHex.value));
+const previewLogoBackdropStyle = computed(() =>
+  resolveLogoBackdropStyle(props.previewLogoSvg, previewSurfaceHex.value),
+);
+const previewCtaStyle = computed(() =>
+  resolveAccessibleButtonStyle(
+    props.customBrandForm.colorPalette.primary || props.selectedLogoObj?.colorPalette?.primary,
+    props.customBrandForm.colorPalette.accent || props.selectedLogoObj?.colorPalette?.accent,
+    previewSurfaceHex.value,
+    props.customBrandForm.colorPalette.radius || '12px',
+  ),
+);
+
+function getColorSwatches(palette: Record<string, unknown> | undefined): Array<{ key: string; hex: string }> {
+  if (!palette) return [];
+  return Object.entries(palette)
+    .filter(([key, val]) => key !== 'radius' && Boolean(parseHexColor(val)))
+    .map(([key, val]) => ({ key, hex: String(val).trim() }));
+}
 
 function triggerLogoUpload() {
   logoInputRef.value?.click();

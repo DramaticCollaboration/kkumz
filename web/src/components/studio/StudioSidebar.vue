@@ -16,7 +16,12 @@
       </div>
 
       <div class="sidebar-brand" v-if="currentIdea && !compact">
-        <div v-if="previewLogoSvg" class="mini-logo" v-html="previewLogoSvg"></div>
+        <div
+          v-if="previewLogoSvg"
+          class="mini-logo"
+          :style="resolveLogoBackdropStyle(previewLogoSvg, brandSurfaceColor)"
+          v-html="sanitizeSvg(previewLogoSvg)"
+        ></div>
         <div class="mini-meta">
           <strong>{{ previewBrandName }}</strong>
           <span>{{ formatSiteTypeLabel(siteType || currentIdea.siteType) }}</span>
@@ -69,12 +74,15 @@
 
 <script setup lang="ts">
 import type { KkumzEntity } from '@/types/kkumz';
+import { sanitizeSvg } from '@/utils/sanitizeHtml';
+import { resolveLogoBackdropStyle } from '@/utils/colorContrast';
 import { formatSiteTypeLabel, type StudioStepMeta } from './studioFormatters';
 
 const props = defineProps<{
   currentIdea: KkumzEntity | null;
   previewLogoSvg: string;
   previewBrandName: string;
+  brandSurfaceColor?: string;
   siteType: string;
   easyMode: boolean;
   displayedSteps: StudioStepMeta[];

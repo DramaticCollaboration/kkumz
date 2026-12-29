@@ -104,6 +104,60 @@
         </div>
       </div>
 
+      <div
+        v-else-if="runtime.canEdit && showOwnerQuickBar"
+        class="w-full py-2 px-4 bg-slate-900/95 text-slate-100 border-b border-slate-800 text-xs"
+        data-testid="owner-live-quickbar"
+      >
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-2">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 font-extrabold text-[11px]">
+              라이브 운영 중 v{{ runtime.publishedVersion || runtime.activeVersion }}
+            </span>
+            <button
+              type="button"
+              class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-100 font-bold transition"
+              @click="router.push('/feed')"
+            >
+              ← 꿈즈 쇼케이스
+            </button>
+            <button
+              type="button"
+              class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-100 font-bold transition"
+              @click="router.push('/workspace')"
+            >
+              내 워크스페이스
+            </button>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              class="px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold transition"
+              data-testid="owner-live-edit-btn"
+              @click="goStudioDeploy"
+            >
+              스튜디오에서 편집
+            </button>
+            <button
+              type="button"
+              class="px-3 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-slate-100 font-bold transition"
+              data-testid="owner-live-lounge-btn"
+              @click="router.push({ name: 'ProjectLoungeView', params: { siteSlug: currentSlug } })"
+            >
+              팀빌딩 라운지
+            </button>
+            <button
+              type="button"
+              class="px-2 py-1 text-slate-400 hover:text-white font-semibold"
+              aria-label="운영 바 숨기기"
+              @click="showOwnerQuickBar = false"
+            >
+              숨기기
+            </button>
+          </div>
+        </div>
+      </div>
+
       <SandboxedCustomSiteFrame
         v-if="bespokeMode"
         :runtime="runtime"
@@ -127,6 +181,41 @@
         @vote-poll="handleVotePoll"
         @ask-concierge="handleAskConcierge"
       />
+
+      <!-- 꿈즈 생태계 순환 크레딧 바 (방문자·크리에이터 복귀 동선 보장) -->
+      <div
+        class="w-full py-3 px-4 bg-slate-950 text-slate-300 border-t border-slate-800 text-xs"
+        data-testid="kkumz-ecosystem-footer-bar"
+      >
+        <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+          <span class="font-semibold text-slate-400">
+            이 브랜드 사이트는 <strong class="text-white">꿈즈 Kkumz</strong> AI 브랜드 스튜디오로 제작되었습니다.
+          </span>
+          <div class="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              class="text-slate-200 hover:text-white font-bold underline-offset-4 hover:underline"
+              @click="router.push('/feed')"
+            >
+              쇼케이스 둘러보기
+            </button>
+            <button
+              type="button"
+              class="text-slate-200 hover:text-white font-bold underline-offset-4 hover:underline"
+              @click="router.push({ name: 'ProjectLoungeView', params: { siteSlug: currentSlug } })"
+            >
+              팀빌딩 라운지
+            </button>
+            <button
+              type="button"
+              class="px-3 py-1 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold transition"
+              @click="router.push('/studio?new=1')"
+            >
+              나도 1분 만에 사이트 만들기 →
+            </button>
+          </div>
+        </div>
+      </div>
     </template>
   </div>
 </template>
@@ -152,6 +241,7 @@ const errorStatusCode = ref(0);
 const runtime = ref<Record<string, any> | null>(null);
 const bespokeMode = computed(() => isBespokeRuntime(runtime.value));
 const accessBlocked = ref(false);
+const showOwnerQuickBar = ref(true);
 
 const placingOrder = ref(false);
 const orderResult = ref<Record<string, any> | null>(null);
@@ -323,8 +413,9 @@ async function handleCheckout(payload: {
 async function handleVotePoll(payload: { pollKey: string; optionIndex: number; optionLabel: string }) {
   if (!currentSlug.value) return;
   try {
-    const res = await kkumzApi.voteSitePoll(currentSlug.value, payload);
-    const updatedCounts = res?.results?.counts || res?.counts;
+    const res = (await kkumzApi.voteSitePoll(currentSlug.value, payload)) as KkumzRecord;
+    const nestedResults = res?.results as KkumzRecord | undefined;
+    const updatedCounts = (nestedResults?.counts || res?.counts) as Record<string, number> | undefined;
     if (runtime.value && updatedCounts) {
       const existing = (runtime.value.pollResults || {}) as Record<string, Record<string, number>>;
       runtime.value = {

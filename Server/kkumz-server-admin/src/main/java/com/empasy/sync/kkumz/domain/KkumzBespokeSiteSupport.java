@@ -1,7 +1,6 @@
 package com.empasy.sync.kkumz.domain;
 
 import com.empasy.sync.core.security.CanonicalPathValidator;
-import io.agentscope.core.tool.Toolkit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
@@ -220,38 +219,32 @@ class KkumzBespokeSiteSupport {
         variables.put("siteType", siteType != null ? siteType : "HYBRID");
         variables.put("logoSvg", logoSvg != null ? logoSvg : "");
         variables.put("promptText", (promptText != null ? promptText : "")
-                + "\n[런타임 연동] 커머스 상품 목록·장바구니·주문·결제·배송비·사업자정보는 window.KkumzCommerce (products.list, cart.add, checkout.start, legal.getBusinessInfo)와 동적 연동하고, 응답 JSON이 잘리지 않도록 간결·완결된 index.html, styles.css, app.js 3개 파일만 반환하십시오.");
+                + "\n[런타임 연동 및 간결성 제약] 커머스 상품 목록·장바구니·주문·결제·배송비·사업자정보는 window.KkumzCommerce (products.list, cart.add, checkout.start, legal.getBusinessInfo)와 동적 연동하고, 응답 JSON이 토큰 한도로 절단되지 않도록 index.html(120줄 이내), styles.css(140줄 이내), app.js(120줄 이내) 3개 파일만 간결하고 완결된 단일 JSON 배열로 반환하십시오.");
         variables.put("intakePlanJson", toJson(intakePlan));
         variables.put("availableImagesJson", toJson(availableImages));
         variables.put("seedDataJson", toJson(seedData));
 
-        Toolkit toolkit = new Toolkit();
-        toolkit.registerTool(new KkumzAgentTools(root, root.intakeAgent().urlFetcher(), ideaId, promptText));
-
         KkumzAiGatewayService gateway = root.ensureAiGateway();
         List<Map<String, Object>> files;
         try {
-            String raw = gateway.executeAutonomousAgentWithTools(
+            String raw = gateway.executeStagePrompt(
                     "BESPOKE_CODE_BUILDER",
-                    ideaId,
                     variables,
-                    toolkit,
-                    gateway.resolveStageTimeout(150L),
-                    16384,
-                    5
+                    gateway.resolveStageTimeout(75L),
+                    12000
             );
             files = parseAiJsonArray(raw, "BESPOKE_CODE_BUILDER");
         } catch (IllegalStateException firstErr) {
-            log.warn("[KkumzBespokeSiteSupport] 1차 코드 번들 JSON 파싱 실패(잘림 등) -> 간결 완결형 2차 재시도 (ideaId={}): {}",
+            log.warn("[KkumzBespokeSiteSupport] 1차 코드 번들 생성 실패(잘림/지연 등) -> 초간결 완결형 2차 재시도 (ideaId={}): {}",
                     ideaId, firstErr.getMessage());
             Map<String, String> compactVars = new LinkedHashMap<>(variables);
             compactVars.put("promptText", (promptText != null ? promptText : "")
-                    + "\n[필수 제약] 이전 출력이 토큰 한도로 중간 절단되었습니다. 각 파일(index.html, styles.css, app.js)을 핵심 구조와 window.KkumzCommerce 실전 연동 위주로 간결하게 작성하여 반드시 닫히는 ']'까지 완전한 단일 JSON 배열로 끝맺으십시오.");
+                    + "\n[필수 제약] 이전 출력이 중간 절단되었거나 지연되었습니다. 각 파일(index.html 80줄 이내, styles.css 90줄 이내, app.js 80줄 이내)을 핵심 섹션과 window.KkumzRuntime/KkumzCommerce 연동 위주로 초간결하게 작성하여 반드시 닫히는 ']'까지 완전한 단일 JSON 배열로 끝맺으십시오.");
             String retryRaw = gateway.executeStagePrompt(
                     "BESPOKE_CODE_BUILDER",
                     compactVars,
-                    gateway.resolveStageTimeout(150L),
-                    16384
+                    gateway.resolveStageTimeout(60L),
+                    10000
             );
             files = parseAiJsonArray(retryRaw, "BESPOKE_CODE_BUILDER");
         }

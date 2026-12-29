@@ -8,6 +8,7 @@
       :active-site-slug="activeSiteSlug"
       :site-runtime="siteRuntime"
       @go-feed="router.push('/feed')"
+      @go-workspace="router.push('/workspace')"
       @select-idea="onSelectIdea"
       @set-mode="setStudioMode"
       @open-live-site="openLiveSiteBySlug"
@@ -34,6 +35,7 @@
         :current-idea="currentIdea"
         :preview-logo-svg="previewLogoSvg"
         :preview-brand-name="previewBrandName"
+        :brand-surface-color="customBrandForm.colorPalette.surface"
         :site-type="formStep1.siteType"
         :easy-mode="easyMode"
         :displayed-steps="displayedSteps"
@@ -715,6 +717,14 @@
                 @click="copyLiveSiteUrl"
               >
                 사이트 주소 복사
+              </button>
+              <button
+                type="button"
+                class="secondary-btn"
+                data-testid="celebration-go-lounge-btn"
+                @click="router.push({ name: 'ProjectLoungeView', params: { siteSlug: siteRuntime.siteSlug || '' } })"
+              >
+                팀빌딩 라운지 열기
               </button>
               <button
                 type="button"

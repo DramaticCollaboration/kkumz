@@ -3,7 +3,11 @@
     <BasicTable @register="registerTable">
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'logoSvg'">
-          <div class="w-24 h-9 rounded bg-slate-50 border border-slate-200 flex items-center justify-center p-1 overflow-hidden mx-auto" v-html="sanitizeSvgMarkup(record.logoSvg)"></div>
+          <div
+            class="w-24 h-9 rounded border flex items-center justify-center p-1 overflow-hidden mx-auto"
+            :class="svgNeedsDarkBackdrop(record.logoSvg) ? 'bg-slate-900 border-slate-700' : 'bg-slate-50 border-slate-200'"
+            v-html="sanitizeSvgMarkup(record.logoSvg)"
+          ></div>
         </template>
         <template v-else-if="column.key === 'siteSlug'">
           <span class="font-mono text-xs font-bold text-slate-700">/s/{{ record.siteSlug }}</span>
@@ -73,7 +77,7 @@
   import { BasicTable, useTable, TableAction } from '/@/components/Table';
   import { useMessage } from '/@/hooks/web/useMessage';
   import { getAdminSiteList, updateAdminSiteStatus, rollbackAdminSiteRelease, verifyAdminSiteDomain } from '/@/api/kkumz';
-  import { sanitizeSvgMarkup } from '/@/utils/sanitizeHtml';
+  import { sanitizeSvgMarkup, svgNeedsDarkBackdrop } from '/@/utils/sanitizeHtml';
   import { useI18n } from '/@/hooks/web/useI18n';
   const { t } = useI18n();
 

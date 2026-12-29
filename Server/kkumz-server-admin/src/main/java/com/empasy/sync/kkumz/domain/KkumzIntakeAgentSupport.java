@@ -29,6 +29,19 @@ class KkumzIntakeAgentSupport {
     private static final Set<String> VALID_RENDER_TRACKS = Set.of("DYNAMIC_SDUI", "BESPOKE_CODE_RUNTIME");
     private static final Set<String> VALID_BRAND_POLICIES = Set.of("GENERATE_ORIGINAL", "KEEP_EXPLICIT", "RENEW_OWN");
     private static final Set<String> VALID_SITE_TYPES = Set.of("COMMERCE", "CMS_SITE", "HYBRID");
+    private static final Set<String> BESPOKE_INPUT_CATEGORIES = Set.of(
+            "DETAILED_DESIGN_SPEC",
+            "DESIGN_MOCKUP_UPLOAD",
+            "HTML_TEMPLATE_IMPORT",
+            "REFERENCE_URL_BENCHMARK",
+            "MULTI_URL_BENCHMARK"
+    );
+    private static final Set<String> BESPOKE_DESIGN_SOURCES = Set.of(
+            "PROMPT_SPEC",
+            "DESIGN_MOCKUP",
+            "HTML_TEMPLATE",
+            "REFERENCE_URL"
+    );
 
     private final KkumzService root;
     private final KkumzReferenceUrlFetcher urlFetcher;
@@ -83,13 +96,45 @@ class KkumzIntakeAgentSupport {
             throw new IllegalStateException("AI 입력 오케스트레이터가 유효한 JSON 실행 계획을 반환하지 않았습니다: " + rawResponse);
         }
 
-        return normalizeAndValidatePlan(parsed, catalog);
+        return normalizeAndValidatePlan(parsed, catalog, assets);
+    }
+
+    static boolean isBespokeTrackEligible(Map<String, Object> plan, List<Map<String, Object>> assets) {
+        if (plan == null) {
+            return false;
+        }
+        if (Boolean.TRUE.equals(plan.get("explicitRenderTrackPreference"))) {
+            return true;
+        }
+        if (assets != null) {
+            for (Map<String, Object> asset : assets) {
+                String type = String.valueOf(asset.getOrDefault("assetType", "")).trim().toUpperCase(Locale.ROOT);
+                if ("HTML_TEMPLATE".equals(type) || "DESIGN_MOCKUP".equals(type)) {
+                    return true;
+                }
+            }
+        }
+        String inputCategory = String.valueOf(plan.getOrDefault("inputCategory", "")).trim().toUpperCase(Locale.ROOT);
+        if (BESPOKE_INPUT_CATEGORIES.contains(inputCategory)) {
+            return true;
+        }
+        if (plan.get("designSystemSpec") instanceof Map<?, ?> spec) {
+            String src = String.valueOf(spec.get("sourceType") != null ? spec.get("sourceType") : "").trim().toUpperCase(Locale.ROOT);
+            if (BESPOKE_DESIGN_SOURCES.contains(src)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
      * AI 에이전트가 반환한 실행 계획의 스키마·허용 코드 경계만 결정론적으로 검증합니다.
      */
-    private Map<String, Object> normalizeAndValidatePlan(Map<String, Object> rawPlan, List<Map<String, Object>> catalog) {
+    private Map<String, Object> normalizeAndValidatePlan(
+            Map<String, Object> rawPlan,
+            List<Map<String, Object>> catalog,
+            List<Map<String, Object>> assets
+    ) {
         Map<String, Object> plan = new LinkedHashMap<>(rawPlan);
 
         Object rawActionObj = plan.get("action");
@@ -100,6 +145,11 @@ class KkumzIntakeAgentSupport {
         plan.put("action", rawAction);
 
         String renderTrack = normalizeEnum(plan.get("renderTrack"), VALID_RENDER_TRACKS, "DYNAMIC_SDUI");
+        if (KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(renderTrack) && !isBespokeTrackEligible(plan, assets)) {
+            log.info("[KkumzIntake] 일반 창업 아이디어(inputCategory={})는 즉시 구성 가능한 DYNAMIC_SDUI 트랙으로 정규화합니다.",
+                    plan.get("inputCategory"));
+            renderTrack = "DYNAMIC_SDUI";
+        }
         plan.put("renderTrack", renderTrack);
 
         String brandPolicy = normalizeEnum(plan.get("brandPolicy"), VALID_BRAND_POLICIES, "GENERATE_ORIGINAL");

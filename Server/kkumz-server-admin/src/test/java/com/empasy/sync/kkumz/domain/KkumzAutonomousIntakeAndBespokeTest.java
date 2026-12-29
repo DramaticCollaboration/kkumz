@@ -264,13 +264,10 @@ class KkumzAutonomousIntakeAndBespokeTest {
     void bespokeCodeBuilderTriggersSelfHealingWhenValidationFails() {
         KkumzBespokeSiteSupport bespoke = new KkumzBespokeSiteSupport(kkumzService);
 
-        when(aiGateway.executeAutonomousAgentWithTools(
+        when(aiGateway.executeStagePrompt(
                 eq("BESPOKE_CODE_BUILDER"),
-                eq("idea-lux"),
                 anyMap(),
-                any(Toolkit.class),
                 any(Duration.class),
-                anyInt(),
                 anyInt()
         )).thenReturn("""
                 [
@@ -407,5 +404,43 @@ class KkumzAutonomousIntakeAndBespokeTest {
         ));
         assertThat(hostEscapeErrors).anyMatch(msg -> msg.contains("eval("));
         assertThat(hostEscapeErrors).anyMatch(msg -> msg.contains("parent.location"));
+    }
+
+    @Test
+    @DisplayName("11. [일반 아이디어 SDUI 정규화] HTML·시안·상세명세 없는 일반 창업 아이디어는 DYNAMIC_SDUI로 자동 정규화된다")
+    void intakeNormalizesPlainStartupIdeaFromBespokeToDynamicSdui() {
+        String aiPlanJson = """
+                {
+                  "action": "PROCEED",
+                  "inputCategory": "NEW_BRAND_IDEA",
+                  "projectTitle": "커스텀 키보드 & 데스크 기어",
+                  "renderTrack": "BESPOKE_CODE_RUNTIME",
+                  "brandPolicy": "GENERATE_ORIGINAL",
+                  "siteType": "COMMERCE",
+                  "category": "테크 & 데스크기어",
+                  "designSystemSpec": {"sourceType": "AI_DEFAULT"},
+                  "recommendedFeatures": ["SHOP_PRODUCT_GRID"]
+                }
+                """;
+        when(aiGateway.executeAutonomousAgentWithTools(
+                eq("INTAKE_ORCHESTRATOR"),
+                eq("idea-plain-01"),
+                anyMap(),
+                any(Toolkit.class),
+                any(Duration.class),
+                anyInt(),
+                anyInt()
+        )).thenReturn(aiPlanJson);
+
+        KkumzIntakeAgentSupport intake = new KkumzIntakeAgentSupport(kkumzService);
+        Map<String, Object> plan = intake.executeAutonomousIntake(
+                "idea-plain-01",
+                "알루미늄 충전 스테이션과 월넛 데스크 쉘프를 판매하는 테크 브랜드 스토어를 만들고 싶습니다.",
+                Map.of(),
+                List.of(),
+                List.of(Map.of("featureCode", "SHOP_PRODUCT_GRID", "engineCode", "SYNC_SHOP", "title", "상품 그리드"))
+        );
+
+        assertThat(plan.get("renderTrack")).isEqualTo("DYNAMIC_SDUI");
     }
 }

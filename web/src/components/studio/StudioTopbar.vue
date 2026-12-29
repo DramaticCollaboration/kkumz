@@ -11,7 +11,19 @@
           @click="emit('go-feed')"
         >
           <span class="back-arrow">←</span>
-          <span class="back-label-desktop">쇼케이스로 나가기</span>
+          <span class="back-label-desktop">쇼케이스</span>
+        </button>
+        <button
+          type="button"
+          class="back-btn topbar-ws-btn"
+          title="내 워크스페이스"
+          aria-label="내 워크스페이스"
+          data-testid="topbar-go-workspace-btn"
+          :disabled="busy"
+          @click="emit('go-workspace')"
+        >
+          <span class="back-label-desktop">내 워크스페이스</span>
+          <span class="mode-label-mobile">보관함</span>
         </button>
         <div class="divider"></div>
         <div class="project-selector">
@@ -56,7 +68,9 @@
     </div>
 
     <div v-if="selectedIdeaId && (activeSiteSlug || siteRuntime)" class="topbar-right topbar-status-group">
-      <span v-if="activeSiteSlug" class="slug-pill">내 사이트 주소: /s/{{ activeSiteSlug }}</span>
+      <span v-if="activeSiteSlug" class="slug-pill">
+        {{ siteRuntime ? '내 사이트 주소:' : '예정 주소:' }} /s/{{ activeSiteSlug }}
+      </span>
       <span
         v-if="siteRuntime && !siteRuntime.isPublished"
         class="publish-status-pill draft"
@@ -79,14 +93,14 @@
         미배포 수정본 있음 (작업 v{{ siteRuntime.activeVersion }})
       </span>
       <button
-        v-if="activeSiteSlug"
+        v-if="siteRuntime && activeSiteSlug"
         type="button"
         class="live-btn"
         data-testid="studio-open-site-btn"
         :disabled="busy"
         @click="emit('open-live-site', activeSiteSlug)"
       >
-        {{ siteRuntime && siteRuntime.isPublished ? '라이브 사이트 열기 ↗' : '내 사이트 미리보기 ↗' }}
+        {{ siteRuntime.isPublished ? '라이브 사이트 열기 ↗' : '내 사이트 미리보기 ↗' }}
       </button>
     </div>
   </header>
@@ -107,6 +121,7 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'go-feed'): void;
+  (e: 'go-workspace'): void;
   (e: 'select-idea', ideaId: string): void;
   (e: 'set-mode', isEasy: boolean): void;
   (e: 'open-live-site', siteSlug: string): void;

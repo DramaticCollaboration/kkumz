@@ -104,9 +104,13 @@ class KkumzSiteBuildAndDeploySupport {
         String aiRenderTrack = aiIntentAnalysis.get("renderTrack") != null
                 ? String.valueOf(aiIntentAnalysis.get("renderTrack")).trim().toUpperCase(Locale.ROOT)
                 : "DYNAMIC_SDUI";
-        String deployMode = KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(aiRenderTrack)
+        List<Map<String, Object>> currentIdeaAssets = root.assets().listIdeaAssetsInternal(ideaId);
+        boolean bespokeRequested = KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(aiRenderTrack)
+                && KkumzIntakeAgentSupport.isBespokeTrackEligible(aiIntentAnalysis, currentIdeaAssets);
+        String deployMode = bespokeRequested
                 ? KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE
                 : "DYNAMIC_SDUI";
+        aiIntentAnalysis.put("renderTrack", deployMode);
 
         boolean hasFormFeature = hasAnyFormFeature(enabledFeatures);
         Map<String, Object> layoutSchema = new LinkedHashMap<>();

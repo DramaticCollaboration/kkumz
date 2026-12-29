@@ -5178,3 +5178,97 @@
     flex-shrink: 0;
   }
 }
+
+/* ============================================================================
+ * WCAG 명암비 자동 보정 (다크 브랜드 서피스 & 밝은 SVG 로고 시인성 보호)
+ * ============================================================================ */
+.mini-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  margin-bottom: 8px;
+  max-width: 100%;
+  overflow: hidden;
+}
+.mini-logo :deep(svg) {
+  margin-bottom: 0;
+}
+
+.kit-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  flex-shrink: 0;
+}
+
+.preflight-logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+}
+
+.kit-action-btn {
+  cursor: pointer;
+  transition: transform 0.14s ease, filter 0.14s ease;
+}
+.kit-action-btn:hover:not(:disabled) {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+}
+.kit-action-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.brand-kit-preview.is-dark-surface .kit-tag {
+  color: #a5b4fc;
+}
+.brand-kit-preview.is-dark-surface .kit-info strong {
+  color: #f8fafc;
+}
+.brand-kit-preview.is-dark-surface .kit-info .kit-pending-name {
+  color: #e2e8f0;
+}
+.brand-kit-preview.is-dark-surface .kit-info span,
+.brand-kit-preview.is-dark-surface .kit-story-line {
+  color: #cbd5e1;
+}
+.brand-kit-preview.is-dark-surface .kit-info code {
+  background: rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+.brand-kit-preview.is-dark-surface .kit-edit-toggle-btn {
+  background: rgba(255, 255, 255, 0.12);
+  color: #f8fafc;
+  border-color: rgba(255, 255, 255, 0.3);
+}
+.brand-kit-preview.is-dark-surface .kit-edit-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+.brand-kit-preview.is-dark-surface .brand-direct-editor {
+  background: #ffffff;
+  color: #0f172a;
+  padding: 14px 16px;
+  border-radius: 12px;
+  border-top: none;
+  box-shadow: 0 4px 14px rgba(2, 6, 23, 0.25);
+}
+
+.topbar-ws-btn {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(148, 163, 184, 0.32);
+}
+.topbar-ws-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.16);
+}

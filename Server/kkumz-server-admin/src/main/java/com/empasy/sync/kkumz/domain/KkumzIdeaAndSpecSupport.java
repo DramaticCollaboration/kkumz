@@ -454,6 +454,7 @@ class KkumzIdeaAndSpecSupport {
             String pref = req.getPreferredRenderTrack().trim().toUpperCase(Locale.ROOT);
             if ("DYNAMIC_SDUI".equals(pref) || KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(pref)) {
                 parsedAnalysis.put("renderTrack", pref);
+                parsedAnalysis.put("explicitRenderTrackPreference", true);
             }
         }
 

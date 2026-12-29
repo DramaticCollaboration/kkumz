@@ -60,7 +60,8 @@
       <div class="kkumz-card p-6 md:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
         <div class="flex items-start gap-5">
           <div
-            class="w-20 h-20 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-center p-2 shrink-0 overflow-hidden"
+            class="w-20 h-20 rounded-2xl border flex items-center justify-center p-2 shrink-0 overflow-hidden"
+            :style="resolveLogoBackdropStyle(runtime.logoSvg, runtime.designTokens?.surface)"
             v-html="sanitizeSvg(runtime.logoSvg)"
           ></div>
           <div>
@@ -530,6 +531,7 @@ import type { KkumzEntity, KkumzRecord } from '@/types/kkumz';
 import { ref, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { sanitizeSvg, renderMarkdownToSafeHtml } from '@/utils/sanitizeHtml';
+import { resolveLogoBackdropStyle } from '@/utils/colorContrast';
 import {
   kkumzApi,
   kkumzAuth,

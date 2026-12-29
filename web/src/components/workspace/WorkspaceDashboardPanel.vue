@@ -109,7 +109,12 @@
               </div>
               <span class="step-tag">진행 단계: {{ idea.currentStep }} / 6단계</span>
             </div>
-            <div v-if="idea.selectedLogoSvg" class="logo-box" v-html="sanitizeSvg(idea.selectedLogoSvg)"></div>
+            <div
+              v-if="idea.selectedLogoSvg"
+              class="logo-box rounded-xl px-2.5 py-1.5 inline-flex items-center border"
+              :style="resolveLogoBackdropStyle(idea.selectedLogoSvg, idea.designTokens?.surface)"
+              v-html="sanitizeSvg(idea.selectedLogoSvg)"
+            ></div>
             <h3>{{ idea.selectedBrandName || idea.title }}</h3>
             <p class="prompt-preview">{{ idea.promptText }}</p>
 
@@ -169,6 +174,15 @@
                 @click="openFormSubmissions(resolveIdeaSiteSlug(idea), String(idea.selectedBrandName || idea.title || ''))"
               >
                 문의 접수함
+              </button>
+              <button
+                v-if="resolveIdeaSiteSlug(idea)"
+                type="button"
+                class="btn-live"
+                data-testid="ws-btn-lounge"
+                @click="router.push({ name: 'ProjectLoungeView', params: { siteSlug: resolveIdeaSiteSlug(idea) } })"
+              >
+                팀빌딩 라운지
               </button>
             </div>
           </article>
@@ -282,6 +296,7 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import CreatorTemplatesSection from '@/components/CreatorTemplatesSection.vue';
 import { sanitizeSvg } from '@/utils/sanitizeHtml';
+import { resolveLogoBackdropStyle } from '@/utils/colorContrast';
 import {
   kkumzApi,
   kkumzAuth,
@@ -346,10 +361,10 @@ async function openFormSubmissions(slug: string, title: string) {
 
 function goNewStudio() {
   if (!isAuthenticated.value) {
-    openAuthModal('login', () => router.push('/studio'), '새 브랜드 스튜디오를 시작하려면 먼저 로그인해 주세요.');
+    openAuthModal('login', () => router.push('/studio?new=1'), '새 브랜드 스튜디오를 시작하려면 먼저 로그인해 주세요.');
     return;
   }
-  router.push('/studio');
+  router.push('/studio?new=1');
 }
 
 function openLiveSiteInNewTab(slug: string) {
