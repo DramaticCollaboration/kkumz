@@ -474,6 +474,23 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
     }
   }
 
+  function syncStepToRouteQuery(stepNo: number, ideaIdOverride?: string) {
+    const targetId = ideaIdOverride !== undefined ? ideaIdOverride : selectedIdeaId.value;
+    const nextQuery: Record<string, string> = {};
+    for (const [k, v] of Object.entries(route.query)) {
+      if (k === 'new' || k === 'step') continue;
+      if (typeof v === 'string' && v) nextQuery[k] = v;
+    }
+    if (targetId) {
+      nextQuery.step = String(stepNo);
+      const curStep = String(route.query.step || '');
+      const curId = String(route.params.ideaId || '');
+      if (curId !== targetId || curStep !== nextQuery.step || route.query.new) {
+        router.replace({ name: 'StudioView', params: { ideaId: targetId }, query: nextQuery }).catch(() => {});
+      }
+    }
+  }
+
   async function onSelectIdea(ideaId: string, allowWhenBusy = false) {
     if (busy.value && !allowWhenBusy) return;
     if (!ideaId) {
@@ -505,6 +522,7 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       state.webIdeFiles.value = [];
       state.activeFileIndex.value = 0;
       state.liveOpenCelebration.value = false;
+      state.showPublishModal.value = false;
       state.showStep4AddableSections.value = false;
       state.step1Tab.value = 'IDEA';
       errorBanner.value = null;
@@ -513,7 +531,9 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       }
       return;
     }
-    const isSwitchingIdea = selectedIdeaId.value !== ideaId;
+    const previousIdeaId = selectedIdeaId.value;
+    const isSwitchingIdea = previousIdeaId !== ideaId;
+    const isUserSwitchingProject = Boolean(previousIdeaId && previousIdeaId !== ideaId);
     selectedIdeaId.value = ideaId;
     errorBanner.value = null;
     accessDenied.value = false;
@@ -521,8 +541,22 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       clarificationAnswers.value = {};
       preferredRenderTrack.value = '';
     }
+    if (isUserSwitchingProject && !allowWhenBusy) {
+      state.webIdeData.value = null;
+      state.webIdeFiles.value = [];
+      state.activeFileIndex.value = 0;
+      state.liveOpenCelebration.value = false;
+      state.showPublishModal.value = false;
+      state.showStep4AddableSections.value = false;
+      state.step1Tab.value = 'IDEA';
+    }
     if (String(route.params.ideaId || '') !== ideaId) {
-      router.replace({ name: 'StudioView', params: { ideaId }, query: route.query }).catch(() => {});
+      const nextQuery: Record<string, string> = {};
+      for (const [k, v] of Object.entries(route.query)) {
+        if (isUserSwitchingProject && (k === 'step' || k === 'new')) continue;
+        if (typeof v === 'string' && v) nextQuery[k] = v;
+      }
+      router.replace({ name: 'StudioView', params: { ideaId }, query: nextQuery }).catch(() => {});
     }
     try {
       const detail = (await kkumzApi.getIdeaDetail(ideaId)) as StudioEntity;
@@ -571,8 +605,27 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
         siteRuntime.value = null;
       }
 
-      if (activeStep.value === 2 && !allowWhenBusy) {
-        await ensureStep2Candidates();
+      if (!allowWhenBusy) {
+        const rawQueryStep = isUserSwitchingProject ? 0 : Number(route.query.step || 0);
+        if (rawQueryStep >= 1 && rawQueryStep <= 6) {
+          if ((rawQueryStep === 3 || rawQueryStep === 5 || rawQueryStep === 6) && easyMode.value) {
+            easyMode.value = false;
+          }
+          activeStep.value = rawQueryStep;
+        } else if (siteRuntime.value) {
+          activeStep.value = 4;
+        } else if ((detail.nameSuggestions?.length || 0) > 0 || (detail.logoSuggestions?.length || 0) > 0) {
+          activeStep.value = 2;
+        } else {
+          activeStep.value = 1;
+        }
+        syncStepToRouteQuery(activeStep.value, ideaId);
+
+        if (activeStep.value === 2) {
+          await ensureStep2Candidates();
+        } else if (activeStep.value === 5 && provisionedSlug) {
+          await loadWebIde(provisionedSlug);
+        }
       }
     } catch (err: unknown) {
       if (selectedIdeaId.value !== ideaId) return;
@@ -660,7 +713,11 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
   async function goToStep(stepNo: number) {
     if (busy.value) return;
     errorBanner.value = null;
+    if ((stepNo === 3 || stepNo === 5 || stepNo === 6) && easyMode.value) {
+      easyMode.value = false;
+    }
     activeStep.value = stepNo;
+    syncStepToRouteQuery(stepNo);
     const targetIdeaId = selectedIdeaId.value;
     if (!targetIdeaId) return;
 
@@ -795,6 +852,7 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       const intakeAct = String(aiIntentAnalysis.value?.action || 'PROCEED').toUpperCase();
       if (intakeAct !== 'PROCEED') {
         activeStep.value = 1;
+        syncStepToRouteQuery(1, createdId);
         showToast(
           String(aiIntentAnalysis.value?.actionMessage || 'AI 에이전트가 확인 질문을 생성했습니다. 1단계에서 확인해 주세요.'),
           intakeAct === 'REJECT' ? 'error' : 'info',
@@ -804,6 +862,7 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       clarificationAnswers.value = {};
 
       activeStep.value = 2;
+      syncStepToRouteQuery(2, createdId);
 
       const { nameErr, logoErr } = await runStep2GenerationsParallel(true, true, true, 1, 2);
       if (nameErr) {
@@ -954,6 +1013,7 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       }
 
       activeStep.value = 2;
+      syncStepToRouteQuery(2);
 
       if (willGenNames || willGenLogos) {
         const { nameErr, logoErr } = await runStep2GenerationsParallel(
@@ -1080,8 +1140,9 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       syncStep3FromIdea(currentIdea.value);
       ideas.value = ((await kkumzApi.listIdeas({ mineOnly: true })) || []) as StudioEntity[];
       activeStep.value = 4;
+      syncStepToRouteQuery(4, targetId);
       showToast(
-        '나만 볼 수 있는 사이트 초안이 생성되었습니다. 배포 단계에서 라이브 오픈을 실행하면 다른 사용자에게 공개됩니다.',
+        '나만 볼 수 있는 사이트 초안이 생성되었습니다. 편집을 마친 뒤 상단 사이트 공개하기 버튼으로 바로 오픈할 수 있습니다.',
         'success',
       );
     } catch (err) {
@@ -1201,12 +1262,14 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
         currentIdea.value = (await kkumzApi.getIdeaDetail(targetIdeaId)) as StudioEntity;
         ideas.value = ((await kkumzApi.listIdeas({ mineOnly: true })) || []) as StudioEntity[];
         activeStep.value = 4;
+        syncStepToRouteQuery(4, targetIdeaId);
         showToast(
-          '나만 볼 수 있는 사이트 초안이 생성되었습니다. 배포 단계에서 라이브 오픈을 실행하면 다른 사용자에게 공개됩니다.',
+          '나만 볼 수 있는 사이트 초안이 생성되었습니다. 편집을 마친 뒤 상단 사이트 공개하기 버튼으로 바로 오픈할 수 있습니다.',
           'success',
         );
       } else {
         activeStep.value = 3;
+        syncStepToRouteQuery(3, targetIdeaId);
         ideas.value = ((await kkumzApi.listIdeas({ mineOnly: true })) || []) as StudioEntity[];
       }
     } catch (err) {
@@ -1301,26 +1364,39 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
     }
   }
 
-  async function provisionAndGoStep4() {
+  async function provisionAndGoStep4(forceStandardTrack = false) {
+    const switchToStandard = forceStandardTrack === true;
     const targetIdeaId = selectedIdeaId.value;
     if (!targetIdeaId || busy.value) return;
     errorBanner.value = null;
     busy.value = true;
-    busyMessage.value = '기획서·화면설계를 반영하여 라이브 멀티사이트 환경을 구성하고 있습니다...';
+    busyMessage.value = switchToStandard
+      ? '표준 실시간 편집 모드로 사이트 화면을 재구성하고 있습니다...'
+      : '기획서·화면설계를 반영하여 라이브 멀티사이트 환경을 구성하고 있습니다...';
     busySteps.value = [
       { label: '1. 브랜드 아이덴티티 · 기획서 블루프린트 저장', status: 'active' },
       { label: '2. 쇼핑몰·홈페이지 자동 생성 및 기본 콘텐츠 채우기', status: 'pending' },
     ];
     try {
-      if (editableScreens.value.length > 0 || editableSpecMarkdown.value) {
+      if (switchToStandard) {
+        preferredRenderTrack.value = 'DYNAMIC_SDUI';
+        aiIntentAnalysis.value = {
+          ...aiIntentAnalysis.value,
+          renderTrack: 'DYNAMIC_SDUI',
+          explicitRenderTrackPreference: false,
+        };
+      }
+      if (switchToStandard || editableScreens.value.length > 0 || editableSpecMarkdown.value) {
         currentIdea.value = (await kkumzApi.updateSpec(targetIdeaId, {
           title: formStep1.value.title,
           promptText: formStep1.value.promptText,
           siteType: formStep1.value.siteType,
           category: formStep1.value.category,
           tags: formStep1.value.tags,
+          enabledFeatures: enabledFeatures.value,
+          aiIntentAnalysis: aiIntentAnalysis.value,
           specMarkdown: editableSpecMarkdown.value,
-          screens: editableScreens.value,
+          screens: editableScreens.value.length > 0 ? editableScreens.value : undefined,
         })) as StudioEntity;
       }
       if (busySteps.value[0]) busySteps.value[0].status = 'done';
@@ -1336,8 +1412,11 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
       currentIdea.value = (await kkumzApi.getIdeaDetail(targetIdeaId)) as StudioEntity;
       ideas.value = ((await kkumzApi.listIdeas({ mineOnly: true })) || []) as StudioEntity[];
       activeStep.value = 4;
+      syncStepToRouteQuery(4, targetIdeaId);
       showToast(
-        '나만 볼 수 있는 사이트 초안이 생성되었습니다. 배포 단계에서 라이브 오픈을 실행하면 다른 사용자에게 공개됩니다.',
+        switchToStandard
+          ? '표준 실시간 편집 모드로 전환되었습니다. 이제 디자인·신청폼·정책 탭에서 즉시 수정할 수 있습니다.'
+          : '나만 볼 수 있는 사이트 초안이 생성되었습니다. 편집을 마친 뒤 상단 사이트 공개하기 버튼으로 바로 오픈할 수 있습니다.',
         'success',
       );
     } catch (err) {
@@ -1346,7 +1425,7 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
         err,
         '라이브 멀티사이트 환경 구성에 실패했습니다',
         '사이트를 생성하고 초기 데이터를 구성하는 중 오류가 발생했습니다.',
-        () => provisionAndGoStep4(),
+        () => provisionAndGoStep4(switchToStandard),
       );
     } finally {
       busy.value = false;
@@ -1437,6 +1516,7 @@ export function useStudioWorkflow(state: StudioState, loadWebIde: (slug: string)
     runStep2GenerationsParallel,
     ensureStep2Candidates,
     executeScaffoldWithRecovery,
+    syncStepToRouteQuery,
     goToStep,
     saveCurrentIdeaAndGoStep2,
     createNewIdeaFromStep1,

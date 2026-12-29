@@ -232,12 +232,19 @@ export function assembleSandboxedHtmlDocument(
   const jsFiles = files.filter((f) => f.path.toLowerCase().endsWith('.js'));
 
   const combinedCss = cssFiles
-    .map((f) => `/* ${f.path} */\n${absolutizeKkumzAssetUrls(f.content, origin)}`)
+    .map(
+      (f) =>
+        `/* ${f.path} */\n${absolutizeKkumzAssetUrls(f.content, origin)
+          .replace(/\[REDACTED_SCRIPT\]/gi, '')
+          .replace(/<\/style/gi, '<\\/style')}`,
+    )
     .join('\n\n');
   const scriptBlocks = jsFiles
     .map((f) => {
       const safePath = f.path.replace(/"/g, '&quot;');
-      const content = absolutizeKkumzAssetUrls(f.content, origin).replace(/<\/script/gi, '<\\/script');
+      const content = absolutizeKkumzAssetUrls(f.content, origin)
+        .replace(/\[REDACTED_SCRIPT\]/gi, '')
+        .replace(/<\/script/gi, '<\\/script');
       const isEsModule = /^\s*(?:import|export)\b/m.test(content);
       if (isEsModule) {
         return `<script type="module" data-kkumz-bespoke-js="${safePath}">\n/* ${f.path} */\n${content}\n</script>`;
@@ -267,6 +274,8 @@ export function assembleSandboxedHtmlDocument(
   const bridgeScript = buildRuntimeBridgeScript(safeSnapshot, bridgeNonce);
 
   let html = htmlFile?.content ? absolutizeKkumzAssetUrls(htmlFile.content, origin) : '';
+  // AI 게이트웨이 응답 필터가 외부 script 태그를 마스킹한 잔여 토큰이 화면 상단에 노출되지 않도록 정리
+  html = html.replace(/\[REDACTED_SCRIPT\]/gi, '');
   if (!html.trim()) {
     return `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8" />${bridgeScript}</head><body><main style="padding:32px;font-family:sans-serif;">맞춤형 HTML 진입 파일이 아직 준비되지 않았습니다.</main></body></html>`;
   }
@@ -288,22 +297,52 @@ export function assembleSandboxedHtmlDocument(
     );
   }
 
-  const styleBlock = combinedCss ? `<style data-kkumz-bespoke-css="true">\n${combinedCss}\n</style>` : '';
+  const safetyCss = `<style data-kkumz-bespoke-safety="true">[hidden]{display:none!important;}</style>`;
+  const styleBlock = combinedCss
+    ? `<style data-kkumz-bespoke-css="true">\n${combinedCss}\n</style>\n${safetyCss}`
+    : safetyCss;
   const headInjection = `${bridgeScript}\n${styleBlock}`;
   if (/<\/head>/i.test(html)) {
-    html = html.replace(/<\/head>/i, `${headInjection}\n</head>`);
+    html = html.replace(/<\/head>/i, () => `${headInjection}\n</head>`);
   } else if (/<html\b[^>]*>/i.test(html)) {
     html = html.replace(/<html\b[^>]*>/i, (m) => `${m}\n<head><meta charset="UTF-8" />${headInjection}</head>`);
   } else {
     html = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width, initial-scale=1.0" />${headInjection}</head><body>${html}</body></html>`;
   }
 
-  if (scriptBlocks) {
-    if (/<\/body>/i.test(html)) {
-      html = html.replace(/<\/body>/i, `${scriptBlocks}\n</body>`);
-    } else {
-      html = `${html}\n${scriptBlocks}`;
+  const revealWatchdogScript = `<script data-kkumz-reveal-watchdog="true">
+(function () {
+  function revealVisibleElements() {
+    var nodes = document.querySelectorAll('.reveal, [data-reveal], .fade-up');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var cs = window.getComputedStyle(el);
+      if (
+        el.hidden ||
+        (el.closest && el.closest('[hidden], [aria-hidden="true"], [role="dialog"]')) ||
+        cs.display === 'none'
+      ) {
+        continue;
+      }
+      if (cs.opacity === '0') {
+        el.classList.add('in', 'visible', 'active', 'show');
+        el.style.opacity = '1';
+        el.style.transform = 'none';
+      }
     }
+  }
+  window.addEventListener('DOMContentLoaded', function () {
+    setTimeout(revealVisibleElements, 450);
+  });
+  setTimeout(revealVisibleElements, 700);
+})();
+</script>`;
+
+  const trailingScripts = scriptBlocks ? `${scriptBlocks}\n${revealWatchdogScript}` : revealWatchdogScript;
+  if (/<\/body>/i.test(html)) {
+    html = html.replace(/<\/body>/i, () => `${trailingScripts}\n</body>`);
+  } else {
+    html = `${html}\n${trailingScripts}`;
   }
 
   return html;

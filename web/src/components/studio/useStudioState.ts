@@ -25,6 +25,7 @@ export function useStudioState() {
   const showStep1MetaPanel = ref(false);
   const showStep4AddableSections = ref(false);
   const liveOpenCelebration = ref(false);
+  const showPublishModal = ref(false);
 
   const displayedSteps = computed(() => (easyMode.value ? easySteps : steps));
 
@@ -515,6 +516,11 @@ export function useStudioState() {
 
   function openLiveSiteBySlug(siteSlug: string) {
     if (!siteSlug) return;
+    const href = router.resolve({ name: 'LiveSiteRendererView', params: { siteSlug } }).href;
+    if (typeof window !== 'undefined') {
+      const popup = window.open(href, '_blank', 'noopener,noreferrer');
+      if (popup) return;
+    }
     router.push({ name: 'LiveSiteRendererView', params: { siteSlug } });
   }
 
@@ -947,6 +953,7 @@ export function useStudioState() {
     showStep4AddableSections,
     hasIntentAnalysisResult,
     liveOpenCelebration,
+    showPublishModal,
     displayedSteps,
     siteTypes,
     assetTypes,

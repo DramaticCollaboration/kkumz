@@ -93,14 +93,14 @@
         미배포 수정본 있음 (작업 v{{ siteRuntime.activeVersion }})
       </span>
       <button
-        v-if="siteRuntime && activeSiteSlug"
+        v-if="siteRuntime && activeSiteSlug && activeStep !== 4"
         type="button"
         class="live-btn"
         data-testid="studio-open-site-btn"
         :disabled="busy"
         @click="emit('open-live-site', activeSiteSlug)"
       >
-        {{ siteRuntime.isPublished ? '라이브 사이트 열기 ↗' : '내 사이트 미리보기 ↗' }}
+        {{ siteRuntime.isPublished ? '라이브 사이트 열기 ↗' : '새 탭 미리보기 ↗' }}
       </button>
     </div>
   </header>
@@ -115,6 +115,7 @@ defineProps<{
   selectedIdeaId: string;
   ideas: KkumzEntity[];
   easyMode: boolean;
+  activeStep?: number;
   activeSiteSlug: string;
   siteRuntime: KkumzEntity | null;
 }>();

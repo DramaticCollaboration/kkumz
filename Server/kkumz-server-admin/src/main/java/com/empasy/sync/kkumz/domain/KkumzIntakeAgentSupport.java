@@ -36,12 +36,6 @@ class KkumzIntakeAgentSupport {
             "REFERENCE_URL_BENCHMARK",
             "MULTI_URL_BENCHMARK"
     );
-    private static final Set<String> BESPOKE_DESIGN_SOURCES = Set.of(
-            "PROMPT_SPEC",
-            "DESIGN_MOCKUP",
-            "HTML_TEMPLATE",
-            "REFERENCE_URL"
-    );
 
     private final KkumzService root;
     private final KkumzReferenceUrlFetcher urlFetcher;
@@ -117,12 +111,6 @@ class KkumzIntakeAgentSupport {
         String inputCategory = String.valueOf(plan.getOrDefault("inputCategory", "")).trim().toUpperCase(Locale.ROOT);
         if (BESPOKE_INPUT_CATEGORIES.contains(inputCategory)) {
             return true;
-        }
-        if (plan.get("designSystemSpec") instanceof Map<?, ?> spec) {
-            String src = String.valueOf(spec.get("sourceType") != null ? spec.get("sourceType") : "").trim().toUpperCase(Locale.ROOT);
-            if (BESPOKE_DESIGN_SOURCES.contains(src)) {
-                return true;
-            }
         }
         return false;
     }

@@ -5,12 +5,13 @@
       :selected-idea-id="selectedIdeaId"
       :ideas="ideas"
       :easy-mode="easyMode"
+      :active-step="activeStep"
       :active-site-slug="activeSiteSlug"
       :site-runtime="siteRuntime"
       @go-feed="router.push('/feed')"
       @go-workspace="router.push('/workspace')"
       @select-idea="onSelectIdea"
-      @set-mode="setStudioMode"
+      @set-mode="handleSetStudioMode"
       @open-live-site="openLiveSiteBySlug"
     />
 
@@ -43,7 +44,7 @@
         :busy="busy"
         :compact="sidebarCompact"
         @go-step="goToStep"
-        @set-mode="setStudioMode"
+        @set-mode="handleSetStudioMode"
         @toggle-compact="sidebarCompact = !sidebarCompact"
       />
 
@@ -58,7 +59,7 @@
           :active-step="activeStep"
           @clear-toast="toastMessage = ''"
           @retry-error="runErrorRetry"
-          @force-step2="forceMoveToStep2"
+          @force-step2="handleForceMoveToStep2"
           @dismiss-error="errorBanner = null"
         />
 
@@ -620,7 +621,7 @@
           @update:spec-edit-mode="(val) => (specEditMode = val)"
           @update:editable-spec-markdown="(val) => (editableSpecMarkdown = val)"
           @save-spec="saveSpecVersion"
-          @provision-step4="provisionAndGoStep4"
+          @provision-step4="provisionAndGoStep4(false)"
           @add-highlight="addSpecHighlightItem"
           @remove-highlight="removeSpecHighlightItem"
           @sync-highlights-to-markdown="syncHighlightsToMarkdown"
@@ -672,14 +673,14 @@
                 class="instant-open-btn"
                 data-testid="step4-instant-open-btn"
                 :disabled="busy || !siteRuntime"
-                @click="executeQuickLiveOpen"
+                @click="handleStep4PrimaryPublishClick"
               >
                 {{
                   busy
                     ? '오픈 반영 중...'
                     : siteRuntime?.isPublished
-                      ? '수정본 라이브 재배포'
-                      : '내 사이트 지금 바로 오픈'
+                      ? '변경사항 라이브 반영'
+                      : '사이트 공개하기'
                 }}
               </button>
             </div>
@@ -744,17 +745,9 @@
             <div class="draft-notice-left">
               <span class="draft-notice-chip">비공개 초안</span>
               <p>
-                나만 볼 수 있는 사이트 초안이 생성되었습니다. 배포 단계에서 라이브 오픈을 실행하면 다른 사용자에게 공개됩니다.
+                나만 볼 수 있는 초안 상태입니다. 문구·사진·상품을 다듬은 뒤 우측 상단 <strong>사이트 공개하기</strong>를 누르면 외부에 공개됩니다.
               </p>
             </div>
-            <button
-              type="button"
-              class="primary-btn"
-              :disabled="busy"
-              @click="executeQuickLiveOpen"
-            >
-              라이브 오픈 실행
-            </button>
           </div>
           <div
             v-else-if="siteRuntime && siteRuntime.isPublished && siteRuntime.hasUnpublishedChanges && !liveOpenCelebration"
@@ -762,19 +755,11 @@
             data-testid="step4-unpublished-diff-notice"
           >
             <div class="draft-notice-left">
-              <span class="draft-notice-chip diff">미배포 수정본 있음 (작업 v{{ siteRuntime.activeVersion }})</span>
+              <span class="draft-notice-chip diff">미반영 수정본 있음 (작업 v{{ siteRuntime.activeVersion }})</span>
               <p>
-                현재 방문자에게는 배포 버전 v{{ siteRuntime.publishedVersion }}이 보이며, 편집 중인 작업본 v{{ siteRuntime.activeVersion }}은 나만 미리보기로 볼 수 있습니다.
+                방문자에게는 배포 버전 v{{ siteRuntime.publishedVersion }}이 표시됩니다. 우측 상단 <strong>변경사항 라이브 반영</strong>을 누르면 최신본이 공개됩니다.
               </p>
             </div>
-            <button
-              type="button"
-              class="primary-btn"
-              :disabled="busy"
-              @click="executeQuickLiveOpen"
-            >
-              수정본 라이브 재배포
-            </button>
           </div>
 
           <div
@@ -795,7 +780,7 @@
               type="button"
               class="secondary-btn"
               :disabled="busy"
-              @click="provisionAndGoStep4"
+              @click="provisionAndGoStep4(false)"
             >
               AI 맞춤 콘텐츠 다시 생성
             </button>
@@ -823,7 +808,7 @@
                 </div>
               </div>
 
-              <div class="editor-mode-tabs">
+              <div class="editor-mode-tabs" :class="{ 'is-bespoke': isBespokePreview }">
                 <button
                   type="button"
                   :class="{ active: step4Tab === 'AI_CHAT' }"
@@ -832,6 +817,7 @@
                   AI 대화
                 </button>
                 <button
+                  v-if="!isBespokePreview"
                   type="button"
                   :class="{ active: step4Tab === 'VISUAL_THEME' }"
                   @click="step4Tab = 'VISUAL_THEME'"
@@ -846,6 +832,7 @@
                   상품·글
                 </button>
                 <button
+                  v-if="!isBespokePreview"
                   type="button"
                   :class="{ active: step4Tab === 'FORM_EDIT' }"
                   @click="step4Tab = 'FORM_EDIT'"
@@ -853,6 +840,7 @@
                   신청폼
                 </button>
                 <button
+                  v-if="!isBespokePreview"
                   type="button"
                   data-testid="step4-tab-store-policy"
                   :class="{ active: step4Tab === 'STORE_POLICY' }"
@@ -860,6 +848,25 @@
                 >
                   정책
                 </button>
+              </div>
+
+              <div v-if="isBespokePreview" class="bespoke-editor-notice" data-testid="step4-bespoke-notice">
+                <strong>맞춤 HTML/CSS/JS 샌드박스 모드</strong>
+                <p>아래 AI 대화로 디자인·코드를 즉시 수정하거나, 코드 편집기에서 HTML/CSS를 직접 다듬을 수 있습니다.</p>
+                <div class="bespoke-editor-actions">
+                  <button type="button" class="tiny-add-btn" :disabled="busy" @click="goToStep(5)">
+                    WebIDE 코드 편집 →
+                  </button>
+                  <button
+                    type="button"
+                    class="tiny-add-btn"
+                    data-testid="step4-switch-sdui-btn"
+                    :disabled="busy"
+                    @click="provisionAndGoStep4(true)"
+                  >
+                    표준 실시간 편집으로 재생성
+                  </button>
+                </div>
               </div>
 
               <!-- 탭 1: AI 자연어 대화형 수정 -->
@@ -882,7 +889,7 @@
                 </button>
 
                 <div
-                  v-if="activeRuntimeFeatures.length > 0 || addableRuntimeFeatures.length > 0"
+                  v-if="!isBespokePreview && (activeRuntimeFeatures.length > 0 || addableRuntimeFeatures.length > 0)"
                   class="step4-section-composer"
                   data-testid="step4-section-composer"
                 >
@@ -1647,7 +1654,7 @@
           <div v-else class="empty-step-box">
             <strong>아직 제작된 내 사이트 화면이 없습니다.</strong>
             <p>아래 버튼을 눌러 AI가 설계한 구성으로 내 사이트 화면 자동 제작을 실행해 주세요.</p>
-            <button type="button" class="primary-btn" :disabled="busy" @click="provisionAndGoStep4">
+            <button type="button" class="primary-btn" :disabled="busy" @click="provisionAndGoStep4(false)">
               {{ busy ? '사이트 화면 제작 중...' : '내 사이트 화면 자동 제작 실행 →' }}
             </button>
           </div>
@@ -1699,15 +1706,24 @@
           @unpublish="executeUnpublish"
           @deploy="executeDeploy"
           @rollback-release="rollbackRelease"
-          @provision-step4="provisionAndGoStep4"
+          @provision-step4="provisionAndGoStep4(false)"
         />
       </section>
     </div>
+
+    <StudioPublishModal
+      :open="showPublishModal"
+      :busy="busy"
+      :site-runtime="siteRuntime"
+      :deploy-form="deployForm"
+      @close="showPublishModal = false"
+      @confirm="confirmPublishFromModal"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import {
   kkumzApi,
@@ -1716,6 +1732,7 @@ import {
   formatSiteTypeLabel,
   formatDeployModeLabel,
 } from '@/api/kkumzApi';
+import { isBespokeRuntime } from '@/components/storefront/kkumzRuntimeBridge';
 import StudioTopbar from './StudioTopbar.vue';
 import StudioAccessDeniedSection from './StudioAccessDeniedSection.vue';
 import StudioSidebar from './StudioSidebar.vue';
@@ -1727,6 +1744,7 @@ import StudioStep3SpecPanel from './StudioStep3SpecPanel.vue';
 import StudioStep4LivePreviewStage from './StudioStep4LivePreviewStage.vue';
 import StudioStep5WebIdePanel from './StudioStep5WebIdePanel.vue';
 import StudioStep6DeployPanel from './StudioStep6DeployPanel.vue';
+import StudioPublishModal from './StudioPublishModal.vue';
 import {
   formatCatalogHeadingLabel,
   formatHeroStyleLabel,
@@ -1754,6 +1772,7 @@ const {
   showStep4AddableSections,
   hasIntentAnalysisResult,
   liveOpenCelebration,
+  showPublishModal,
   displayedSteps,
   siteTypes,
   assetTypes,
@@ -1937,6 +1956,7 @@ const {
   removeEditableScreen,
   initStudio,
   onSelectIdea,
+  syncStepToRouteQuery,
   goToStep,
   saveCurrentIdeaAndGoStep2,
   createNewIdeaFromStep1,
@@ -1951,6 +1971,45 @@ const {
   rollbackSpecVersion,
   provisionAndGoStep4,
 } = workflow;
+
+const isBespokePreview = computed(() => isBespokeRuntime(siteRuntime.value));
+
+watch(isBespokePreview, (bespoke) => {
+  if (bespoke && step4Tab.value !== 'AI_CHAT' && step4Tab.value !== 'CATALOG_EDIT') {
+    step4Tab.value = 'AI_CHAT';
+  }
+});
+
+function handleSetStudioMode(isEasy: boolean) {
+  setStudioMode(isEasy);
+  if (selectedIdeaId.value) {
+    syncStepToRouteQuery(activeStep.value);
+  }
+}
+
+function handleForceMoveToStep2() {
+  forceMoveToStep2();
+  if (selectedIdeaId.value) {
+    syncStepToRouteQuery(2);
+  }
+}
+
+function handleStep4PrimaryPublishClick() {
+  if (!siteRuntime.value || busy.value) return;
+  if (!siteRuntime.value.isPublished) {
+    if (deployForm.value.visibility === 'PRIVATE') {
+      deployForm.value.visibility = 'PUBLIC';
+    }
+    showPublishModal.value = true;
+    return;
+  }
+  executeQuickLiveOpen();
+}
+
+async function confirmPublishFromModal() {
+  showPublishModal.value = false;
+  await executeQuickLiveOpen();
+}
 
 watch(
   () => kkumzAuth.user?.username,

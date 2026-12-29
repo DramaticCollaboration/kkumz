@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { assembleSandboxedHtmlDocument, isBespokeRuntime } from './kkumzRuntimeBridge.ts';
+
+describe('kkumzRuntimeBridge', () => {
+  it('preserves $$ tokens in app.js without String.prototype.replace corruption', () => {
+    const html = assembleSandboxedHtmlDocument(
+      {
+        siteSlug: 'aluwalnut',
+        siteName: '알루월넛',
+        deployMode: 'BESPOKE_CODE_RUNTIME',
+        products: [{ id: 'p1', name: '스탠드' }],
+      },
+      [
+        {
+          path: 'index.html',
+          language: 'html',
+          content:
+            '<!DOCTYPE html><html><head><link rel="stylesheet" href="styles.css"></head><body><main class="reveal"><h1>ALUWOLNUT</h1></main><script src="app.js" defer></script></body></html>',
+        },
+        {
+          path: 'styles.css',
+          language: 'css',
+          content: '.reveal{opacity:0;}',
+        },
+        {
+          path: 'app.js',
+          language: 'javascript',
+          content:
+            'const $ = (s) => document.querySelector(s); const $$ = (s) => [...document.querySelectorAll(s)]; console.log($$.length);',
+        },
+      ],
+      'https://kkumz.empasy.io',
+      'nonce-fixed-001',
+    );
+
+    assert.ok(html.includes('const $ = (s) => document.querySelector(s);'));
+    assert.ok(html.includes('const $$ = (s) => [...document.querySelectorAll(s)];'));
+    assert.ok(html.includes('console.log($$.length);'));
+  });
+
+  it('strips gateway [REDACTED_SCRIPT] artifacts and injects [hidden] safety CSS after bespoke CSS', () => {
+    const html = assembleSandboxedHtmlDocument(
+      { siteSlug: 'aluwalnut', siteName: '알루월넛', deployMode: 'BESPOKE_CODE_RUNTIME' },
+      [
+        {
+          path: 'index.html',
+          language: 'html',
+          content:
+            '<!DOCTYPE html><html><head><link rel="stylesheet" href="styles.css"></head><body>[REDACTED_SCRIPT]<div class="modal" hidden></div>[redacted_script]</body></html>',
+        },
+        {
+          path: 'styles.css',
+          language: 'css',
+          content: '.modal{display:flex;}',
+        },
+      ],
+      'https://kkumz.empasy.io',
+      'nonce-fixed-002',
+    );
+
+    assert.equal(/\[REDACTED_SCRIPT\]/i.test(html), false);
+    const bespokeCssIdx = html.indexOf('.modal{display:flex;}');
+    const safetyCssIdx = html.indexOf('[hidden]{display:none!important;}');
+    assert.ok(bespokeCssIdx >= 0);
+    assert.ok(safetyCssIdx > bespokeCssIdx);
+    assert.ok(html.includes('data-kkumz-reveal-watchdog="true"'));
+    assert.ok(html.includes("el.closest('[hidden], [aria-hidden=\"true\"], [role=\"dialog\"]')"));
+    assert.ok(html.includes("cs.display === 'none'"));
+  });
+
+  it('strips [REDACTED_SCRIPT] in CSS/JS and escapes </style inside bespoke CSS', () => {
+    const html = assembleSandboxedHtmlDocument(
+      { siteSlug: 'aluwalnut', siteName: '알루월넛', deployMode: 'BESPOKE_CODE_RUNTIME' },
+      [
+        {
+          path: 'index.html',
+          language: 'html',
+          content: '<!DOCTYPE html><html><head><link rel="stylesheet" href="styles.css"></head><body><main></main><script src="app.js"></script></body></html>',
+        },
+        {
+          path: 'styles.css',
+          language: 'css',
+          content: '[REDACTED_SCRIPT]body{content:"</style>";}',
+        },
+        {
+          path: 'app.js',
+          language: 'javascript',
+          content: '[REDACTED_SCRIPT]console.log("ok");',
+        },
+      ],
+      'https://kkumz.empasy.io',
+      'nonce-fixed-003',
+    );
+
+    assert.equal(/\[REDACTED_SCRIPT\]/i.test(html), false);
+    assert.ok(html.includes('<\\/style'));
+  });
+
+  it('distinguishes BESPOKE_CODE_RUNTIME from DYNAMIC_SDUI', () => {
+    assert.equal(isBespokeRuntime({ deployMode: 'BESPOKE_CODE_RUNTIME' }), true);
+    assert.equal(isBespokeRuntime({ deployMode: 'DYNAMIC_SDUI' }), false);
+    assert.equal(
+      isBespokeRuntime({
+        files: [{ path: 'index.html', language: 'html', content: '<html></html>' }],
+      }),
+      true,
+    );
+    assert.equal(isBespokeRuntime(null), false);
+  });
+});

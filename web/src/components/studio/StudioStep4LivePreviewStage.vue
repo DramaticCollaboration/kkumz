@@ -41,9 +41,11 @@
         <button
           type="button"
           class="preview-open-tab-btn"
+          data-testid="step4-open-new-tab-btn"
+          title="새 브라우저 탭에서 전체 화면으로 열기"
           @click="emit('open-live-site', siteRuntime.siteSlug || '')"
         >
-          새 화면 ↗
+          새 탭 미리보기 ↗
         </button>
       </div>
     </div>

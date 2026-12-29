@@ -418,7 +418,7 @@ class KkumzAutonomousIntakeAndBespokeTest {
                   "brandPolicy": "GENERATE_ORIGINAL",
                   "siteType": "COMMERCE",
                   "category": "테크 & 데스크기어",
-                  "designSystemSpec": {"sourceType": "AI_DEFAULT"},
+                  "designSystemSpec": {"sourceType": "PROMPT_SPEC"},
                   "recommendedFeatures": ["SHOP_PRODUCT_GRID"]
                 }
                 """;
@@ -442,5 +442,40 @@ class KkumzAutonomousIntakeAndBespokeTest {
         );
 
         assertThat(plan.get("renderTrack")).isEqualTo("DYNAMIC_SDUI");
+    }
+
+    @Test
+    @DisplayName("12. [게이트웨이 마스킹 잔여물 정제] Bespoke 번들 생성 시 [REDACTED_SCRIPT] 토큰을 자동 제거한다")
+    void bespokeSiteStripsGatewayRedactedScriptArtifacts() {
+        KkumzBespokeSiteSupport bespoke = new KkumzBespokeSiteSupport(kkumzService);
+        when(aiGateway.executeStagePrompt(
+                eq("BESPOKE_CODE_BUILDER"),
+                anyMap(),
+                any(Duration.class),
+                anyInt()
+        )).thenReturn("""
+                [
+                  {"path":"index.html","language":"html","content":"<!DOCTYPE html><html><head><link rel=\\"stylesheet\\" href=\\"styles.css\\"></head><body>[REDACTED_SCRIPT]<main><h1>ALUWOLNUT</h1></main>[redacted_script]</body></html>"},
+                  {"path":"styles.css","language":"css","content":"body{background:#0F1114;color:#F8FAFC;}"},
+                  {"path":"app.js","language":"javascript","content":"const $ = (s) => document.querySelector(s); const $$ = (s) => [...document.querySelectorAll(s)];"}
+                ]
+                """);
+
+        List<Map<String, Object>> files = bespoke.buildOrAdaptBespokeFiles(
+                Map.of("id", "idea-redact-01", "promptText", "다크 알루미늄 데스크 기어", "aiIntentAnalysis", Map.of("renderTrack", "BESPOKE_CODE_RUNTIME")),
+                "알루월넛",
+                "데스크 셋업",
+                "디지털 테크",
+                "COMMERCE",
+                "<svg/>",
+                Map.of("primary", "#0F1114"),
+                Map.of(),
+                List.of(),
+                "admin"
+        );
+
+        assertThat(files).hasSize(3);
+        assertThat(String.valueOf(files.get(0).get("content"))).doesNotContainIgnoringCase("REDACTED_SCRIPT");
+        assertThat(String.valueOf(files.get(2).get("content"))).contains("const $$ =");
     }
 }

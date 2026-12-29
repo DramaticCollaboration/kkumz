@@ -435,9 +435,10 @@ class KkumzBespokeSiteSupport {
     }
 
     private List<Map<String, Object>> validateAndSelfHealBespokeFiles(String ideaId, List<Map<String, Object>> files) {
-        List<String> errors = validateBespokeFiles(files);
+        List<Map<String, Object>> sanitizedFiles = stripGatewayRedactionArtifacts(files);
+        List<String> errors = validateBespokeFiles(sanitizedFiles);
         if (errors.isEmpty()) {
-            return files;
+            return sanitizedFiles;
         }
         log.warn("[KkumzBespokeSiteSupport] 커스텀 코드 1차 검증 오류 감지 -> AI 자가치유 패치 시도 (ideaId={}): {}", ideaId, errors);
         KkumzAiGatewayService gateway = root.ensureAiGateway();
@@ -445,17 +446,32 @@ class KkumzBespokeSiteSupport {
                 "BUILD_FIX",
                 Map.of(
                         "buildLog", String.join("; ", errors),
-                        "filesJson", toJson(files)
+                        "filesJson", toJson(sanitizedFiles)
                 ),
                 gateway.resolveStageTimeout(90L),
                 16384
         );
-        List<Map<String, Object>> repaired = parseAiJsonArray(repairedRaw, "BUILD_FIX");
+        List<Map<String, Object>> repaired = stripGatewayRedactionArtifacts(parseAiJsonArray(repairedRaw, "BUILD_FIX"));
         List<String> postErrors = validateBespokeFiles(repaired);
         if (!postErrors.isEmpty()) {
             throw new IllegalStateException("맞춤 코드 검증 및 AI 자가치유에 실패했습니다: " + String.join("; ", postErrors));
         }
         return normalizeAndFormatWebIdeFiles(repaired);
+    }
+
+    private List<Map<String, Object>> stripGatewayRedactionArtifacts(List<Map<String, Object>> files) {
+        if (files == null || files.isEmpty()) {
+            return List.of();
+        }
+        List<Map<String, Object>> cleanedList = new ArrayList<>(files.size());
+        for (Map<String, Object> file : files) {
+            Map<String, Object> copy = new LinkedHashMap<>(file);
+            if (copy.get("content") != null) {
+                copy.put("content", String.valueOf(copy.get("content")).replaceAll("(?i)\\[REDACTED_SCRIPT\\]", ""));
+            }
+            cleanedList.add(copy);
+        }
+        return cleanedList;
     }
 
     private List<Map<String, Object>> collectHtmlTemplateAssets(List<Map<String, Object>> assets) {

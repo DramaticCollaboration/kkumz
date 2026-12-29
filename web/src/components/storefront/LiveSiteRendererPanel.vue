@@ -99,7 +99,7 @@
             data-testid="owner-preview-deploy-btn"
             @click="goStudioDeploy"
           >
-            스튜디오에서 배포하기
+            ← 스튜디오에서 편집 · 공개하기
           </button>
         </div>
       </div>
@@ -302,7 +302,11 @@ async function loadRuntime() {
 
 function goStudioDeploy() {
   if (runtime.value?.ideaId) {
-    router.push({ name: 'StudioView', params: { ideaId: runtime.value.ideaId } });
+    router.push({
+      name: 'StudioView',
+      params: { ideaId: runtime.value.ideaId },
+      query: { step: '4' },
+    });
   } else {
     router.push('/studio');
   }
