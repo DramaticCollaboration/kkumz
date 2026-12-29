@@ -18,7 +18,7 @@
       <div>
         <span class="step-kicker">STEP 05 · WEBIDE CODE STUDIO &amp; AI SELF-HEALING</span>
         <h2>고급 모드 WebIDE 코드 편집기 &amp; AI 빌드 오류 자동 패치</h2>
-        <p>Vue 3 컴포넌트와 테마 JSON 코드를 직접 커스텀·파일 추가하고, 빌드 오류 발생 시 AI로 즉시 복구합니다.</p>
+        <p>HTML/CSS/JS 및 Vue 3·테마 JSON 코드를 직접 커스텀·파일 추가하고, SyncShop 커머스 · KkumzCommerce SDK v2 연동 및 AI 빌드 오류 복구를 즉시 실행합니다.</p>
       </div>
       <div class="header-btns">
         <button type="button" class="secondary-btn" :disabled="busy" @click="emit('sync-step4-to-webide')">

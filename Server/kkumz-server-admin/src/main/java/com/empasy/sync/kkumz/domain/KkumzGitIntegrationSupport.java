@@ -817,7 +817,7 @@ class KkumzGitIntegrationSupport {
                 pnpm dev
                 ```
 
-                - 로컬 실행 시 `.env.local`에 설정된 사이트 전용 런타임 키(`%s`)를 통해 Kkumz 백엔드의 업로드 사진·문서(`/api/v1/kkumz/assets/files/...`), SyncShop 상품, SyncCMS 매거진·예약폼 API가 실시간 연동됩니다.
+                - 로컬 실행 시 `.env.local`에 설정된 사이트 전용 런타임 키(`%s`)를 통해 Kkumz 백엔드의 업로드 사진·문서(`/api/v1/kkumz/assets/files/...`), SyncShop 상품·매거진·FAQ 및 Kkumz 내장 폼/투표 API가 실시간 연동됩니다.
                 """.formatted(
                 siteName, siteSlug, brandSlogan,
                 siteSlug, siteSlug, siteSlug, defaultBranch, cloneSshUrl, repoName,
