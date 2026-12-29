@@ -1775,6 +1775,139 @@ class KkumzCommunityAndAdminSupport {
         root.jdbcTemplate().update("DELETE FROM kkumz_api_access_key WHERE id = ?", keyId);
     }
 
+    /**
+     * 로그인 창작자의 소유·협업 사이트별 런칭 준비도, 30일 실전 전환 지표, 대기 팀 지원자를 단일 배치로 집계합니다.
+     */
+    Map<String, Object> getWorkspaceSummary() {
+        String actor = root.accessMeta().resolveCurrentUsernameFromRequest();
+        if (actor == null || actor.isBlank()) {
+            throw new SecurityException("[401] 워크스페이스 요약 조회를 위해 로그인이 필요합니다.");
+        }
+
+        List<Map<String, Object>> sites = root.jdbcTemplate().queryForList("""
+                SELECT DISTINCT
+                       s.id,
+                       s.site_slug AS "siteSlug",
+                       s.site_name AS "siteName",
+                       s.site_type AS "siteType",
+                       s.status,
+                       s.visibility,
+                       s.custom_domain AS "customDomain",
+                       s.custom_domain_status AS "customDomainStatus",
+                       s.ssl_status AS "sslStatus"
+                FROM kkumz_site s
+                LEFT JOIN kkumz_team_member tm
+                  ON tm.site_id = s.id AND LOWER(tm.username) = LOWER(?) AND tm.status = 'ACTIVE'
+                WHERE LOWER(s.owner_username) = LOWER(?)
+                   OR tm.member_role IN ('OWNER', 'EDITOR', 'DEVELOPER', 'MD')
+                ORDER BY s.site_slug ASC
+                """, actor, actor);
+
+        Map<String, Map<String, Object>> conversionBySiteId = new LinkedHashMap<>();
+        List<Map<String, Object>> convRows = root.jdbcTemplate().queryForList("""
+                SELECT site_id AS "siteId",
+                       COUNT(*) FILTER (WHERE event_type IN ('ORDER_CREATED', 'ORDER_PAID'))::int AS "monthlyOrderCount",
+                       COUNT(*) FILTER (WHERE event_type = 'FORM_SUBMITTED')::int AS "monthlyFormCount",
+                       COALESCE(SUM(amount_krw) FILTER (WHERE event_type = 'ORDER_PAID'), 0)::bigint AS "monthlyRevenueKrw"
+                FROM kkumz_site_conversion_event
+                WHERE occurred_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+                GROUP BY site_id
+                """);
+        for (Map<String, Object> row : convRows) {
+            if (row.get("siteId") != null) {
+                conversionBySiteId.put(String.valueOf(row.get("siteId")), row);
+            }
+        }
+
+        Map<String, Integer> formSubsBySiteId = new LinkedHashMap<>();
+        List<Map<String, Object>> formSubRows = root.jdbcTemplate().queryForList("""
+                SELECT site_id AS "siteId",
+                       COUNT(*)::int AS "formSubCount"
+                FROM kkumz_form_submission
+                WHERE submitted_at >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+                GROUP BY site_id
+                """);
+        for (Map<String, Object> row : formSubRows) {
+            if (row.get("siteId") != null) {
+                formSubsBySiteId.put(String.valueOf(row.get("siteId")), toIntMetric(row, "formSubCount"));
+            }
+        }
+
+        Map<String, Object> siteMetrics = new LinkedHashMap<>();
+        int totalMonthlyOrders = 0;
+        int totalMonthlyForms = 0;
+        long totalMonthlyRevenueKrw = 0L;
+        int readinessSum = 0;
+
+        for (Map<String, Object> site : sites) {
+            String siteId = String.valueOf(site.get("id"));
+            String siteSlug = String.valueOf(site.get("siteSlug"));
+            Map<String, Object> readiness = root.buildDeploy().getSiteLaunchReadiness(siteSlug);
+            Map<String, Object> conv = conversionBySiteId.getOrDefault(siteId, Map.of());
+            int orders = toIntMetric(conv, "monthlyOrderCount");
+            int forms = Math.max(toIntMetric(conv, "monthlyFormCount"), formSubsBySiteId.getOrDefault(siteId, 0));
+            long revenue = conv.get("monthlyRevenueKrw") instanceof Number n ? n.longValue() : 0L;
+            int score = toIntMetric(readiness, "score");
+
+            totalMonthlyOrders += orders;
+            totalMonthlyForms += forms;
+            totalMonthlyRevenueKrw += revenue;
+            readinessSum += score;
+
+            Map<String, Object> metric = new LinkedHashMap<>();
+            metric.put("siteId", siteId);
+            metric.put("siteSlug", siteSlug);
+            metric.put("readinessScore", score);
+            metric.put("readinessGrade", readiness.getOrDefault("grade", "NEEDS_WORK"));
+            metric.put("readyToLaunch", Boolean.TRUE.equals(readiness.get("readyToLaunch")));
+            metric.put("nextAction", readiness.get("nextAction"));
+            metric.put("monthlyOrderCount", orders);
+            metric.put("monthlyFormCount", forms);
+            metric.put("monthlyConversions", orders + forms);
+            metric.put("monthlyRevenueKrw", revenue);
+            metric.put("customDomainStatus", site.getOrDefault("customDomainStatus", "UNCONFIGURED"));
+            metric.put("sslStatus", site.getOrDefault("sslStatus", "NONE"));
+            siteMetrics.put(siteSlug, metric);
+        }
+
+        List<Map<String, Object>> pendingApplicants = root.jdbcTemplate().queryForList("""
+                SELECT DISTINCT
+                       m.id,
+                       m.site_id AS "siteId",
+                       s.site_slug AS "siteSlug",
+                       s.site_name AS "siteName",
+                       m.recruit_id AS "recruitId",
+                       m.username,
+                       m.display_name AS "displayName",
+                       m.member_role AS "memberRole",
+                       m.position_role AS "positionRole",
+                       m.join_type AS "joinType",
+                       m.application_message AS "applicationMessage",
+                       m.status,
+                       m.joined_at AS "joinedAt"
+                FROM kkumz_team_member m
+                JOIN kkumz_site s ON s.id = m.site_id
+                LEFT JOIN kkumz_team_member own
+                  ON own.site_id = s.id AND LOWER(own.username) = LOWER(?) AND own.status = 'ACTIVE'
+                WHERE m.status IN ('PENDING', 'APPLIED')
+                  AND (LOWER(s.owner_username) = LOWER(?) OR own.member_role IN ('OWNER', 'EDITOR', 'DEVELOPER', 'MD'))
+                ORDER BY m.joined_at DESC
+                LIMIT 50
+                """, actor, actor);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("username", actor);
+        result.put("managedSiteCount", sites.size());
+        result.put("avgReadinessScore", sites.isEmpty() ? 0 : Math.round((double) readinessSum / sites.size()));
+        result.put("totalMonthlyOrders", totalMonthlyOrders);
+        result.put("totalMonthlyForms", totalMonthlyForms);
+        result.put("totalMonthlyConversions", totalMonthlyOrders + totalMonthlyForms);
+        result.put("totalMonthlyRevenueKrw", totalMonthlyRevenueKrw);
+        result.put("siteMetrics", siteMetrics);
+        result.put("pendingApplicants", pendingApplicants);
+        return result;
+    }
+
     private SyncServiceApiClient.ServiceRegistryEntry resolveOutboundRegistryEntry(String serviceCode) {
         SyncServiceApiClient apiClient = root.syncServiceApiClient();
         if (apiClient == null) {

@@ -49,13 +49,23 @@
           <strong class="kpi-value">{{ publishedSitesCount }}개 <small class="kpi-sub">(초안 {{ draftSitesCount }}개)</small></strong>
         </div>
         <div class="kpi-card">
-          <span class="kpi-label">내 사이트 누적 응원</span>
-          <strong class="kpi-value">{{ totalLikesCount }}회</strong>
+          <span class="kpi-label">최근 30일 실주문·문의</span>
+          <strong class="kpi-value">{{ workspaceSummary.totalMonthlyConversions ?? 0 }}건 <small class="kpi-sub">(평균 준비도 {{ workspaceSummary.avgReadinessScore ?? 0 }}점)</small></strong>
         </div>
         <div class="kpi-card">
           <span class="kpi-label">대기 중인 팀 지원자</span>
           <strong class="kpi-value">{{ pendingApplicants.length }}명</strong>
         </div>
+      </section>
+
+      <section
+        v-if="workspaceNotice"
+        class="mb-4 rounded-xl border px-4 py-3 text-xs font-semibold flex items-center justify-between"
+        :class="workspaceNoticeType === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'"
+        data-testid="ws-notice-banner"
+      >
+        <span>{{ workspaceNotice }}</span>
+        <button type="button" class="underline font-bold" @click="workspaceNotice = ''">닫기</button>
       </section>
 
       <section v-if="ssoErrorMessage" class="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-medium text-red-700 flex items-center justify-between">
@@ -108,6 +118,22 @@
               <span v-if="idea.deployedUrl" class="live-url">{{ idea.deployedUrl }}</span>
             </div>
 
+            <div
+              v-if="resolveSiteMetric(idea)"
+              class="ws-metric-strip"
+              data-testid="ws-site-readiness-strip"
+            >
+              <span
+                class="ws-readiness-pill"
+                :class="Number(resolveSiteMetric(idea)?.readinessScore || 0) >= 85 ? 'ready' : 'warn'"
+              >
+                런칭 준비도 {{ resolveSiteMetric(idea)?.readinessScore ?? 0 }}점
+              </span>
+              <span class="ws-conv-meta">
+                30일 주문 {{ resolveSiteMetric(idea)?.monthlyOrderCount ?? 0 }} · 문의 {{ resolveSiteMetric(idea)?.monthlyFormCount ?? 0 }}
+              </span>
+            </div>
+
             <div class="idea-actions">
               <button
                 type="button"
@@ -140,7 +166,7 @@
                 type="button"
                 class="btn-live"
                 data-testid="ws-btn-form-inbox"
-                @click="openFormSubmissions(resolveIdeaSiteSlug(idea), idea.selectedBrandName || idea.title)"
+                @click="openFormSubmissions(resolveIdeaSiteSlug(idea), String(idea.selectedBrandName || idea.title || ''))"
               >
                 문의 접수함
               </button>
@@ -164,12 +190,41 @@
               <p class="applicant-pitch">{{ app.applicationMessage || '프로젝트 합류를 신청했습니다.' }}</p>
             </div>
             <div class="applicant-actions">
+              <select
+                :value="getApplicantRole(app)"
+                class="ws-role-select"
+                aria-label="승인 시 부여할 역할"
+                @change="setApplicantRole(String(app.id || ''), ($event.target as HTMLSelectElement).value)"
+              >
+                <option value="EDITOR">편집자</option>
+                <option value="DEVELOPER">개발자</option>
+                <option value="MD">커머스 MD</option>
+                <option value="VIEWER">열람자</option>
+              </select>
+              <button
+                type="button"
+                class="ws-approve-btn"
+                :disabled="processingApplicantId === String(app.id || '')"
+                data-testid="ws-btn-approve-applicant"
+                @click="handleApplicantDecision(app, 'ACTIVE')"
+              >
+                승인
+              </button>
+              <button
+                type="button"
+                class="ws-reject-btn"
+                :disabled="processingApplicantId === String(app.id || '')"
+                data-testid="ws-btn-reject-applicant"
+                @click="handleApplicantDecision(app, 'REJECTED')"
+              >
+                거절
+              </button>
               <button
                 type="button"
                 class="btn-live"
                 @click="router.push({ name: 'ProjectLoungeView', params: { siteSlug: app.siteSlug } })"
               >
-                라운지에서 심사하기 →
+                라운지 보기
               </button>
             </div>
           </div>
@@ -239,6 +294,11 @@ const router = useRouter();
 const ideas = ref<KkumzEntity[]>([]);
 const mySites = ref<KkumzEntity[]>([]);
 const pendingApplicants = ref<KkumzEntity[]>([]);
+const workspaceSummary = ref<KkumzEntity>({});
+const applicantRoles = ref<Record<string, string>>({});
+const processingApplicantId = ref('');
+const workspaceNotice = ref('');
+const workspaceNoticeType = ref<'success' | 'error'>('success');
 const openingSsoSlug = ref('');
 const ssoErrorMessage = ref('');
 const inboxModalOpen = ref(false);
@@ -342,62 +402,96 @@ const totalLikesCount = computed(() => mySites.value.reduce((acc, s) => acc + (s
 
 let workspaceLoading = false;
 
+function resolveSiteMetric(idea: KkumzEntity): KkumzEntity | null {
+  const slug = resolveIdeaSiteSlug(idea);
+  const metrics = workspaceSummary.value?.siteMetrics as Record<string, KkumzEntity> | undefined;
+  if (!slug || !metrics || !metrics[slug]) return null;
+  return metrics[slug];
+}
+
+function getApplicantRole(app: KkumzEntity): string {
+  const id = String(app.id || '');
+  if (id && applicantRoles.value[id]) return applicantRoles.value[id];
+  const preset = String(app.memberRole || '').toUpperCase();
+  if (['EDITOR', 'DEVELOPER', 'MD', 'VIEWER'].includes(preset)) return preset;
+  return 'EDITOR';
+}
+
+function setApplicantRole(id: string, role: string) {
+  if (!id) return;
+  applicantRoles.value = { ...applicantRoles.value, [id]: role };
+}
+
+async function handleApplicantDecision(app: KkumzEntity, status: 'ACTIVE' | 'REJECTED') {
+  const siteId = String(app.siteId || app.siteSlug || '');
+  const memberId = String(app.id || '');
+  if (!siteId || !memberId || processingApplicantId.value) return;
+  processingApplicantId.value = memberId;
+  workspaceNotice.value = '';
+  try {
+    const memberRole = status === 'ACTIVE' ? getApplicantRole(app) : undefined;
+    await kkumzApi.updateTeamMemberStatus(siteId, memberId, { status, memberRole });
+    workspaceNoticeType.value = 'success';
+    workspaceNotice.value =
+      status === 'ACTIVE'
+        ? `${app.displayName || app.username}님의 합류를 승인하고 권한을 부여했습니다.`
+        : `${app.displayName || app.username}님의 지원을 거절 처리했습니다.`;
+    await loadWorkspace();
+  } catch (err) {
+    workspaceNoticeType.value = 'error';
+    workspaceNotice.value = err instanceof Error ? err.message : '지원 심사 처리 중 오류가 발생했습니다.';
+  } finally {
+    processingApplicantId.value = '';
+  }
+}
+
 async function loadWorkspace() {
   if (!isAuthenticated.value) {
     ideas.value = [];
     mySites.value = [];
     pendingApplicants.value = [];
+    workspaceSummary.value = {};
     return;
   }
   if (workspaceLoading) return;
   workspaceLoading = true;
   try {
-  const fetchedIdeas = (await kkumzApi.listIdeas({ mineOnly: true })) || [];
-  ideas.value = fetchedIdeas;
+    const [fetchedIdeas, summary] = await Promise.all([
+      kkumzApi.listIdeas({ mineOnly: true }).then((r) => r || []),
+      kkumzApi.getWorkspaceSummary().catch((err): KkumzEntity => {
+        workspaceNoticeType.value = 'error';
+        workspaceNotice.value =
+          err instanceof Error ? err.message : '워크스페이스 운영 요약을 불러오지 못했습니다.';
+        return {};
+      }),
+    ]);
+    ideas.value = fetchedIdeas;
+    workspaceSummary.value = summary;
 
-  const siteMap = new Map<string, any>();
-  for (const idea of fetchedIdeas) {
-    const sitesFromIdea = Array.isArray(idea.deployedSites) && idea.deployedSites.length > 0
-      ? idea.deployedSites
-      : idea.site
-        ? [idea.site]
-        : [];
-    for (const s of sitesFromIdea) {
-      if (s && s.siteSlug && !siteMap.has(s.siteSlug)) {
-        const isPub =
-          typeof s.isPublished === 'boolean'
-            ? s.isPublished
-            : String(s.status || '').toUpperCase() === 'ACTIVE' &&
-              String(s.visibility || '').toUpperCase() === 'PUBLIC' &&
-              s.publishedVersion !== null &&
-              s.publishedVersion !== undefined &&
-              Number(s.publishedVersion) > 0;
-        siteMap.set(s.siteSlug, { ...s, isPublished: isPub });
-      }
-    }
-  }
-  mySites.value = Array.from(siteMap.values());
-
-  const applicants: KkumzEntity[] = [];
-  for (const site of mySites.value) {
-    if (!site.siteSlug) continue;
-    try {
-      const runtime = await kkumzApi.getSiteRuntime(site.siteSlug);
-      const members = runtime?.teamMembers || [];
-      for (const m of (Array.isArray(members) ? members : [])) {
-        if (m.status === 'PENDING') {
-          applicants.push({
-            ...m,
-            siteName: site.siteName,
-            siteSlug: site.siteSlug,
-          });
+    const siteMap = new Map<string, KkumzEntity>();
+    for (const idea of fetchedIdeas) {
+      const sitesFromIdea =
+        Array.isArray(idea.deployedSites) && idea.deployedSites.length > 0
+          ? idea.deployedSites
+          : idea.site
+            ? [idea.site]
+            : [];
+      for (const s of sitesFromIdea) {
+        if (s && s.siteSlug && !siteMap.has(s.siteSlug)) {
+          const isPub =
+            typeof s.isPublished === 'boolean'
+              ? s.isPublished
+              : String(s.status || '').toUpperCase() === 'ACTIVE' &&
+                String(s.visibility || '').toUpperCase() === 'PUBLIC' &&
+                s.publishedVersion !== null &&
+                s.publishedVersion !== undefined &&
+                Number(s.publishedVersion) > 0;
+          siteMap.set(s.siteSlug, { ...s, isPublished: isPub });
         }
       }
-    } catch {
-      // ignore individual runtime error
     }
-  }
-  pendingApplicants.value = applicants;
+    mySites.value = Array.from(siteMap.values());
+    pendingApplicants.value = Array.isArray(summary?.pendingApplicants) ? summary.pendingApplicants : [];
   } finally {
     workspaceLoading = false;
   }
@@ -716,6 +810,73 @@ onMounted(() => {
   margin: 0;
   font-size: 13px;
   color: #475569;
+}
+.ws-metric-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 11.5px;
+}
+.ws-readiness-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.ws-readiness-pill.ready {
+  background: #dcfce7;
+  color: #166534;
+}
+.ws-readiness-pill.warn {
+  background: #fef3c7;
+  color: #92400e;
+}
+.ws-conv-meta {
+  color: #475569;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.applicant-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ws-role-select {
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  color: #1e293b;
+}
+.ws-approve-btn {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: none;
+  background: #059669;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.ws-reject-btn {
+  padding: 7px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
 }
 @media (max-width: 900px) {
   .kpi-row {

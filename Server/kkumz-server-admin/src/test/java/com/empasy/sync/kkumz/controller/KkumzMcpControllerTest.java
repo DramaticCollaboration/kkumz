@@ -57,7 +57,7 @@ class KkumzMcpControllerTest {
         ResponseEntity<Map<String, Object>> toolsResp = controller.listTools(req);
         assertThat(toolsResp.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(toolsResp.getBody()).containsEntry("agent", "KKUMZ");
-        assertThat((List<?>) toolsResp.getBody().get("tools")).hasSize(4);
+        assertThat((List<?>) toolsResp.getBody().get("tools")).hasSize(5);
 
         when(jdbcTemplate.queryForObject(anyString(), eq(Integer.class))).thenReturn(3, 5);
         ResponseEntity<Map<String, Object>> callResp = controller.callTool(
@@ -94,5 +94,53 @@ class KkumzMcpControllerTest {
                 .contains("FROM kkumz_idea")
                 .contains("ORDER BY created_at DESC")
                 .doesNotContain("create_time");
+    }
+
+    @Test
+    void agentRosterQueriesSysPromptTemplateSsotAndReturnsFiveAgents() {
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/kkumz/mcp/call");
+        req.addHeader("X-Agent-Secret-Key", "test-a2a-secret-key");
+
+        when(jdbcTemplate.queryForList(anyString())).thenReturn(List.of(
+                Map.of("stageType", "NAMING", "templateCount", 1, "templateCode", "BRAND_NAMING_8X"),
+                Map.of("stageType", "LOGO_SVG", "templateCount", 1, "templateCode", "VECTOR_SVG_LOGO_6X"),
+                Map.of("stageType", "SPEC_FRS", "templateCount", 1, "templateCode", "FRS_SPEC_MARKDOWN"),
+                Map.of("stageType", "BUILD_FIX", "templateCount", 1, "templateCode", "WEBIDE_AI_BUILD_FIXER"),
+                Map.of("stageType", "CONCIERGE", "templateCount", 1, "templateCode", "SITE_CONCIERGE_CHAT")
+        ));
+        when(jdbcTemplate.queryForMap(anyString())).thenReturn(Map.of(
+                "namingOutputs", 40,
+                "logoOutputs", 30,
+                "specVersions", 12,
+                "aiBuildHeals", 2,
+                "activeConciergeSites", 5
+        ));
+
+        ResponseEntity<Map<String, Object>> resp = controller.callTool(
+                Map.of("taskId", "t-agents", "toolName", "kkumz_agent_roster"), req);
+
+        assertThat(resp.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(resp.getBody()).containsEntry("status", "SUCCESS");
+        @SuppressWarnings("unchecked")
+        Map<String, Object> result = (Map<String, Object>) resp.getBody().get("data");
+        assertThat(result).containsEntry("framework", "AgentScope Java").containsEntry("agentCount", 5);
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> agents = (List<Map<String, Object>>) result.get("agents");
+        assertThat(agents).extracting(a -> a.get("agentName")).containsExactly(
+                "BrandNamingAgent",
+                "SvgLogoDesignerAgent",
+                "FrsArchitectAgent",
+                "WebIdeBuildHealerAgent",
+                "SiteConciergeAgent"
+        );
+        assertThat(agents.get(0)).containsEntry("templateCode", "BRAND_NAMING_8X").containsEntry("observedOutputCount", 40);
+
+        ArgumentCaptor<String> sqlCaptor = ArgumentCaptor.forClass(String.class);
+        verify(jdbcTemplate).queryForList(sqlCaptor.capture());
+        assertThat(sqlCaptor.getValue())
+                .contains("FROM sys_prompt_template")
+                .contains("app_code = 'KKUMZ'")
+                .contains("del_flag = 0")
+                .doesNotContain("kkumz_ai_prompt_template");
     }
 }

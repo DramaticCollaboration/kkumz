@@ -613,6 +613,10 @@ public class KkumzService {
         return communityAdmin().getCommunityFeed(siteType, recruitRole, sortBy, keyword);
     }
 
+    public Map<String, Object> getWorkspaceSummary() {
+        return communityAdmin().getWorkspaceSummary();
+    }
+
     @Transactional
     public Map<String, Object> toggleSiteLike(String siteIdOrSlug, String username) {
         return communityAdmin().toggleSiteLike(siteIdOrSlug, username);

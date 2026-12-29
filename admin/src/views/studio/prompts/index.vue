@@ -98,6 +98,7 @@
     useSearchForm: true,
     showTableSetting: true,
     bordered: true,
+    scroll: { x: 1280 },
     formConfig: {
       labelWidth: 95,
       schemas: [

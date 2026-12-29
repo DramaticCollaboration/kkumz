@@ -246,6 +246,7 @@ INSERT INTO sys_dict_item (id, dict_id, item_text, item_value, description, sort
 ('ditem-kkumz-2111', 'dict-kkumz-021', '맞춤 코드 사이트 생성', 'BESPOKE_CODE_BUILDER', '정교한 디자인 명세·시안 기반 반응형 HTML/CSS/JS 생성', 11, 1, '{"ko-KR":"맞춤 코드 사이트 생성","en-US":"Bespoke Code Site Builder"}'::jsonb),
 ('ditem-kkumz-2112', 'dict-kkumz-021', 'HTML 업로드 변환·연동', 'HTML_IMPORT_ADAPTER', '직접 업로드한 HTML/CSS/ZIP 디자인 보존 및 런타임 브릿지 연동', 12, 1, '{"ko-KR":"HTML 업로드 변환·연동","en-US":"HTML Import & Runtime Adapter"}'::jsonb),
 ('ditem-kkumz-2113', 'dict-kkumz-021', '맞춤 코드 대화형 수정', 'BESPOKE_CHAT_REFINE', '맞춤 코드 사이트(HTML/CSS/JS) 대화형 AI 코드 패치', 13, 1, '{"ko-KR":"맞춤 코드 대화형 수정","en-US":"Bespoke Code Chat Refine"}'::jsonb),
+('ditem-kkumz-2114', 'dict-kkumz-021', '이미지 자산 자동 분류', 'ASSET_CLASSIFY', '업로드 브랜드 이미지 자산 용도 AI 자동 분류', 14, 1, '{"ko-KR":"이미지 자산 자동 분류","en-US":"Asset Auto Classification"}'::jsonb),
 ('ditem-kkumz-2201', 'dict-kkumz-022', '활성', 'ACTIVE', '활성 상태', 1, 1, '{"ko-KR":"활성","en-US":"Active"}'::jsonb),
 ('ditem-kkumz-2202', 'dict-kkumz-022', '비활성', 'INACTIVE', '비활성 상태', 2, 1, '{"ko-KR":"비활성","en-US":"Inactive"}'::jsonb),
 ('ditem-kkumz-2301', 'dict-kkumz-023', '에디토리얼 보태니컬', 'EDITORIAL_BOTANICAL', '{"surfaceMode":"WARM","fontPreset":"SERIF_EDITORIAL","heroStyle":"EDITORIAL_STORY","radius":"6px","desc":"웜 아이보리 페이퍼 배경과 세리프 타이포, 넓은 여백이 돋보이는 공예·티·뷰티 D2C 아키타입"}', 1, 1, '{"ko-KR":"에디토리얼 보태니컬","en-US":"Editorial Botanical"}'::jsonb),

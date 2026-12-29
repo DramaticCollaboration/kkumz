@@ -138,42 +138,43 @@
         </Card>
       </div>
 
-      <!-- 1-B. 5대 핵심 정량 KPI 목표 달성 현황 & 스튜디오 6단계 퍼널 -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <Card title="5대 핵심 KPI 목표 달성 현황" size="small" :loading="loading" class="lg:col-span-8 !rounded-xl shadow-xs">
-          <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3 py-1">
-            <div
-              v-for="item in benchmarkKpis"
-              :key="item.key"
-              class="p-3 rounded-xl border bg-slate-50/70 flex flex-col justify-between gap-2 cursor-pointer hover:border-indigo-300 transition-colors"
-              :class="item.met ? 'border-emerald-200/80' : 'border-amber-200/90'"
-              @click="go(item.route)"
-            >
-              <div class="flex items-center justify-between gap-1">
-                <span class="text-[11px] font-bold text-slate-600 truncate">{{ item.label }}</span>
-                <Tag :color="item.met ? 'success' : 'warning'" class="!m-0 !text-[10px] !px-1.5">
-                  {{ item.met ? '달성' : '개선 필요' }}
-                </Tag>
-              </div>
-              <div class="text-xl font-extrabold text-slate-900 tabular-nums">{{ item.displayValue }}</div>
-              <Progress
-                :percent="item.progressPercent"
-                :show-info="false"
-                :stroke-color="item.met ? '#10b981' : '#f59e0b'"
-                size="small"
-              />
-              <div class="text-[10px] text-slate-500 flex items-center justify-between gap-1">
-                <span>목표 {{ item.targetLabel }}</span>
-                <span class="truncate text-slate-400">{{ item.subText }}</span>
-              </div>
+      <!-- 1-B. 5대 핵심 정량 KPI 목표 달성 현황 (풀폭 12컬럼) -->
+      <Card title="5대 핵심 KPI 목표 달성 현황" size="small" :loading="loading" class="!rounded-xl shadow-xs">
+        <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3.5 py-1">
+          <div
+            v-for="item in benchmarkKpis"
+            :key="item.key"
+            class="p-3.5 rounded-xl border bg-slate-50/70 flex flex-col justify-between gap-2 cursor-pointer hover:border-indigo-300 transition-colors"
+            :class="item.met ? 'border-emerald-200/80' : 'border-amber-200/90'"
+            @click="go(item.route)"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-bold text-slate-700 whitespace-nowrap">{{ item.label }}</span>
+              <Tag :color="item.met ? 'success' : 'warning'" class="!m-0 !text-[10px] !px-1.5 shrink-0">
+                {{ item.met ? '달성' : '개선 필요' }}
+              </Tag>
+            </div>
+            <div class="text-2xl font-extrabold text-slate-900 tabular-nums">{{ item.displayValue }}</div>
+            <Progress
+              :percent="item.progressPercent"
+              :show-info="false"
+              :stroke-color="item.met ? '#10b981' : '#f59e0b'"
+              size="small"
+            />
+            <div class="text-[11px] text-slate-500 flex items-center justify-between gap-2">
+              <span class="whitespace-nowrap">목표 {{ item.targetLabel }}</span>
+              <span class="text-slate-400 whitespace-nowrap">{{ item.subText }}</span>
             </div>
           </div>
-        </Card>
+        </div>
+      </Card>
 
-        <Card title="스튜디오 6단계 전환 퍼널" size="small" :loading="loading" class="lg:col-span-4 !rounded-xl shadow-xs">
-          <div class="space-y-2 py-0.5">
+      <!-- 2. 스튜디오 6단계 전환 퍼널 & 사이트 유형별 분포 -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <Card title="스튜디오 6단계 전환 퍼널" size="small" :loading="loading" class="lg:col-span-6 !rounded-xl shadow-xs">
+          <div class="space-y-2.5 py-1">
             <div v-for="stepItem in studioFunnelItems" :key="stepItem.step" class="space-y-0.5">
-              <div class="flex items-center justify-between text-[11px]">
+              <div class="flex items-center justify-between text-xs">
                 <span class="font-semibold text-slate-700">{{ stepItem.step }}단계 · {{ stepItem.label }}</span>
                 <span class="font-mono font-bold text-slate-800">{{ stepItem.count }}건 ({{ stepItem.rate }}%)</span>
               </div>
@@ -189,11 +190,8 @@
             </div>
           </div>
         </Card>
-      </div>
 
-      <!-- 2. 사이트 유형별 분포 & 최근 빌드 파이프라인 & 최근 모더레이션 신고 큐 -->
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <Card :title="t('appUi.k5296b333')" size="small" :loading="loading" class="lg:col-span-4 !rounded-xl shadow-xs">
+        <Card :title="t('appUi.k5296b333')" size="small" :loading="loading" class="lg:col-span-6 !rounded-xl shadow-xs">
           <div class="space-y-3.5 py-1">
             <div v-for="item in siteTypeItems" :key="item.siteType" class="space-y-1">
               <div class="flex items-center justify-between text-xs">
@@ -245,8 +243,11 @@
             </div>
           </div>
         </Card>
+      </div>
 
-        <Card :title="t('appUi.k60692508')" size="small" :loading="loading" class="lg:col-span-4 !rounded-xl shadow-xs">
+      <!-- 3. 최근 빌드 파이프라인 & 최근 모더레이션 신고 큐 -->
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <Card :title="t('appUi.k60692508')" size="small" :loading="loading" class="lg:col-span-6 !rounded-xl shadow-xs">
           <template #extra>
             <a-button type="link" size="small" class="!px-0" @click="go('/deployment/builds')">{{ t('appUi.k00d809f7') }}</a-button>
           </template>
@@ -284,7 +285,7 @@
           </div>
         </Card>
 
-        <Card :title="t('appUi.ke10285f4')" size="small" :loading="loading" class="lg:col-span-4 !rounded-xl shadow-xs">
+        <Card :title="t('appUi.ke10285f4')" size="small" :loading="loading" class="lg:col-span-6 !rounded-xl shadow-xs">
           <template #extra>
             <a-button type="link" size="small" class="!px-0" @click="go('/community/moderation')">{{ t('appUi.kdee3973d') }}</a-button>
           </template>

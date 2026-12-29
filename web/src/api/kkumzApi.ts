@@ -837,6 +837,10 @@ export const kkumzApi = {
     const res = await http.get(`/sites/${encodeURIComponent(siteSlug)}/form-submissions`);
     return unwrap<KkumzEntity[]>(res);
   },
+  async getWorkspaceSummary() {
+    const res = await http.get('/workspace/summary');
+    return unwrap<KkumzEntity>(res);
+  },
   async createShopAdminSso(siteSlug: string) {
     const res = await http.post(`/sites/${encodeURIComponent(siteSlug)}/shop-admin/sso`, {});
     return unwrap<KkumzEntity>(res);

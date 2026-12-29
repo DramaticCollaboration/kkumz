@@ -94,6 +94,7 @@
     showTableSetting: true,
     showIndexColumn: false,
     bordered: true,
+    scroll: { x: 1460 },
     formConfig: {
       labelWidth: 90,
       schemas: [

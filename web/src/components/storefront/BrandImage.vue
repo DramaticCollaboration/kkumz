@@ -6,18 +6,20 @@
   >
     <div
       v-if="src && !hasError && !loaded"
-      class="absolute inset-0 animate-pulse"
+      class="absolute inset-0 z-0 animate-pulse"
       :style="{ backgroundColor: isDark ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.06)' }"
     ></div>
 
     <img
       v-if="src && !hasError"
+      ref="imgRef"
       :src="src"
       :alt="alt || brandName || ''"
       :loading="eager ? 'eager' : 'lazy'"
+      :fetchpriority="eager ? 'high' : 'auto'"
       decoding="async"
-      class="w-full h-full object-cover transition duration-500"
-      :class="[imgClass, loaded ? 'opacity-100' : 'opacity-0']"
+      class="relative z-10 w-full h-full object-cover"
+      :class="[imgClass]"
       @load="onLoad"
       @error="onError"
     />
@@ -52,7 +54,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onMounted, nextTick } from 'vue';
 
 const props = withDefaults(
   defineProps<{
@@ -79,16 +81,36 @@ const props = withDefaults(
   },
 );
 
+const imgRef = ref<HTMLImageElement | null>(null);
 const hasError = ref(false);
 const loaded = ref(false);
+
+function syncLoadedState() {
+  const el = imgRef.value;
+  if (!el || !props.src) return;
+  if (el.complete) {
+    if (el.naturalWidth > 0) {
+      loaded.value = true;
+      hasError.value = false;
+    } else {
+      hasError.value = true;
+      loaded.value = true;
+    }
+  }
+}
 
 watch(
   () => props.src,
   () => {
     hasError.value = false;
     loaded.value = false;
+    nextTick(syncLoadedState);
   },
 );
+
+onMounted(() => {
+  syncLoadedState();
+});
 
 function onLoad() {
   loaded.value = true;

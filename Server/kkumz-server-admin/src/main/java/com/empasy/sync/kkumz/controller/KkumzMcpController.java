@@ -87,7 +87,57 @@ public class KkumzMcpController {
                             "ideaCount", ideaCount != null ? ideaCount : 0
                     );
                 }));
+        map.put("kkumz_agent_roster", new ToolSpec(
+                "kkumz_agent_roster",
+                "Kkumz 5대 AgentScope Java 에이전트 활성 템플릿 및 실측 호출 현황 조회",
+                jdbc -> {
+                    List<Map<String, Object>> stageRows = jdbc.queryForList("""
+                            SELECT category AS "stageType",
+                                   COUNT(*)::int AS "templateCount",
+                                   MAX(prompt_code) AS "templateCode"
+                            FROM sys_prompt_template
+                            WHERE app_code = 'KKUMZ' AND status = 'ACTIVE' AND del_flag = 0
+                            GROUP BY category
+                            """);
+                    Map<String, Map<String, Object>> stageByCode = new LinkedHashMap<>();
+                    for (Map<String, Object> row : stageRows) {
+                        if (row.get("stageType") != null) {
+                            stageByCode.put(String.valueOf(row.get("stageType")), row);
+                        }
+                    }
+                    Map<String, Object> stats = jdbc.queryForMap("""
+                            SELECT
+                                (SELECT COUNT(*)::int FROM kkumz_name_suggestion) AS "namingOutputs",
+                                (SELECT COUNT(*)::int FROM kkumz_logo_suggestion) AS "logoOutputs",
+                                (SELECT COUNT(*)::int FROM kkumz_idea_version) AS "specVersions",
+                                (SELECT COUNT(*)::int FROM kkumz_build_job WHERE ai_patch_applied = TRUE) AS "aiBuildHeals",
+                                (SELECT COUNT(*)::int FROM kkumz_site WHERE status = 'ACTIVE') AS "activeConciergeSites"
+                            """);
+                    List<Map<String, Object>> agents = new ArrayList<>();
+                    agents.add(buildAgentRosterItem("BrandNamingAgent", "NAMING", stageByCode, stats.get("namingOutputs")));
+                    agents.add(buildAgentRosterItem("SvgLogoDesignerAgent", "LOGO_SVG", stageByCode, stats.get("logoOutputs")));
+                    agents.add(buildAgentRosterItem("FrsArchitectAgent", "SPEC_FRS", stageByCode, stats.get("specVersions")));
+                    agents.add(buildAgentRosterItem("WebIdeBuildHealerAgent", "BUILD_FIX", stageByCode, stats.get("aiBuildHeals")));
+                    agents.add(buildAgentRosterItem("SiteConciergeAgent", "CONCIERGE", stageByCode, stats.get("activeConciergeSites")));
+                    return Map.of("framework", "AgentScope Java", "agentCount", agents.size(), "agents", agents);
+                }));
         return map;
+    }
+
+    private static Map<String, Object> buildAgentRosterItem(
+            String agentName,
+            String stageType,
+            Map<String, Map<String, Object>> stageByCode,
+            Object metricValue
+    ) {
+        Map<String, Object> stageInfo = stageByCode.getOrDefault(stageType, Map.of());
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("agentName", agentName);
+        item.put("stageType", stageType);
+        item.put("templateCode", stageInfo.getOrDefault("templateCode", ""));
+        item.put("activeTemplates", stageInfo.getOrDefault("templateCount", 0));
+        item.put("observedOutputCount", metricValue != null ? metricValue : 0);
+        return item;
     }
 
     @GetMapping("/tools")

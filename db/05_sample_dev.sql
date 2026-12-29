@@ -1274,6 +1274,21 @@ INSERT INTO kkumz_build_job (
     'minjun.maker',
     CURRENT_TIMESTAMP - INTERVAL '40 minutes',
     CURRENT_TIMESTAMP - INTERVAL '40 minutes' + INTERVAL '1 second'
+),
+(
+    'job-kkumz-006',
+    'site-kkumz-002',
+    'rel-kkumz-002-v2',
+    'AI_AUTO_HEAL_BUILD',
+    'CUSTOM_BUNDLE',
+    'SUCCESS',
+    1120,
+    NULL,
+    TRUE,
+    '[17:05:02] [WebIdeBuildHealerAgent] Diagnosed missing CSS custom property --orbit-accent-glow.\n[17:05:03] [Auto-Patch] Bound --orbit-accent-glow to design token accent (#22d3ee) and recompiled bundle cleanly.\n[17:05:04] [Publish] Verified zero syntax/style errors.',
+    'minjun.maker',
+    CURRENT_TIMESTAMP - INTERVAL '35 minutes',
+    CURRENT_TIMESTAMP - INTERVAL '35 minutes' + INTERVAL '1 second'
 );
 
 -- Team Recruitment Posts (kkumz_team_recruit)
@@ -1364,7 +1379,16 @@ INSERT INTO kkumz_team_member (
 ('tmem-kkumz-005', 'site-kkumz-002', 'rec-kkumz-004', 'hyunwoo.md', '장현우 테크MD', 'MD', 'MD', 'INVITED', '커스텀 키보드 및 데스크 기어 전문 MD 합류', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '2 days'),
 ('tmem-kkumz-006', 'site-kkumz-002', 'rec-kkumz-003', 'seojun.fe', '윤서준 프론트엔드', 'DEVELOPER', 'FRONTEND', 'APPLIED', 'Vue 3와 Three.js로 가구 배치 시뮬레이터를 구현해 본 경험이 있습니다. 데스크 오빗 3D 컨피규레이터를 완성하고 싶습니다.', 'PENDING', CURRENT_TIMESTAMP - INTERVAL '4 hours'),
 ('tmem-kkumz-007', 'site-kkumz-003', NULL, 'jihoon.run', '정지훈 크루장', 'OWNER', 'PLANNER', 'FOUNDER', '서울 나이트 런 클럽 헤드 코치 및 크루장', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '3 days'),
-('tmem-kkumz-008', 'site-kkumz-004', NULL, 'hajun.roast', '최하준 헤드로스터', 'OWNER', 'CO_FOUNDER', 'FOUNDER', 'Q-Grader 및 빈 크로니클 수석 로스터', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '2 days');
+('tmem-kkumz-008', 'site-kkumz-004', NULL, 'hajun.roast', '최하준 헤드로스터', 'OWNER', 'CO_FOUNDER', 'FOUNDER', 'Q-Grader 및 빈 크로니클 수석 로스터', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '2 days'),
+('tmem-kkumz-009', 'site-kkumz-003', 'rec-kkumz-005', 'minseo.crew', '김민서 운영매니저', 'EDITOR', 'PLANNER', 'APPLIED', '한강 마라톤 대회 운영 및 브랜드 제휴 경험을 살려 나이트 런 시즌 콜라보를 리드합니다.', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '2 days'),
+('tmem-kkumz-010', 'site-kkumz-001', 'rec-kkumz-001', 'jiwon.content', '박지원 영상에디터', 'EDITOR', 'MARKETER', 'APPLIED', '제주 다원 숏폼 콘텐츠 촬영·편집 및 글로벌 SNS 확산을 담당합니다.', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '2 days'),
+('tmem-kkumz-011', 'site-kkumz-002', 'rec-kkumz-004', 'taehyun.dev', '오태현 커머스개발', 'DEVELOPER', 'FRONTEND', 'INVITED', '데스크 오빗 스토어 WebIDE 커스텀 번들 및 상품 스펙 비교 인터랙션 개발 합류', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '1 day'),
+('tmem-kkumz-012', 'site-kkumz-004', 'rec-kkumz-006', 'sumin.roast', '강수민 구독MD', 'MD', 'MD', 'APPLIED', '월간 싱글오리진 원두 정기구독 상품 큐레이션과 성수 쇼룸 클래스 운영을 맡습니다.', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '1 day'),
+('tmem-kkumz-013', 'site-kkumz-003', 'rec-kkumz-005', 'donghyuk.pace', '이동을 페이스메이커', 'EDITOR', 'PLANNER', 'APPLIED', '화·목 530/600 그룹 페이서 및 코스 아카이브 콘텐츠 발행을 지원합니다.', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '1 day'),
+('tmem-kkumz-014', 'site-kkumz-001', 'rec-kkumz-002', 'hyejin.bx', '정혜진 BX디자이너', 'EDITOR', 'DESIGNER', 'APPLIED', '세레모니얼 말차 틴캔 및 보자기 기프트 패키지 디자인 협업 합류', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '18 hours'),
+('tmem-kkumz-015', 'site-kkumz-004', 'rec-kkumz-006', 'woojin.biz', '한우진 전략리드', 'EDITOR', 'CO_FOUNDER', 'INVITED', 'B2B 카페 원두 납품 및 정기구독 리텐션 전략 공동 운영', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '12 hours'),
+('tmem-kkumz-016', 'site-kkumz-005', NULL, 'admin', '김도현 총괄관리자', 'OWNER', 'CO_FOUNDER', 'FOUNDER', '맑은물 민박 총괄 운영 및 예약 관리', 'ACTIVE', CURRENT_TIMESTAMP - INTERVAL '1 day'),
+('tmem-kkumz-017', 'site-kkumz-005', NULL, 'yuna.stay', '최유나 호스트매니저', 'MD', 'MD', 'APPLIED', '공주 지역 민박 객실 운영 및 계절 체험 패키지 기획 경험으로 합류 희망합니다.', 'PENDING', CURRENT_TIMESTAMP - INTERVAL '3 hours');
 
 -- Community Feed Comments (kkumz_feed_comment)
 INSERT INTO kkumz_feed_comment (
@@ -1388,7 +1412,7 @@ INSERT INTO kkumz_feed_like (id, site_id, username, created_at) VALUES
 -- Moderation Reports (kkumz_moderation_report)
 INSERT INTO kkumz_moderation_report (
     id, target_type, target_id, site_id, reporter_username, reason_category, reason_detail,
-    status, action_taken, moderator_username, resolved_at, created_at
+    ai_triage_json, status, action_taken, moderator_username, resolved_at, created_at
 ) VALUES
 (
     'rep-kkumz-001',
@@ -1398,6 +1422,7 @@ INSERT INTO kkumz_moderation_report (
     'minjun.maker',
     'SPAM_PROMOTION',
     '프로젝트 피드 댓글란에 무관한 외부 불법 홍보 링크를 반복 게시하는 스팸 댓글이 감지되어 신고합니다.',
+    '{"advisoryOnly":true,"severity":"HIGH","policyViolations":["SPAM_PROMOTION"],"recommendedAction":"HIDE_CONTENT","confidence":0.94,"rationale":"외부 홍보 링크 반복 게시 패턴 감지. 즉시 댓글 블라인드 및 경고 조치 권고"}'::jsonb,
     'PENDING',
     NULL,
     NULL,
@@ -1412,6 +1437,7 @@ INSERT INTO kkumz_moderation_report (
     'guest.runner',
     'INFO_VERIFICATION',
     '오프라인 나이트 런 세션 참가비 및 보험 가입 여부에 대한 안내 문구 보완이 필요합니다.',
+    '{"advisoryOnly":true,"severity":"MEDIUM","policyViolations":["INFO_VERIFICATION"],"recommendedAction":"WARN","confidence":0.78,"rationale":"오프라인 행사 참가 조건 명기 보완 권고. 악성 위반 아님"}'::jsonb,
     'PENDING',
     NULL,
     NULL,
@@ -1426,11 +1452,12 @@ INSERT INTO kkumz_moderation_report (
     'competitor.check',
     'COPYRIGHT_TRADEMARK',
     '유기농 인증 번호 표기 누락 여부 확인 요청 건',
+    '{"advisoryOnly":true,"severity":"LOW","policyViolations":[],"recommendedAction":"DISMISS","confidence":0.91,"rationale":"서귀포 유기농 인증 번호 및 사업자 고지 문구 정상 확인됨"}'::jsonb,
     'DISMISSED',
     '서귀포 유기농 친환경 인증서 원본 및 상세페이지 하단 법적 필수 표기 사항이 정상 확인되어 신고 기각 처리함',
     'admin',
-    CURRENT_TIMESTAMP - INTERVAL '1 day',
-    CURRENT_TIMESTAMP - INTERVAL '2 days'
+    CURRENT_TIMESTAMP - INTERVAL '44 hours',
+    CURRENT_TIMESTAMP - INTERVAL '48 hours'
 );
 
 -- Notifications (kkumz_notification)

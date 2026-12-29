@@ -1,5 +1,7 @@
 package com.empasy.sync.kkumz.domain;
 
+import com.empasy.sync.kkumz.config.KkumzAuthInterceptor;
+import com.empasy.sync.kkumz.controller.KkumzMcpController;
 import com.empasy.sync.kkumz.domain.KkumzDTO.*;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -8,6 +10,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import tools.jackson.databind.ObjectMapper;
 
 import javax.crypto.Mac;
@@ -332,5 +337,117 @@ class KkumzKpiAndExtensibilityTest {
         var handler = new com.empasy.sync.kkumz.common.GlobalExceptionHandler();
         var response = handler.handleIllegalArgument(notFound);
         assertEquals(404, response.getStatusCode().value());
+    }
+
+    @Test
+    @DisplayName("워크스페이스 통합 요약 API는 미인증 시 Fail-Fast하고, 인증 시 사이트별 런칭 준비도·30일 전환·대기 지원자를 일괄 집계한다")
+    void getWorkspaceSummary_requiresAuthAndAggregatesSiteMetricsAndPendingApplicants() {
+        RequestContextHolder.resetRequestAttributes();
+        assertThrows(SecurityException.class, () -> service.getWorkspaceSummary());
+
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setAttribute(KkumzAuthInterceptor.ATTR_AUTHENTICATED_USER, "founder.kim");
+        RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(req));
+        try {
+            Map<String, Object> siteRow = new LinkedHashMap<>();
+            siteRow.put("id", "site-ws-1");
+            siteRow.put("ideaId", "idea-ws-1");
+            siteRow.put("siteSlug", "alpha-shop");
+            siteRow.put("siteName", "알파샵");
+            siteRow.put("siteType", "COMMERCE");
+            siteRow.put("brandSlogan", "프리미엄 알파");
+            siteRow.put("logoSvg", "<svg></svg>");
+            siteRow.put("status", "ACTIVE");
+            siteRow.put("visibility", "PUBLIC");
+            siteRow.put("activeVersion", 1);
+            siteRow.put("publishedVersion", 1);
+            siteRow.put("customDomain", "alpha-shop.kkumz.io");
+            siteRow.put("customDomainStatus", "VERIFIED");
+            siteRow.put("sslStatus", "ACTIVE");
+            siteRow.put("ownerUsername", "founder.kim");
+
+            Map<String, Object> convRow = new LinkedHashMap<>();
+            convRow.put("siteId", "site-ws-1");
+            convRow.put("monthlyOrderCount", 4);
+            convRow.put("monthlyFormCount", 2);
+            convRow.put("monthlyRevenueKrw", 180000L);
+
+            Map<String, Object> pendingRow = new LinkedHashMap<>();
+            pendingRow.put("id", "tmem-pend-1");
+            pendingRow.put("siteId", "site-ws-1");
+            pendingRow.put("siteSlug", "alpha-shop");
+            pendingRow.put("siteName", "알파샵");
+            pendingRow.put("username", "dev.park");
+            pendingRow.put("displayName", "박개발");
+            pendingRow.put("memberRole", "DEVELOPER");
+            pendingRow.put("positionRole", "FRONTEND");
+            pendingRow.put("status", "PENDING");
+
+            Map<String, Object> relRow = new LinkedHashMap<>();
+            relRow.put("id", "rel-ws-1");
+            relRow.put("versionNo", 1);
+            relRow.put("layoutSchemaJson", "{\"heroTitle\":\"알파샵\",\"showAiConcierge\":true,\"customProducts\":[{\"name\":\"상품1\"}]}");
+            relRow.put("designTokensJson", "{}");
+            relRow.put("webideFilesJson", "[]");
+
+            when(jdbcTemplate.queryForList(contains("FROM kkumz_site s"), eq("founder.kim"), eq("founder.kim")))
+                    .thenReturn(List.of(siteRow));
+            when(jdbcTemplate.queryForList(contains("FROM kkumz_site_conversion_event")))
+                    .thenReturn(List.of(convRow));
+            when(jdbcTemplate.queryForList(contains("FROM kkumz_form_submission")))
+                    .thenReturn(List.of(Map.of("siteId", "site-ws-1", "formSubCount", 2)));
+            when(jdbcTemplate.queryForList(contains("FROM kkumz_site WHERE site_slug = ?"), eq("alpha-shop"), eq("alpha-shop")))
+                    .thenReturn(List.of(siteRow));
+            when(jdbcTemplate.queryForList(contains("WHERE site_id = ? AND version_no = ?"), eq("site-ws-1"), eq(1)))
+                    .thenReturn(List.of(relRow));
+            when(jdbcTemplate.queryForList(contains("FROM kkumz_idea WHERE id = ?"), eq("idea-ws-1")))
+                    .thenReturn(List.of(Map.of("specMarkdown", "# 알파샵 기능명세서\n\n프리미엄 상품 카탈로그, 장바구니, 토스 결제, 주문 조회 및 AI 컨시어지 상담을 제공하는 커머스 명세서입니다.")));
+            when(jdbcTemplate.queryForObject(contains("FROM kkumz_screen_spec WHERE idea_id = ?"), eq(Integer.class), eq("idea-ws-1")))
+                    .thenReturn(3);
+            when(jdbcTemplate.queryForObject(contains("ORDER_CREATED"), eq(Integer.class), eq("site-ws-1")))
+                    .thenReturn(4);
+            when(jdbcTemplate.queryForObject(contains("FROM kkumz_form_submission"), eq(Integer.class), eq("site-ws-1")))
+                    .thenReturn(2);
+            when(jdbcTemplate.queryForObject(contains("FORM_SUBMITTED"), eq(Integer.class), eq("site-ws-1")))
+                    .thenReturn(2);
+            when(jdbcTemplate.queryForList(contains("FROM kkumz_team_member m"), eq("founder.kim"), eq("founder.kim")))
+                    .thenReturn(List.of(pendingRow));
+
+            Map<String, Object> summary = service.getWorkspaceSummary();
+            assertEquals("founder.kim", summary.get("username"));
+            assertEquals(1, summary.get("managedSiteCount"));
+            assertEquals(4, summary.get("totalMonthlyOrders"));
+            assertEquals(2, summary.get("totalMonthlyForms"));
+            assertEquals(6, summary.get("totalMonthlyConversions"));
+            assertEquals(180000L, summary.get("totalMonthlyRevenueKrw"));
+
+            @SuppressWarnings("unchecked")
+            Map<String, Object> siteMetrics = (Map<String, Object>) summary.get("siteMetrics");
+            assertTrue(siteMetrics.containsKey("alpha-shop"));
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> applicants = (List<Map<String, Object>>) summary.get("pendingApplicants");
+            assertEquals(1, applicants.size());
+            assertEquals("dev.park", applicants.get(0).get("username"));
+        } finally {
+            RequestContextHolder.resetRequestAttributes();
+        }
+    }
+
+    @Test
+    @DisplayName("MCP 서버 도구 레지스트리는 5대 AgentScope Java 에이전트 진단 도구(kkumz_agent_roster)를 노출한다")
+    void mcpController_listsFiveToolsIncludingAgentRoster() {
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.setAttribute(KkumzAuthInterceptor.ATTR_AUTHENTICATED_USER, "admin");
+        var sysService = mock(com.empasy.sync.kkumz.system.KkumzSystemService.class);
+        when(sysService.isAdminUser("admin")).thenReturn(true);
+
+        KkumzMcpController mcp = new KkumzMcpController(jdbcTemplate, sysService);
+        var resp = mcp.listTools(req);
+        assertEquals(200, resp.getStatusCode().value());
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> tools = (List<Map<String, Object>>) resp.getBody().get("tools");
+        List<String> names = tools.stream().map(t -> String.valueOf(t.get("name"))).toList();
+        assertTrue(names.contains("kkumz_agent_roster"));
+        assertEquals(5, tools.size());
     }
 }

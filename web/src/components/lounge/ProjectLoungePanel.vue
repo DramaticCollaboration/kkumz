@@ -364,10 +364,12 @@
         <div class="lg:col-span-5 space-y-6">
           <div class="kkumz-card p-6 space-y-4">
             <h2 class="text-lg font-extrabold text-slate-900">서비스 기획 요약</h2>
-            <pre
+            <div
               v-if="runtime.specMarkdown && String(runtime.specMarkdown).trim()"
-              class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 whitespace-pre-wrap font-sans leading-relaxed max-h-60 overflow-y-auto"
-            >{{ runtime.specMarkdown }}</pre>
+              class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed max-h-64 overflow-y-auto space-y-1"
+              data-testid="lounge-spec-markdown"
+              v-html="renderMarkdownToSafeHtml(String(runtime.specMarkdown))"
+            ></div>
             <div v-else class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
               등록된 서비스 기능명세서가 없습니다.
             </div>
@@ -527,7 +529,7 @@
 import type { KkumzEntity, KkumzRecord } from '@/types/kkumz';
 import { ref, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { sanitizeSvg } from '@/utils/sanitizeHtml';
+import { sanitizeSvg, renderMarkdownToSafeHtml } from '@/utils/sanitizeHtml';
 import {
   kkumzApi,
   kkumzAuth,

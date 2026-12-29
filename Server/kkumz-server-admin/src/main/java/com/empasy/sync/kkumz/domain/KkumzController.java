@@ -728,6 +728,11 @@ public class KkumzController {
         return Result.OK("삭제되었습니다.", null);
     }
 
+    @GetMapping("/workspace/summary")
+    public Result<Map<String, Object>> getWorkspaceSummary() {
+        return Result.OK(kkumzService.getWorkspaceSummary());
+    }
+
     @GetMapping("/admin/sites")
     public Result<List<Map<String, Object>>> listAdminSites(
             @RequestParam(required = false) String siteType,

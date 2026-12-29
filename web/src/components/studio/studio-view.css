@@ -2121,6 +2121,8 @@
   color: #166534;
   padding: 3px 8px;
   border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
   font-weight: 800;
 }
 .rel-item p {
