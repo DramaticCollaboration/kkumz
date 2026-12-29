@@ -10,6 +10,18 @@ export const KKUMZ_BRIDGE_CHANNEL = 'KKUMZ_RUNTIME_BRIDGE';
 export const KKUMZ_BRIDGE_REPLY_CHANNEL = 'KKUMZ_RUNTIME_BRIDGE_REPLY';
 
 /**
+ * 샌드박스 iframe과 부모 창 간 postMessage 위조를 차단하기 위한 암호학적 세션 논스 생성기입니다.
+ */
+export function generateBridgeNonce(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  }
+  return `${Date.now().toString(16)}-${Math.random().toString(16).slice(2, 18)}`;
+}
+
+/**
  * 런타임 페이로드가 맞춤형 HTML/CSS/JS 샌드박스 실행 트랙(BESPOKE_CODE_RUNTIME)인지 판별합니다.
  */
 export function isBespokeRuntime(runtime: KkumzEntity | null | undefined): boolean {
@@ -63,19 +75,23 @@ function absolutizeKkumzAssetUrls(source: string, origin: string): string {
     .replace(/(["'(\s])(\/media\/[^\s"'()<>]+)/g, `$1${origin}$2`);
 }
 
-function buildRuntimeBridgeScript(runtimeSnapshot: Record<string, unknown>): string {
+function buildRuntimeBridgeScript(runtimeSnapshot: Record<string, unknown>, bridgeNonce: string): string {
   const serializedSnapshot = escapeJsonForInlineScript(runtimeSnapshot);
+  const serializedNonce = escapeJsonForInlineScript(bridgeNonce);
   return `<script data-kkumz-runtime-bridge="true">
 (function () {
   var SNAPSHOT = ${serializedSnapshot};
+  var BRIDGE_NONCE = ${serializedNonce};
   var CHANNEL = '${KKUMZ_BRIDGE_CHANNEL}';
   var REPLY_CHANNEL = '${KKUMZ_BRIDGE_REPLY_CHANNEL}';
   var pending = {};
   var seq = 0;
 
   window.addEventListener('message', function (ev) {
+    if (ev.source !== window.parent) return;
     var data = ev && ev.data;
     if (!data || data.channel !== REPLY_CHANNEL || !data.requestId) return;
+    if (data.nonce !== BRIDGE_NONCE) return;
     var waiter = pending[data.requestId];
     if (!waiter) return;
     delete pending[data.requestId];
@@ -92,6 +108,7 @@ function buildRuntimeBridgeScript(runtimeSnapshot: Record<string, unknown>): str
       pending[requestId] = { resolve: resolve, reject: reject };
       window.parent.postMessage({
         channel: CHANNEL,
+        nonce: BRIDGE_NONCE,
         requestId: requestId,
         action: action,
         payload: payload || {}
@@ -110,9 +127,54 @@ function buildRuntimeBridgeScript(runtimeSnapshot: Record<string, unknown>): str
     getProducts: function () { return SNAPSHOT.products || []; },
     getArticles: function () { return SNAPSHOT.articles || []; },
     getGalleryImages: function () { return SNAPSHOT.galleryImages || []; },
+    getBusinessInfo: function () { return SNAPSHOT.businessInfo || {}; },
+    getLegalDocs: function () { return SNAPSHOT.legalDocs || {}; },
+    getShippingPolicy: function () { return SNAPSHOT.shippingPolicy || {}; },
     submitForm: function (payload) { return dispatch('SUBMIT_FORM', payload); },
     createOrder: function (payload) { return dispatch('CREATE_ORDER', payload); },
+    confirmPayment: function (payload) { return dispatch('CONFIRM_PAYMENT', payload); },
+    lookupOrder: function (payload) { return dispatch('LOOKUP_ORDER', payload); },
+    searchProducts: function (params) { return dispatch('SEARCH_PRODUCTS', params); },
+    votePoll: function (payload) { return dispatch('VOTE_POLL', payload); },
     askConcierge: function (question) { return dispatch('ASK_CONCIERGE', { question: question }); }
+  };
+
+  window.KkumzCommerce = {
+    version: '2.0',
+    cart: {
+      get: function () { return dispatch('CART_GET', {}); },
+      add: function (item) { return dispatch('CART_ADD', item || {}); },
+      updateQuantity: function (productId, quantity, selectedOption) {
+        return dispatch('CART_UPDATE', { productId: productId, quantity: quantity, selectedOption: selectedOption });
+      },
+      remove: function (productId, selectedOption) {
+        return dispatch('CART_REMOVE', { productId: productId, selectedOption: selectedOption });
+      },
+      clear: function () { return dispatch('CART_CLEAR', {}); }
+    },
+    auth: {
+      getProfile: function () { return dispatch('AUTH_GET_PROFILE', {}); },
+      openLogin: function () { return dispatch('AUTH_OPEN_LOGIN', {}); },
+      logout: function () { return dispatch('AUTH_LOGOUT', {}); }
+    },
+    checkout: {
+      start: function (payload) { return dispatch('CREATE_ORDER', payload || {}); },
+      confirm: function (payload) { return dispatch('CONFIRM_PAYMENT', payload || {}); }
+    },
+    orders: {
+      lookup: function (payload) { return dispatch('LOOKUP_ORDER', payload || {}); },
+      listMyOrders: function () { return dispatch('ORDERS_LIST_MINE', {}); }
+    },
+    products: {
+      list: function () { return SNAPSHOT.products || []; },
+      search: function (params) { return dispatch('SEARCH_PRODUCTS', params || {}); },
+      getReviews: function (productId) { return dispatch('PRODUCT_REVIEWS', { productId: productId }); }
+    },
+    legal: {
+      getBusinessInfo: function () { return SNAPSHOT.businessInfo || {}; },
+      getDocs: function () { return SNAPSHOT.legalDocs || {}; },
+      getShippingPolicy: function () { return SNAPSHOT.shippingPolicy || {}; }
+    }
   };
 })();
 </script>`;
@@ -120,7 +182,7 @@ function buildRuntimeBridgeScript(runtimeSnapshot: Record<string, unknown>): str
 
 /**
  * WebIDE 멀티파일(index.html, styles.css, app.js)을 보안 샌드박스 iframe에서
- * 독립 실행 가능한 단일 HTML srcdoc 문서로 조립하고 KkumzRuntime 브릿지를 주입합니다.
+ * 독립 실행 가능한 단일 HTML srcdoc 문서로 조립하고 KkumzRuntime/KkumzCommerce SDK v2 브릿지를 주입합니다.
  */
 const RELATIVE_ASSET_PREFIXES = ['/api/v1/kkumz/assets/files/', '/images/', '/media/'] as const;
 
@@ -149,8 +211,10 @@ export function assembleSandboxedHtmlDocument(
   runtime: KkumzEntity,
   files: WebIdeSourceFile[],
   originOverride?: string,
+  bridgeNonceOverride?: string,
 ): string {
   const origin = originOverride !== undefined ? originOverride : resolveOriginPrefix();
+  const bridgeNonce = bridgeNonceOverride || generateBridgeNonce();
   const htmlFile =
     files.find((f) => f.path.toLowerCase() === 'index.html') ||
     files.find((f) => f.path.toLowerCase().endsWith('.html') || f.path.toLowerCase().endsWith('.htm'));
@@ -176,18 +240,20 @@ export function assembleSandboxedHtmlDocument(
       products: runtime.products || [],
       articles: runtime.articles || [],
       galleryImages: runtime.galleryImages || [],
+      businessInfo: runtime.businessInfo || {},
+      legalDocs: runtime.legalDocs || {},
+      shippingPolicy: runtime.shippingPolicy || {},
       cmsForm: runtime.cmsForm || runtime.layoutSchema?.customCmsForm || null,
     },
     origin,
   ) as Record<string, unknown>;
-  const bridgeScript = buildRuntimeBridgeScript(safeSnapshot);
+  const bridgeScript = buildRuntimeBridgeScript(safeSnapshot, bridgeNonce);
 
   let html = htmlFile?.content ? absolutizeKkumzAssetUrls(htmlFile.content, origin) : '';
   if (!html.trim()) {
     return `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8" />${bridgeScript}</head><body><main style="padding:32px;font-family:sans-serif;">맞춤형 HTML 진입 파일이 아직 준비되지 않았습니다.</main></body></html>`;
   }
 
-  // 외부 상대 참조(<link href="styles.css">, <script src="app.js">)를 인라인 번들로 안전 치환
   for (const css of cssFiles) {
     const base = css.path.split('/').pop() || css.path;
     const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

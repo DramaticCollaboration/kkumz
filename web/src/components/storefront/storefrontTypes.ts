@@ -25,6 +25,7 @@ export type SectionKey =
 
 export interface StorefrontCartItem {
   productId: number | string;
+  skuId?: number;
   name: string;
   pic: string;
   unitPrice: number;

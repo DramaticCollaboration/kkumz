@@ -214,7 +214,7 @@
               {{ formatDeployModeLabel(item.deployMode) }}
             </span>
           </div>
-          <div class="logo-preview" v-html="item.logoSvg"></div>
+          <div class="logo-preview" v-html="sanitizeSvg(item.logoSvg)"></div>
         </div>
 
         <div class="card-body">
@@ -317,6 +317,7 @@ import { extractErrorMessage, type KkumzEntity, type KkumzRecord } from '@/types
 import { onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { isChunkLoadError } from '@/router/chunkRecovery';
+import { sanitizeSvg } from '@/utils/sanitizeHtml';
 import {
   kkumzApi,
   kkumzAuth,

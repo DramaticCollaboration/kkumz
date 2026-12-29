@@ -158,14 +158,46 @@
                 />
               </div>
               <div>
-                <label class="block text-xs font-bold mb-1">배송지 주소 또는 이용 메모</label>
+                <label class="block text-xs font-bold mb-1">우편번호</label>
                 <input
-                  v-model="receiverAddress"
+                  v-model="receiverPostCode"
                   type="text"
-                  placeholder="배송지 주소 또는 희망 일정을 입력해 주세요"
+                  placeholder="우편번호 5자리 (선택)"
+                  maxlength="10"
                   class="w-full px-3.5 py-2.5 text-xs border focus:outline-none"
                   :style="inputStyle"
                 />
+              </div>
+              <div>
+                <label class="block text-xs font-bold mb-1">배송지 주소 *</label>
+                <input
+                  v-model="receiverAddress"
+                  type="text"
+                  placeholder="배송지 주소를 입력해 주세요"
+                  class="w-full px-3.5 py-2.5 text-xs border focus:outline-none"
+                  :style="inputStyle"
+                />
+              </div>
+
+              <div class="pt-2 space-y-2 border-t" :style="{ borderColor: 'var(--sf-border)' }">
+                <label class="flex items-start gap-2 text-xs cursor-pointer">
+                  <input
+                    v-model="agreeTerms"
+                    type="checkbox"
+                    class="mt-0.5 shrink-0"
+                    data-testid="sf-cart-agree-terms"
+                  />
+                  <span>[필수] 주문 상품 정보, 청약철회 규정 및 결제 진행에 동의합니다.</span>
+                </label>
+                <label class="flex items-start gap-2 text-xs cursor-pointer">
+                  <input
+                    v-model="agreePrivacy"
+                    type="checkbox"
+                    class="mt-0.5 shrink-0"
+                    data-testid="sf-cart-agree-privacy"
+                  />
+                  <span>[필수] 주문·배송 처리를 위한 개인정보 수집 및 이용에 동의합니다.</span>
+                </label>
               </div>
             </div>
           </template>
@@ -186,6 +218,15 @@
             <span>쿠폰 할인</span>
             <span class="sf-mono">-{{ formatKrw(discountAmount) }}</span>
           </div>
+          <div class="flex justify-between" :style="{ color: 'var(--sf-ink-soft)' }">
+            <span>
+              배송비
+              <small v-if="freeShippingThreshold > 0" class="opacity-75">
+                ({{ formatKrw(freeShippingThreshold) }} 이상 무료)
+              </small>
+            </span>
+            <span class="sf-mono">{{ shippingFee > 0 ? `+${formatKrw(shippingFee)}` : '무료' }}</span>
+          </div>
           <div class="flex justify-between items-baseline pt-2 border-t" :style="{ borderColor: 'var(--sf-border)' }">
             <span class="font-bold">최종 결제 금액</span>
             <strong class="text-xl font-extrabold" :class="theme.isDark ? 'sf-mono' : ''">
@@ -196,12 +237,12 @@
 
         <button
           type="button"
-          class="w-full py-3.5 text-xs sm:text-sm font-bold sf-btn-primary"
-          :disabled="placingOrder"
+          class="w-full py-3.5 text-xs sm:text-sm font-bold sf-btn-primary disabled:opacity-45 disabled:cursor-not-allowed"
+          :disabled="placingOrder || !canCheckout"
           data-testid="sf-cart-checkout-btn"
           @click="submitCheckout"
         >
-          {{ placingOrder ? '주문 처리 중...' : `${formatKrw(finalTotal)} 주문 확정하기` }}
+          {{ placingOrder ? '결제 · 주문 처리 중...' : `${formatKrw(finalTotal)} 주문 · 결제하기` }}
         </button>
       </div>
     </div>
@@ -222,6 +263,11 @@ const props = defineProps<{
   brandName: string;
   items: StorefrontCartItem[];
   coupons: Array<Record<string, any>>;
+  shippingPolicy?: {
+    baseShippingFee?: number;
+    freeShippingThreshold?: number;
+    remoteAreaFee?: number;
+  } | null;
   placingOrder: boolean;
   theme: ResolvedThemeSpec;
 }>();
@@ -236,14 +282,19 @@ const emit = defineEmits<{
     discountAmount: number;
     receiverName: string;
     receiverPhone: string;
+    receiverPostCode: string;
     receiverAddress: string;
+    agreedTerms: boolean;
   }): void;
 }>();
 
 const receiverName = ref('');
 const receiverPhone = ref('');
+const receiverPostCode = ref('');
 const receiverAddress = ref('');
 const selectedCouponCode = ref('');
+const agreeTerms = ref(false);
+const agreePrivacy = ref(false);
 
 const totalItemCount = computed(() =>
   props.items.reduce((acc, item) => acc + Number(item.quantity || 1), 0),
@@ -264,7 +315,25 @@ const discountAmount = computed(() => {
   return Math.min(subtotal.value, Number(selectedCoupon.value.amount || 0));
 });
 
-const finalTotal = computed(() => Math.max(0, subtotal.value - discountAmount.value));
+const baseShippingFee = computed(() => Math.max(0, Number(props.shippingPolicy?.baseShippingFee ?? 3000)));
+const freeShippingThreshold = computed(() => Math.max(0, Number(props.shippingPolicy?.freeShippingThreshold ?? 50000)));
+const discountedSubtotal = computed(() => Math.max(0, subtotal.value - discountAmount.value));
+const shippingFee = computed(() => {
+  if (discountedSubtotal.value <= 0) return 0;
+  if (freeShippingThreshold.value > 0 && discountedSubtotal.value >= freeShippingThreshold.value) return 0;
+  return baseShippingFee.value;
+});
+const finalTotal = computed(() => discountedSubtotal.value + shippingFee.value);
+
+const canCheckout = computed(
+  () =>
+    props.items.length > 0 &&
+    receiverName.value.trim().length > 0 &&
+    receiverPhone.value.trim().length > 0 &&
+    receiverAddress.value.trim().length > 0 &&
+    agreeTerms.value &&
+    agreePrivacy.value,
+);
 
 const inputStyle = computed(() => ({
   backgroundColor: 'var(--sf-card-alt)',
@@ -296,14 +365,16 @@ function couponBtnStyle(active: boolean) {
 }
 
 function submitCheckout() {
-  if (props.items.length === 0) return;
+  if (!canCheckout.value) return;
   emit('checkout', {
     items: [...props.items],
     couponCode: selectedCouponCode.value || undefined,
     discountAmount: discountAmount.value,
     receiverName: receiverName.value.trim(),
     receiverPhone: receiverPhone.value.trim(),
+    receiverPostCode: receiverPostCode.value.trim(),
     receiverAddress: receiverAddress.value.trim(),
+    agreedTerms: agreeTerms.value && agreePrivacy.value,
   });
 }
 

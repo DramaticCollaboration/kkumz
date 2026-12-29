@@ -3,7 +3,7 @@
     <BasicTable @register="registerTable">
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'logoSvg'">
-          <div class="w-24 h-9 rounded bg-slate-50 border border-slate-200 flex items-center justify-center p-1 overflow-hidden mx-auto" v-html="record.logoSvg"></div>
+          <div class="w-24 h-9 rounded bg-slate-50 border border-slate-200 flex items-center justify-center p-1 overflow-hidden mx-auto" v-html="sanitizeSvgMarkup(record.logoSvg)"></div>
         </template>
         <template v-else-if="column.key === 'siteSlug'">
           <span class="font-mono text-xs font-bold text-slate-700">/s/{{ record.siteSlug }}</span>
@@ -15,7 +15,7 @@
         </template>
         <template v-else-if="column.key === 'deployMode'">
           <Tag>
-            {{ record.deployMode === 'CUSTOM_BUNDLE' ? t('appUi.k8bb944fb') : t('appUi.k2f258cb1') }} (v{{ record.activeVersion }})
+            {{ resolveDeployModeLabel(record.deployMode) }} (v{{ record.activeVersion }})
           </Tag>
         </template>
         <template v-else-if="column.key === 'status'">
@@ -57,8 +57,16 @@
   import { BasicTable, useTable, TableAction } from '/@/components/Table';
   import { useMessage } from '/@/hooks/web/useMessage';
   import { getAdminSiteList, updateAdminSiteStatus, rollbackAdminSiteRelease } from '/@/api/kkumz';
+  import { sanitizeSvgMarkup } from '/@/utils/sanitizeHtml';
   import { useI18n } from '/@/hooks/web/useI18n';
   const { t } = useI18n();
+
+  function resolveDeployModeLabel(mode?: string): string {
+    const normalized = String(mode || '').toUpperCase();
+    if (normalized === 'BESPOKE_CODE_RUNTIME') return '맞춤형 코드 런타임';
+    if (normalized === 'CUSTOM_BUNDLE') return t('appUi.k8bb944fb');
+    return t('appUi.k2f258cb1');
+  }
 
   const { createMessage } = useMessage();
 
@@ -120,7 +128,8 @@
   }
 
   async function handleRollback(record: Recordable) {
-    await rollbackAdminSiteRelease(record.siteSlug, 1);
+    const targetVersion = Math.max(1, Number(record.activeVersion || 2) - 1);
+    await rollbackAdminSiteRelease(record.siteSlug, targetVersion);
     createMessage.success(t('appUi.kcf3d0419', { p0: record.siteName }));
     reload();
   }

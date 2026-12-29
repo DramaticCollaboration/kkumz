@@ -106,20 +106,22 @@
             >
               {{ busy ? '푸시 동기화 중...' : '현재 WebIDE 코드 → Git Commit & Push' }}
             </button>
-            <a
-              :href="sshKeyDownloadUrl"
-              class="secondary-btn link-btn"
-              download
+            <button
+              type="button"
+              class="secondary-btn"
+              :disabled="busy || !activeSiteSlug"
+              @click="handleDownloadSshKey"
             >
               SSH 개인키 다운로드 ↓
-            </a>
-            <a
-              :href="gitArchiveDownloadUrl"
-              class="secondary-btn link-btn"
-              download
+            </button>
+            <button
+              type="button"
+              class="secondary-btn"
+              :disabled="busy || !activeSiteSlug"
+              @click="handleDownloadGitArchive"
             >
               실행 가능 Git 번들 다운로드 ↓
-            </a>
+            </button>
             <button
               type="button"
               class="secondary-btn"
@@ -384,8 +386,9 @@
 <script setup lang="ts">
 import type { KkumzEntity } from '@/types/kkumz';
 import { ref } from 'vue';
+import { kkumzApi } from '@/api/kkumzApi';
 
-defineProps<{
+const props = defineProps<{
   busy: boolean;
   activeSiteSlug: string;
   webIdeData: KkumzEntity | null;
@@ -402,8 +405,6 @@ defineProps<{
     visibility: string;
     githubPatToken: string;
   };
-  sshKeyDownloadUrl: string;
-  gitArchiveDownloadUrl: string;
 }>();
 
 const emit = defineEmits<{
@@ -425,6 +426,16 @@ const emit = defineEmits<{
 
 const showSshPrivateKey = ref(false);
 const showSiteSecretKey = ref(false);
+
+async function handleDownloadSshKey() {
+  if (!props.activeSiteSlug) return;
+  await kkumzApi.downloadSshKey(props.activeSiteSlug);
+}
+
+async function handleDownloadGitArchive() {
+  if (!props.activeSiteSlug) return;
+  await kkumzApi.downloadGitArchive(props.activeSiteSlug);
+}
 </script>
 
 <style scoped src="./studio-view.css"></style>

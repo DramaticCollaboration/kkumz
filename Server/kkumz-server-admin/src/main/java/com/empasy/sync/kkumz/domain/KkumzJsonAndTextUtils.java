@@ -803,14 +803,29 @@ final class KkumzJsonAndTextUtils {
         }
     }
 
+    static String sanitizeSvgMarkup(String rawSvg) {
+        if (rawSvg == null || rawSvg.isBlank()) {
+            return "";
+        }
+        return rawSvg
+                .replaceAll("(?is)<\\s*script\\b[^>]*>.*?</\\s*script\\s*>", "")
+                .replaceAll("(?is)<\\s*foreignObject\\b[^>]*>.*?</\\s*foreignObject\\s*>", "")
+                .replaceAll("(?is)<\\s*(iframe|object|embed|applet)\\b[^>]*>.*?</\\s*\\1\\s*>", "")
+                .replaceAll("(?is)<\\s*(iframe|object|embed|applet|script|foreignObject)\\b[^>]*/?>", "")
+                .replaceAll("(?i)\\bon[a-z]+\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+)", "")
+                .replaceAll("(?i)(?:href|xlink:href)\\s*=\\s*(?:\"\\s*javascript:[^\"]*\"|'\\s*javascript:[^']*')", "")
+                .replaceAll("(?i)javascript\\s*:", "")
+                .trim();
+    }
+
     static String buildDotEnvExampleContent(String siteSlug, String siteAccessKey, String siteSecretKey) {
         return """
                 # Kkumz Site Developer SDK Runtime Credentials
                 VITE_KKUMZ_API_TARGET=http://localhost:9580
                 VITE_KKUMZ_SITE_SLUG=%s
                 VITE_KKUMZ_SITE_ACCESS_KEY=%s
-                VITE_KKUMZ_SITE_SECRET_KEY=%s
-                """.formatted(siteSlug, siteAccessKey, siteSecretKey).trim();
+                VITE_KKUMZ_SITE_SECRET_KEY=<REPLACE_WITH_SITE_SECRET>
+                """.formatted(siteSlug, siteAccessKey).trim();
     }
 
     static String calculateGitCommitSha(String siteId, String repoName, String commitMsg, List<Map<String, Object>> files) {

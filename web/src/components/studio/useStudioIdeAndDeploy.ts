@@ -326,7 +326,17 @@ export function useStudioIdeAndDeploy(state: StudioState) {
 
   async function executeQuickLiveOpen() {
     if (!siteRuntime.value || busy.value) return;
-    deployForm.value.deployMode = 'DYNAMIC_SDUI';
+    const currentTrack = String(
+      siteRuntime.value.renderTrack ||
+        siteRuntime.value.deployMode ||
+        deployForm.value.deployMode ||
+        '',
+    ).toUpperCase();
+    if (currentTrack !== 'BESPOKE_CODE_RUNTIME' && currentTrack !== 'CUSTOM_BUNDLE') {
+      deployForm.value.deployMode = 'DYNAMIC_SDUI';
+    } else {
+      deployForm.value.deployMode = currentTrack;
+    }
     if (!deployForm.value.releaseNote.trim()) {
       deployForm.value.releaseNote = '1초 즉시 오픈 · 최신 문구·사진·상품 반영';
     }

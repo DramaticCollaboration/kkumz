@@ -68,7 +68,7 @@
           v-if="article.bodyHtml || article.contentHtml"
           class="sf-prose pt-6 border-t text-sm sm:text-base leading-loose space-y-4"
           :style="{ borderColor: 'var(--sf-border)', color: 'var(--sf-ink-soft)' }"
-          v-html="article.bodyHtml || article.contentHtml"
+          v-html="sanitizedArticleHtml"
         ></div>
 
         <div
@@ -119,6 +119,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import BrandImage from '../BrandImage.vue';
+import { sanitizeHtml } from '@/utils/sanitizeHtml';
 import {
   displayProductPrice,
   formatKrw,
@@ -138,6 +139,9 @@ const emit = defineEmits<{
 }>();
 
 const relatedProducts = computed(() => (props.products || []).slice(0, 2));
+const sanitizedArticleHtml = computed(() =>
+  sanitizeHtml(String(props.article?.bodyHtml || props.article?.contentHtml || '')),
+);
 
 function handleInspectRelated(prod: Record<string, any>) {
   emit('close');

@@ -718,18 +718,20 @@ export const kkumzApi = {
     );
     return unwrap<KkumzEntity>(res);
   },
-  getSshKeyDownloadUrl(siteSlug: string) {
-    const token = kkumzAuth.token || readStoredToken();
-    const qs = token ? `?token=${encodeURIComponent(token)}` : '';
-    return `/api/v1/kkumz/sites/${encodeURIComponent(siteSlug)}/git/ssh-key/download${qs}`;
+  async downloadSshKey(siteSlug: string) {
+    const res = await http.get(`/sites/${encodeURIComponent(siteSlug)}/git/ssh-key/download`, {
+      responseType: 'blob',
+    });
+    triggerBlobDownload(res.data, `${siteSlug}-deploy-key.pem`);
   },
-  getGitArchiveDownloadUrl(siteSlug: string) {
-    const token = kkumzAuth.token || readStoredToken();
-    const qs = token ? `?token=${encodeURIComponent(token)}` : '';
-    return `/api/v1/kkumz/sites/${encodeURIComponent(siteSlug)}/git/archive${qs}`;
+  async downloadGitArchive(siteSlug: string) {
+    const res = await http.get(`/sites/${encodeURIComponent(siteSlug)}/git/archive`, {
+      responseType: 'blob',
+    });
+    triggerBlobDownload(res.data, `${siteSlug}-site-bundle.zip`);
   },
 
-  // 5. 라이브 멀티사이트 런타임 & 실주문/폼제출/AI컨시어지
+  // 5. 라이브 멀티사이트 런타임 & 실주문/결제/검색/투표/폼제출/AI컨시어지/SSO
   async getSiteRuntime(siteSlug: string) {
     const res = await http.get(`/sites/${encodeURIComponent(siteSlug)}/runtime`);
     return unwrap<KkumzEntity>(res);
@@ -737,16 +739,85 @@ export const kkumzApi = {
   async createCommerceOrder(
     siteSlug: string,
     payload: {
-      productId: number;
-      quantity: number;
+      productId?: number;
+      skuId?: number;
+      quantity?: number;
+      items?: Array<{
+        productId: number;
+        skuId?: number;
+        quantity: number;
+        selectedOption?: string;
+      }>;
       receiverName: string;
       receiverPhone: string;
+      receiverPostCode?: string;
       receiverAddress: string;
+      couponCode?: string;
       note?: string;
       discountAmount?: number;
+      agreedTerms?: boolean;
+      idempotencyKey?: string;
     },
   ) {
-    const res = await http.post(`/sites/${encodeURIComponent(siteSlug)}/commerce/order`, payload);
+    const buyerToken = readBuyerToken(siteSlug);
+    const headers: Record<string, string> = {};
+    if (buyerToken) {
+      headers['X-Buyer-Authorization'] = `Bearer ${buyerToken}`;
+    }
+    const res = await http.post(`/sites/${encodeURIComponent(siteSlug)}/commerce/order`, payload, { headers });
+    return unwrap<KkumzEntity>(res);
+  },
+  async confirmCommerceOrderPayment(
+    siteSlug: string,
+    payload: { paymentKey: string; orderSn: string },
+  ) {
+    const res = await http.post(
+      `/sites/${encodeURIComponent(siteSlug)}/commerce/payment/toss/confirm`,
+      payload,
+    );
+    return unwrap<KkumzEntity>(res);
+  },
+  async searchCommerceProducts(
+    siteSlug: string,
+    params?: {
+      keyword?: string;
+      categoryId?: number;
+      minPrice?: number;
+      maxPrice?: number;
+      inStockOnly?: boolean;
+      sort?: number;
+      pageNum?: number;
+      pageSize?: number;
+    },
+  ) {
+    const res = await http.get(`/sites/${encodeURIComponent(siteSlug)}/commerce/search`, {
+      params,
+    });
+    return unwrap<KkumzEntity>(res);
+  },
+  async lookupGuestCommerceOrder(
+    siteSlug: string,
+    payload: { orderSn: string; receiverPhone?: string; guestAccessToken?: string },
+  ) {
+    const res = await http.post(
+      `/sites/${encodeURIComponent(siteSlug)}/commerce/order/guest-lookup`,
+      payload,
+    );
+    return unwrap<KkumzEntity>(res);
+  },
+  async voteSitePoll(
+    siteSlug: string,
+    payload: { pollKey?: string; optionIndex: number; optionLabel?: string },
+  ) {
+    const res = await http.post(`/sites/${encodeURIComponent(siteSlug)}/polls/vote`, payload);
+    return unwrap<KkumzEntity>(res);
+  },
+  async listSiteFormSubmissions(siteSlug: string) {
+    const res = await http.get(`/sites/${encodeURIComponent(siteSlug)}/form-submissions`);
+    return unwrap<KkumzEntity[]>(res);
+  },
+  async createShopAdminSso(siteSlug: string) {
+    const res = await http.post(`/sites/${encodeURIComponent(siteSlug)}/shop-admin/sso`, {});
     return unwrap<KkumzEntity>(res);
   },
   async submitCmsForm(
@@ -893,5 +964,256 @@ export const kkumzApi = {
   ) {
     const res = await http.post(`/workspaces/${encodeURIComponent(workspaceId)}/fork`, payload);
     return unwrap<KkumzEntity>(res);
+  },
+};
+
+function triggerBlobDownload(blobData: BlobPart, filename: string) {
+  const blob = blobData instanceof Blob ? blobData : new Blob([blobData]);
+  const objectUrl = window.URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  document.body.appendChild(anchor);
+  anchor.click();
+  document.body.removeChild(anchor);
+  window.URL.revokeObjectURL(objectUrl);
+}
+
+// =========================================================================
+// 스토어프론트 구매자 전용 API (SyncShop Portal 직결 · Kkumz 크리에이터 세션과 완전 분리)
+// =========================================================================
+const shopPortalHttp = axios.create({
+  baseURL: '/api/v1/shop/portal',
+  timeout: 20000,
+});
+
+function buyerTokenStorageKey(siteSlug: string): string {
+  return `kkumz_buyer_token_${siteSlug}`;
+}
+
+function readBuyerToken(siteSlug: string): string {
+  if (typeof window === 'undefined' || !siteSlug) return '';
+  return window.localStorage.getItem(buyerTokenStorageKey(siteSlug)) || '';
+}
+
+function saveBuyerToken(siteSlug: string, token: string) {
+  if (typeof window === 'undefined' || !siteSlug) return;
+  if (token) {
+    window.localStorage.setItem(buyerTokenStorageKey(siteSlug), token);
+  } else {
+    window.localStorage.removeItem(buyerTokenStorageKey(siteSlug));
+  }
+}
+
+function buildShopHeaders(siteSlug: string, shopSiteId?: number | string | null, includeAuth = true) {
+  const headers: Record<string, string> = {};
+  if (siteSlug) headers['X-Site-Slug'] = siteSlug;
+  if (shopSiteId) headers['X-Site-Id'] = String(shopSiteId);
+  if (includeAuth) {
+    const token = readBuyerToken(siteSlug);
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
+      headers['X-Access-Token'] = token;
+    }
+  }
+  return headers;
+}
+
+function unwrapShop<T = any>(res: any): T {
+  const body = res?.data;
+  if (body && typeof body === 'object') {
+    const code = Number(body.code);
+    if (body.success === false || (Number.isFinite(code) && code !== 200 && code !== 0)) {
+      throw new Error(body.message || '스토어 요청 처리 중 오류가 발생했습니다.');
+    }
+    if ('result' in body && body.result !== undefined) return body.result as T;
+    if ('data' in body && body.data !== undefined) return body.data as T;
+  }
+  return body as T;
+}
+
+export const shopBuyerApi = {
+  getToken: readBuyerToken,
+  clearToken(siteSlug: string) {
+    saveBuyerToken(siteSlug, '');
+  },
+  async login(
+    siteSlug: string,
+    shopSiteId: number | string | null | undefined,
+    username: string,
+    password: string,
+  ) {
+    const form = new URLSearchParams();
+    form.append('username', username);
+    form.append('password', password);
+    const res = await shopPortalHttp.post('/sso/login', form, {
+      headers: {
+        ...buildShopHeaders(siteSlug, shopSiteId, false),
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+    });
+    const data = unwrapShop<{ token?: string }>(res);
+    if (data?.token) {
+      saveBuyerToken(siteSlug, data.token);
+    }
+    return data;
+  },
+  async register(
+    siteSlug: string,
+    shopSiteId: number | string | null | undefined,
+    payload: { username: string; password: string; telephone: string; authCode: string },
+  ) {
+    const form = new URLSearchParams();
+    form.append('username', payload.username);
+    form.append('password', payload.password);
+    form.append('telephone', payload.telephone);
+    form.append('authCode', payload.authCode);
+    const res = await shopPortalHttp.post('/sso/register', form, {
+      headers: {
+        ...buildShopHeaders(siteSlug, shopSiteId, false),
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+    });
+    return unwrapShop(res);
+  },
+  async requestAuthCode(
+    siteSlug: string,
+    shopSiteId: number | string | null | undefined,
+    telephone: string,
+  ) {
+    const res = await shopPortalHttp.get('/sso/getAuthCode', {
+      params: { telephone },
+      headers: buildShopHeaders(siteSlug, shopSiteId, false),
+    });
+    return unwrapShop(res);
+  },
+  async getProfile(siteSlug: string, shopSiteId?: number | string | null) {
+    const res = await shopPortalHttp.get('/sso/info', {
+      headers: buildShopHeaders(siteSlug, shopSiteId, true),
+    });
+    return unwrapShop<KkumzEntity>(res);
+  },
+  async listOrders(
+    siteSlug: string,
+    shopSiteId: number | string | null | undefined,
+    status = -1,
+    pageNum = 1,
+    pageSize = 20,
+  ) {
+    const res = await shopPortalHttp.get('/order/list', {
+      params: { status, pageNum, pageSize },
+      headers: buildShopHeaders(siteSlug, shopSiteId, true),
+    });
+    return unwrapShop<{ list?: KkumzEntity[]; records?: KkumzEntity[] }>(res);
+  },
+  async cancelOrder(
+    siteSlug: string,
+    shopSiteId: number | string | null | undefined,
+    orderId: number,
+  ) {
+    const form = new URLSearchParams();
+    form.append('orderId', String(orderId));
+    const res = await shopPortalHttp.post('/order/cancelUserOrder', form, {
+      headers: {
+        ...buildShopHeaders(siteSlug, shopSiteId, true),
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+    });
+    return unwrapShop(res);
+  },
+  async applyReturn(
+    siteSlug: string,
+    shopSiteId: number | string | null | undefined,
+    payload: {
+      orderId: number;
+      productId: number;
+      orderSn: string;
+      returnName: string;
+      returnPhone: string;
+      reason: string;
+      description?: string;
+    },
+  ) {
+    const res = await shopPortalHttp.post('/returnApply/create', payload, {
+      headers: buildShopHeaders(siteSlug, shopSiteId, true),
+    });
+    return unwrapShop(res);
+  },
+  async createExchange(
+    siteSlug: string,
+    shopSiteId: number | string | null | undefined,
+    payload: {
+      orderId: number;
+      productId: number;
+      targetOption?: string;
+      quantity?: number;
+      reason: string;
+      description?: string;
+    },
+  ) {
+    const res = await shopPortalHttp.post('/exchange/create', payload, {
+      headers: buildShopHeaders(siteSlug, shopSiteId, true),
+    });
+    return unwrapShop(res);
+  },
+  async listExchanges(
+    siteSlug: string,
+    shopSiteId: number | string | null | undefined,
+  ) {
+    const res = await shopPortalHttp.get('/exchange/list', {
+      headers: buildShopHeaders(siteSlug, shopSiteId, true),
+    });
+    return unwrapShop<KkumzEntity[]>(res);
+  },
+  async listProductReviews(
+    siteSlug: string,
+    shopSiteId: number | string | null | undefined,
+    productId: number,
+  ) {
+    const res = await shopPortalHttp.get('/comment/list', {
+      params: { productId },
+      headers: buildShopHeaders(siteSlug, shopSiteId, false),
+    });
+    return unwrapShop<KkumzEntity[]>(res);
+  },
+  async createProductReview(
+    siteSlug: string,
+    shopSiteId: number | string | null | undefined,
+    payload: { productId: number; star: number; content: string; productAttribute?: string; pics?: string },
+  ) {
+    const res = await shopPortalHttp.post('/comment/create', payload, {
+      headers: buildShopHeaders(siteSlug, shopSiteId, true),
+    });
+    return unwrapShop(res);
+  },
+  async listInquiries(
+    siteSlug: string,
+    shopSiteId: number | string | null | undefined,
+    params?: { inquiryType?: string; productId?: number; mineOnly?: boolean },
+  ) {
+    const res = await shopPortalHttp.get('/inquiry/list', {
+      params,
+      headers: buildShopHeaders(siteSlug, shopSiteId, Boolean(params?.mineOnly)),
+    });
+    return unwrapShop<KkumzEntity[]>(res);
+  },
+  async createInquiry(
+    siteSlug: string,
+    shopSiteId: number | string | null | undefined,
+    payload: {
+      inquiryType: 'CS_1ON1' | 'PRODUCT_QNA';
+      productId?: number;
+      orderSn?: string;
+      authorName?: string;
+      authorContact?: string;
+      title: string;
+      content: string;
+      secret?: boolean;
+    },
+  ) {
+    const res = await shopPortalHttp.post('/inquiry/create', payload, {
+      headers: buildShopHeaders(siteSlug, shopSiteId, Boolean(readBuyerToken(siteSlug))),
+    });
+    return unwrapShop(res);
   },
 };

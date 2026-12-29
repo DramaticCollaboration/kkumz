@@ -123,8 +123,13 @@ class KkumzAssetSupport {
             byte[] bytes;
             try {
                 bytes = mf.getBytes();
-                Path targetPath = CanonicalPathValidator.resolveSafePath(uploadRoot, storedName);
-                Files.write(targetPath, bytes);
+                KkumzObjectStorageAdapter storage = root.objectStorage();
+                if (storage != null) {
+                    storage.store(uploadRoot, storedName, bytes, mimeType);
+                } else {
+                    Path targetPath = CanonicalPathValidator.resolveSafePath(uploadRoot, storedName);
+                    Files.write(targetPath, bytes);
+                }
             } catch (IOException e) {
                 throw new IllegalStateException("파일 저장 중 오류가 발생했습니다 (" + origName + "): " + e.getMessage(), e);
             }
@@ -234,9 +239,14 @@ class KkumzAssetSupport {
             String mimeType = String.valueOf(existing.get("mimeType"));
             byte[] bytes = new byte[0];
             try {
-                Path p = resolveUploadDir().resolve(storedName);
-                if (Files.exists(p)) {
-                    bytes = Files.readAllBytes(p);
+                KkumzObjectStorageAdapter storage = root.objectStorage();
+                if (storage != null) {
+                    bytes = storage.load(resolveUploadDir(), storedName).orElse(new byte[0]);
+                } else {
+                    Path p = CanonicalPathValidator.resolveSafePath(resolveUploadDir(), storedName);
+                    if (Files.exists(p)) {
+                        bytes = Files.readAllBytes(p);
+                    }
                 }
             } catch (IOException ignored) {
             }
@@ -257,7 +267,12 @@ class KkumzAssetSupport {
         if (!rows.isEmpty()) {
             String storedName = String.valueOf(rows.get(0).get("storedName"));
             try {
-                Files.deleteIfExists(resolveUploadDir().resolve(storedName));
+                KkumzObjectStorageAdapter storage = root.objectStorage();
+                if (storage != null) {
+                    storage.delete(resolveUploadDir(), storedName);
+                } else {
+                    Files.deleteIfExists(resolveUploadDir().resolve(storedName));
+                }
             } catch (IOException e) {
                 log.warn("저장 파일 삭제 경고 ({}): {}", storedName, e.getMessage());
             }
@@ -301,17 +316,19 @@ class KkumzAssetSupport {
         if (storedName == null || storedName.isBlank()) {
             throw new IllegalArgumentException("유효하지 않은 파일 식별자입니다.");
         }
-        Path filePath;
+        byte[] bytes;
         try {
-            filePath = CanonicalPathValidator.resolveSafePath(resolveUploadDir(), storedName.trim());
-        } catch (SecurityException se) {
-            throw new IllegalArgumentException("유효하지 않은 파일 경로입니다.");
-        }
-        if (!Files.exists(filePath) || !Files.isRegularFile(filePath)) {
-            throw new IllegalArgumentException("요청한 업로드 파일이 존재하지 않습니다: " + storedName);
-        }
-        try {
-            byte[] bytes = Files.readAllBytes(filePath);
+            KkumzObjectStorageAdapter storage = root.objectStorage();
+            if (storage != null) {
+                bytes = storage.load(resolveUploadDir(), storedName.trim())
+                        .orElseThrow(() -> new IllegalArgumentException("요청한 업로드 파일이 존재하지 않습니다: " + storedName));
+            } else {
+                Path filePath = CanonicalPathValidator.resolveSafePath(resolveUploadDir(), storedName.trim());
+                if (!Files.exists(filePath) || !Files.isRegularFile(filePath)) {
+                    throw new IllegalArgumentException("요청한 업로드 파일이 존재하지 않습니다: " + storedName);
+                }
+                bytes = Files.readAllBytes(filePath);
+            }
             List<Map<String, Object>> meta = root.jdbcTemplate().queryForList(
                     "SELECT original_name AS \"originalName\", mime_type AS \"mimeType\" FROM kkumz_idea_asset WHERE stored_name = ? LIMIT 1",
                     storedName
@@ -327,6 +344,8 @@ class KkumzAssetSupport {
                     .mimeType(mimeType)
                     .originalName(origName)
                     .build();
+        } catch (SecurityException se) {
+            throw new IllegalArgumentException("유효하지 않은 파일 경로입니다.");
         } catch (IOException e) {
             throw new IllegalStateException("업로드 파일을 읽는 중 오류가 발생했습니다: " + e.getMessage(), e);
         }

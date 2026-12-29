@@ -1,0 +1,42 @@
+package com.empasy.sync.kkumz.domain;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class KkumzPhase2SeoAndStorageTest {
+
+    @Test
+    void localStorageStoresLoadsDeletesAndRejectsPathTraversal(@TempDir Path tempDir) throws Exception {
+        KkumzObjectStorageAdapter adapter = new KkumzObjectStorageAdapter();
+        assertFalse(adapter.isS3Mode());
+
+        byte[] payload = "kkumz-asset-content".getBytes(StandardCharsets.UTF_8);
+        adapter.store(tempDir, "logo-test.svg", payload, "image/svg+xml");
+
+        Optional<byte[]> loaded = adapter.load(tempDir, "logo-test.svg");
+        assertTrue(loaded.isPresent());
+        assertArrayEquals(payload, loaded.get());
+
+        assertThrows(SecurityException.class, () -> adapter.load(tempDir, "../../etc/passwd"));
+
+        adapter.delete(tempDir, "logo-test.svg");
+        assertTrue(adapter.load(tempDir, "logo-test.svg").isEmpty());
+    }
+
+    @Test
+    void s3ModeRejectsPathTraversalAndSlashKeys(@TempDir Path tempDir) {
+        KkumzObjectStorageAdapter adapter = new KkumzObjectStorageAdapter();
+        adapter.configureS3("http://127.0.0.1:19012", "kkumz-assets", "test-ak", "test-sk");
+        assertTrue(adapter.isS3Mode());
+
+        assertThrows(SecurityException.class, () -> adapter.load(tempDir, "../other-bucket/secret.png"));
+        assertThrows(SecurityException.class, () -> adapter.store(tempDir, "sub/dir.png", new byte[]{1}, "image/png"));
+        assertThrows(SecurityException.class, () -> adapter.delete(tempDir, "a\\b.png"));
+    }
+}

@@ -126,10 +126,12 @@ class KkumzSiteBuildAndDeploySupport {
 
         Long shopSiteId = null;
         Long cmsSiteId = null;
+        boolean cmsEnabled = root.syncServiceApiClient() != null && root.syncServiceApiClient().isCmsEnabled();
         if (needsShop) {
             shopSiteId = root.runtime().provisionSyncShopSite(siteSlug, brandName, brandSlogan);
+            root.runtime().provisionSyncShopSellerBestEffort(idea, shopSiteId, siteSlug);
         }
-        if (needsCms) {
+        if (needsCms && cmsEnabled) {
             cmsSiteId = root.runtime().provisionSyncCmsSite(siteSlug, brandName, brandSlogan, category);
         }
 
@@ -920,6 +922,9 @@ class KkumzSiteBuildAndDeploySupport {
             if (!articles.isEmpty()) {
                 layout.put("customArticles", articles);
             }
+            if (shopSiteId != null) {
+                syncCatalogWithSyncShop(shopSiteId, siteSlug, brandName, layout, products, articles);
+            }
         }
 
         int nextVer = currentVer + 1;
@@ -1203,6 +1208,11 @@ class KkumzSiteBuildAndDeploySupport {
             );
         }
 
+        // 5-3. SyncShop DB 실 카탈로그(pms_product/pms_sku_stock/pms_product_category/cms_subject/cms_help) 멱등 동기화
+        if (shopSiteId != null) {
+            syncCatalogWithSyncShop(shopSiteId, siteSlug, brandName, layoutSchema, resolvedProducts, resolvedArticles);
+        }
+
         // 6. 동적 폼(customCmsForm) 스키마 반영
         if (aiContent.get("cmsForm") instanceof Map<?, ?> aiForm && !aiForm.isEmpty()) {
             Map<String, Object> formMap = new LinkedHashMap<>();
@@ -1364,6 +1374,55 @@ class KkumzSiteBuildAndDeploySupport {
             idx++;
         }
         return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    void syncCatalogWithSyncShop(
+            Long shopSiteId,
+            String siteSlug,
+            String brandName,
+            Map<String, Object> layoutSchema,
+            List<Map<String, Object>> products,
+            List<Map<String, Object>> articles
+    ) {
+        SyncServiceApiClient apiClient = root.syncServiceApiClient();
+        if (apiClient == null || shopSiteId == null) {
+            return;
+        }
+        try {
+            Map<String, Object> payload = new LinkedHashMap<>();
+            payload.put("brandName", brandName);
+            if (layoutSchema.get("customCategories") instanceof List<?> cats) {
+                payload.put("categories", cats);
+            }
+            if (products != null && !products.isEmpty()) {
+                payload.put("products", products);
+            }
+            if (articles != null && !articles.isEmpty()) {
+                payload.put("articles", articles);
+            }
+            if (layoutSchema.get("featureBlocks") instanceof Map<?, ?> fb
+                    && fb.get("faqItems") instanceof List<?> faqs && !faqs.isEmpty()) {
+                payload.put("faqs", faqs);
+            }
+            Map<String, Object> syncResult = apiClient.syncShopCatalog(shopSiteId, siteSlug, payload);
+            if (syncResult != null) {
+                if (syncResult.get("products") instanceof List<?> syncedProds && !syncedProds.isEmpty()) {
+                    List<Map<String, Object>> syncedList = castMapList(syncedProds);
+                    layoutSchema.put("customProducts", syncedList);
+                    if (products != null) {
+                        products.clear();
+                        products.addAll(syncedList);
+                    }
+                }
+                if (syncResult.get("categories") instanceof List<?> syncedCats && !syncedCats.isEmpty()) {
+                    layoutSchema.put("customCategories", syncedCats);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("[KkumzSiteBuild] SyncShop 카탈로그 동기화 경고 (siteSlug={}, shopSiteId={}): {}",
+                    siteSlug, shopSiteId, e.getMessage());
+        }
     }
 
     private List<Map<String, Object>> buildNeutralStarterProducts(String brandName, String brandSlogan, String category) {

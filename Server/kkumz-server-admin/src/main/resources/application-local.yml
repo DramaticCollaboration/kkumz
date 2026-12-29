@@ -16,16 +16,21 @@ spring:
       password: ${SPRING_DATA_REDIS_PASSWORD:}
 kkumz:
   integration:
+    cms-enabled: ${KKUMZ_CMS_ENABLED:false}
     cms-base-url: ${KKUMZ_CMS_BASE_URL:http://localhost:18085}
     cms-access-key: ${KKUMZ_CMS_ACCESS_KEY:}
     cms-secret-key: ${KKUMZ_CMS_SECRET_KEY:}
     shop-base-url: ${KKUMZ_SHOP_BASE_URL:http://localhost:8501}
+    shop-admin-base-url: ${KKUMZ_SHOP_ADMIN_BASE_URL:http://localhost:18087}
+    shop-admin-web-url: ${KKUMZ_SHOP_ADMIN_WEB_URL:http://localhost:3300}
+    shop-search-base-url: ${KKUMZ_SHOP_SEARCH_BASE_URL:http://localhost:8301}
     shop-access-key: ${KKUMZ_SHOP_ACCESS_KEY:}
     shop-secret-key: ${KKUMZ_SHOP_SECRET_KEY:}
-    crawl-base-url: ${KKUMZ_CRAWL_BASE_URL:http://localhost:8095}
+    crawl-base-url: ${KKUMZ_CRAWL_BASE_URL:}
     crawl-internal-token: ${KKUMZ_CRAWL_INTERNAL_TOKEN:}
   ai:
     llm:
+      provider: ${KKUMZ_LLM_PROVIDER:${LLM_PROVIDER:syncllm}}
       base-url: ${SYNC_LLM_GATEWAY_URL:http://localhost:8080/v1}
       api-key: ${SYNC_LLM_API_KEY:}
       model: ${SYNC_LLM_MODEL:morph-glm53flash}

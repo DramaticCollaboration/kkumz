@@ -415,6 +415,55 @@ public class KkumzController {
         return Result.OK(kkumzService.getSiteRuntime(siteSlug));
     }
 
+    @GetMapping(value = "/sites/{siteSlug}/robots.txt", produces = "text/plain; charset=UTF-8")
+    public String getSiteRobotsTxt(
+            @PathVariable String siteSlug,
+            jakarta.servlet.http.HttpServletRequest request
+    ) {
+        return kkumzService.renderSiteRobotsTxt(siteSlug, resolveRequestOrigin(request));
+    }
+
+    @GetMapping(value = "/sites/{siteSlug}/sitemap.xml", produces = "application/xml; charset=UTF-8")
+    public String getSiteSitemapXml(
+            @PathVariable String siteSlug,
+            jakarta.servlet.http.HttpServletRequest request
+    ) {
+        return kkumzService.renderSiteSitemapXml(siteSlug, resolveRequestOrigin(request));
+    }
+
+    private static final java.util.regex.Pattern SAFE_HOST_PATTERN =
+            java.util.regex.Pattern.compile("^[a-zA-Z0-9.-]{1,253}(?::[0-9]{1,5})?$");
+
+    private String resolveRequestOrigin(jakarta.servlet.http.HttpServletRequest request) {
+        if (request == null) {
+            return "";
+        }
+        String rawProto = request.getHeader("X-Forwarded-Proto");
+        String proto = ("https".equalsIgnoreCase(rawProto != null ? rawProto.trim() : "")
+                || "https".equalsIgnoreCase(request.getScheme())) ? "https" : "http";
+
+        String rawHost = request.getHeader("X-Forwarded-Host");
+        String host = null;
+        if (rawHost != null && !rawHost.isBlank()) {
+            String firstHost = rawHost.split(",")[0].trim();
+            if (SAFE_HOST_PATTERN.matcher(firstHost).matches()) {
+                host = firstHost;
+            }
+        }
+        if (host == null) {
+            String serverName = request.getServerName() != null ? request.getServerName().trim() : "localhost";
+            if (!SAFE_HOST_PATTERN.matcher(serverName).matches()) {
+                serverName = "localhost";
+            }
+            int port = request.getServerPort();
+            boolean defaultPort = ("http".equals(proto) && port == 80)
+                    || ("https".equals(proto) && port == 443)
+                    || port <= 0;
+            host = serverName + (defaultPort ? "" : ":" + port);
+        }
+        return proto + "://" + host;
+    }
+
     @PostMapping("/sites/{siteSlug}/commerce/order")
     public Result<Map<String, Object>> createCommerceOrder(
             @PathVariable String siteSlug,
@@ -434,6 +483,22 @@ public class KkumzController {
         return Result.OK(kkumzService.confirmCommerceOrderPayment(siteSlug, request));
     }
 
+    @GetMapping("/sites/{siteSlug}/commerce/search")
+    public Result<Map<String, Object>> searchSiteCommerceProducts(
+            @PathVariable String siteSlug,
+            @RequestParam Map<String, String> queryParams
+    ) {
+        return Result.OK(kkumzService.searchSiteCommerceProducts(siteSlug, queryParams));
+    }
+
+    @PostMapping("/sites/{siteSlug}/commerce/order/guest-lookup")
+    public Result<Map<String, Object>> lookupGuestCommerceOrder(
+            @PathVariable String siteSlug,
+            @RequestBody GuestOrderLookupRequest request
+    ) {
+        return Result.OK(kkumzService.lookupGuestCommerceOrder(siteSlug, request));
+    }
+
     @PostMapping("/sites/{siteSlug}/cms/form-submit")
     public Result<Map<String, Object>> submitCmsForm(
             @PathVariable String siteSlug,
@@ -441,6 +506,24 @@ public class KkumzController {
     ) {
         log.info("꿈즈 멀티사이트 온라인 폼 접수: siteSlug={}, applicant={}", siteSlug, request.getApplicantName());
         return Result.OK(kkumzService.submitCmsForm(siteSlug, request));
+    }
+
+    @GetMapping("/sites/{siteSlug}/form-submissions")
+    public Result<List<Map<String, Object>>> listSiteFormSubmissions(@PathVariable String siteSlug) {
+        return Result.OK(kkumzService.listSiteFormSubmissions(siteSlug));
+    }
+
+    @PostMapping("/sites/{siteSlug}/polls/vote")
+    public Result<Map<String, Object>> voteSitePoll(
+            @PathVariable String siteSlug,
+            @RequestBody PollVoteRequest request
+    ) {
+        return Result.OK(kkumzService.voteSitePoll(siteSlug, request));
+    }
+
+    @PostMapping("/sites/{siteSlug}/shop-admin/sso")
+    public Result<Map<String, Object>> createShopAdminSsoRedirect(@PathVariable String siteSlug) {
+        return Result.OK(kkumzService.createShopAdminSsoRedirect(siteSlug));
     }
 
     @PostMapping("/sites/{siteSlug}/concierge")

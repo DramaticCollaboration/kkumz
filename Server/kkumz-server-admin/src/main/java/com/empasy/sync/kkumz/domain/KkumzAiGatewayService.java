@@ -61,6 +61,9 @@ public class KkumzAiGatewayService {
             .connectTimeout(Duration.ofSeconds(15))
             .build();
 
+    @Value("${kkumz.ai.llm.provider:${agentscope.llm.provider:syncllm}}")
+    private String llmProvider;
+
     @Value("${kkumz.ai.llm.base-url:}")
     private String llmBaseUrl;
 
@@ -94,6 +97,49 @@ public class KkumzAiGatewayService {
         private final byte[] bytes;
         private final String mimeType;
         private final String label;
+    }
+
+    public String resolveLlmProvider() {
+        String configured = (llmProvider != null && !llmProvider.isBlank()) ? llmProvider.trim() : "syncllm";
+        return SystemConfigHolder.getValue("kkumz.ai.llm.provider", configured).trim().toLowerCase(Locale.ROOT);
+    }
+
+    private static final java.util.List<String> THINKING_TOGGLE_MODEL_PREFIXES =
+            java.util.List.of("qwen", "morph", "deepseek");
+
+    boolean shouldInjectDisableThinking(String modelName) {
+        String provider = resolveLlmProvider();
+        if ("openai".equals(provider) || "gemini".equals(provider)) {
+            return false;
+        }
+        if (llmBaseUrl != null) {
+            String lowerUrl = llmBaseUrl.toLowerCase(Locale.ROOT);
+            if (lowerUrl.contains("api.openai.com") || lowerUrl.contains("generativelanguage.googleapis.com")) {
+                return false;
+            }
+        }
+        String lowerModel = modelName != null ? modelName.trim().toLowerCase(Locale.ROOT) : "";
+        return THINKING_TOGGLE_MODEL_PREFIXES.stream().anyMatch(lowerModel::startsWith);
+    }
+
+    String normalizeImageSizeForProvider(String requestedSize, String modelName) {
+        String effective = (requestedSize != null && !requestedSize.isBlank()) ? requestedSize.trim() : "1024x768";
+        String provider = resolveLlmProvider();
+        String lowerModel = modelName != null ? modelName.toLowerCase(Locale.ROOT) : "";
+        boolean openAiStyle = "openai".equals(provider)
+                || (llmBaseUrl != null && llmBaseUrl.toLowerCase(Locale.ROOT).contains("api.openai.com"))
+                || lowerModel.startsWith("gpt-image")
+                || lowerModel.startsWith("dall-e");
+        if (!openAiStyle) {
+            return effective;
+        }
+        if ("1344x768".equals(effective)) {
+            return lowerModel.startsWith("dall-e") ? "1792x1024" : "1536x1024";
+        }
+        if ("1024x768".equals(effective)) {
+            return "1024x1024";
+        }
+        return effective;
     }
 
     public boolean isGatewayConfigured() {
@@ -391,7 +437,14 @@ public class KkumzAiGatewayService {
                     createMsg(MsgRole.SYSTEM, systemPrompt),
                     Msg.builder().role(MsgRole.USER).content(userBlocks).build()
             );
-            ChatResponse response = registeredModel.stream(agentMsgs, List.of(), GenerateOptions.builder().build())
+            GenerateOptions.Builder optBuilder = GenerateOptions.builder().temperature(temperature);
+            if (maxTokensOverride != null && maxTokensOverride > 0) {
+                optBuilder.maxTokens(maxTokensOverride);
+            }
+            if (modelName != null && !modelName.isBlank()) {
+                optBuilder.additionalBodyParams(Map.of("model", modelName));
+            }
+            ChatResponse response = registeredModel.stream(agentMsgs, List.of(), optBuilder.build())
                     .blockLast(effectiveTimeout);
             if (response != null && response.getContent() != null) {
                 StringBuilder sb = new StringBuilder();
@@ -625,7 +678,9 @@ public class KkumzAiGatewayService {
             payload.put("model", resolvedModel);
             payload.put("messages", reqMessages);
             payload.put("temperature", temperature);
-            payload.put("enable_thinking", false);
+            if (shouldInjectDisableThinking(resolvedModel)) {
+                payload.put("enable_thinking", false);
+            }
             if (maxTokensOverride != null && maxTokensOverride > 0) {
                 payload.put("max_tokens", maxTokensOverride);
             }
@@ -682,7 +737,14 @@ public class KkumzAiGatewayService {
 
         Model registeredModel = agentScopeModelProvider != null ? agentScopeModelProvider.getIfAvailable() : null;
         if (registeredModel != null) {
-            ChatResponse response = registeredModel.stream(messages, List.of(), GenerateOptions.builder().build())
+            GenerateOptions.Builder optBuilder = GenerateOptions.builder().temperature(temperature);
+            if (maxTokensOverride != null && maxTokensOverride > 0) {
+                optBuilder.maxTokens(maxTokensOverride);
+            }
+            if (modelName != null && !modelName.isBlank()) {
+                optBuilder.additionalBodyParams(Map.of("model", modelName));
+            }
+            ChatResponse response = registeredModel.stream(messages, List.of(), optBuilder.build())
                     .blockLast(effectiveTimeout);
             if (response != null && response.getContent() != null) {
                 StringBuilder sb = new StringBuilder();
@@ -729,7 +791,9 @@ public class KkumzAiGatewayService {
             payload.put("model", resolvedModel);
             payload.put("messages", reqMessages);
             payload.put("temperature", temperature);
-            payload.put("enable_thinking", false);
+            if (shouldInjectDisableThinking(resolvedModel)) {
+                payload.put("enable_thinking", false);
+            }
             if (maxTokensOverride != null && maxTokensOverride > 0) {
                 payload.put("max_tokens", maxTokensOverride);
             }
@@ -788,7 +852,7 @@ public class KkumzAiGatewayService {
         String resolvedModel = (modelOverride != null && !modelOverride.isBlank())
                 ? modelOverride.trim()
                 : resolveDefaultImageModelName();
-        String effectiveSize = (size != null && !size.isBlank()) ? size.trim() : "1024x768";
+        String effectiveSize = normalizeImageSizeForProvider(size, resolvedModel);
         String endpoint = resolveImageEndpoint(llmBaseUrl);
 
         try {
@@ -797,7 +861,9 @@ public class KkumzAiGatewayService {
             payload.put("prompt", prompt.trim());
             payload.put("size", effectiveSize);
             payload.put("n", 1);
-            payload.put("response_format", "b64_json");
+            if (!resolvedModel.toLowerCase(Locale.ROOT).startsWith("gpt-image")) {
+                payload.put("response_format", "b64_json");
+            }
 
             String requestBody = objectMapper.writeValueAsString(payload);
             long startMs = System.currentTimeMillis();
@@ -841,6 +907,16 @@ public class KkumzAiGatewayService {
                     String scheme = imgUri.getScheme() != null ? imgUri.getScheme().toLowerCase(java.util.Locale.ROOT) : "";
                     if (!"https".equals(scheme) && !"http".equals(scheme)) {
                         throw new IllegalStateException("허용되지 않은 이미지 다운로드 스킴입니다: " + scheme);
+                    }
+                    URI gatewayUri = URI.create(llmBaseUrl.trim());
+                    boolean sameGatewayOrigin = gatewayUri.getHost() != null
+                            && gatewayUri.getHost().equalsIgnoreCase(imgUri.getHost())
+                            && gatewayUri.getPort() == imgUri.getPort();
+                    if (!sameGatewayOrigin) {
+                        String ssrfErr = new KkumzReferenceUrlFetcher().validatePublicUri(imgUri);
+                        if (ssrfErr != null) {
+                            throw new IllegalStateException("SSRF 정책상 외부 이미지 URL 다운로드가 차단되었습니다: " + ssrfErr);
+                        }
                     }
                     HttpRequest imgReq = HttpRequest.newBuilder()
                             .uri(imgUri)

@@ -107,6 +107,15 @@ public class GlobalExceptionHandler {
                 .body(Result.error(400, detail));
     }
 
+    @ExceptionHandler(RemoteBusinessException.class)
+    public ResponseEntity<Result<Void>> handleRemoteBusinessException(RemoteBusinessException e) {
+        int status = e.getHttpStatus();
+        log.warn("원격 비즈니스 예외 전파 ({}): {}", status, e.getMessage());
+        return ResponseEntity.status(status)
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(Result.error(status, e.getMessage() != null ? e.getMessage() : SyncMessageResolver.resolve("common.param.invalid")));
+    }
+
     @ExceptionHandler(IllegalArgumentException.class)
     public ResponseEntity<Result<Void>> handleIllegalArgument(IllegalArgumentException e) {
         log.warn("잘못된 요청 파라미터: {}", e.getMessage());

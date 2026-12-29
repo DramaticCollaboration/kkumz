@@ -466,7 +466,7 @@ class KkumzBrandKitSupport {
         String rawSvg = (logoSvg != null && !logoSvg.isBlank())
                 ? logoSvg
                 : String.valueOf(idea.getOrDefault("selectedLogoSvg", ""));
-        String finalSvg = replaceBrandTextInSvg(rawSvg, finalBrand, knownBrandNames);
+        String finalSvg = sanitizeSvgMarkup(replaceBrandTextInSvg(rawSvg, finalBrand, knownBrandNames));
         String finalTokensJson = (designTokens != null && !designTokens.isEmpty())
                 ? toJson(designTokens)
                 : toJson(idea.get("designTokens"));
@@ -666,9 +666,10 @@ class KkumzBrandKitSupport {
             }
         }
         try {
+            String ownerUser = idea.get("authorUsername") != null ? String.valueOf(idea.get("authorUsername")).trim() : "";
             List<Map<String, Object>> siblingIdeas = root.jdbcTemplate().queryForList(
-                    "SELECT design_tokens_json::text AS \"tokensJson\" FROM kkumz_idea WHERE (selected_brand_name = ? OR selected_site_slug = ?) AND design_tokens_json IS NOT NULL AND design_tokens_json::text <> '{}' ORDER BY updated_at DESC LIMIT 1",
-                    brandName, siteSlug
+                    "SELECT design_tokens_json::text AS \"tokensJson\" FROM kkumz_idea WHERE (selected_brand_name = ? OR selected_site_slug = ?) AND (LOWER(author_username) = LOWER(?) OR visibility = 'PUBLIC') AND design_tokens_json IS NOT NULL AND design_tokens_json::text <> '{}' ORDER BY updated_at DESC LIMIT 1",
+                    brandName, siteSlug, ownerUser
             );
             if (!siblingIdeas.isEmpty()) {
                 Map<String, Object> parsed = parseJsonObject(String.valueOf(siblingIdeas.get(0).get("tokensJson")));
@@ -718,9 +719,10 @@ class KkumzBrandKitSupport {
             }
         }
         try {
+            String ownerUser = idea.get("authorUsername") != null ? String.valueOf(idea.get("authorUsername")).trim() : "";
             List<Map<String, Object>> siblingSites = root.jdbcTemplate().queryForList(
-                    "SELECT logo_svg AS \"logoSvg\" FROM kkumz_site WHERE (site_name = ? OR site_slug = ?) AND logo_svg IS NOT NULL AND logo_svg <> '' ORDER BY updated_at DESC LIMIT 1",
-                    brandName, siteSlug
+                    "SELECT logo_svg AS \"logoSvg\" FROM kkumz_site WHERE (site_name = ? OR site_slug = ?) AND (LOWER(owner_username) = LOWER(?) OR visibility = 'PUBLIC') AND logo_svg IS NOT NULL AND logo_svg <> '' ORDER BY updated_at DESC LIMIT 1",
+                    brandName, siteSlug, ownerUser
             );
             if (!siblingSites.isEmpty() && siblingSites.get(0).get("logoSvg") != null) {
                 String svg = String.valueOf(siblingSites.get(0).get("logoSvg")).trim();

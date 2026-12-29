@@ -94,7 +94,7 @@
               </div>
               <span class="step-tag">진행 단계: {{ idea.currentStep }} / 6단계</span>
             </div>
-            <div v-if="idea.selectedLogoSvg" class="logo-box" v-html="idea.selectedLogoSvg"></div>
+            <div v-if="idea.selectedLogoSvg" class="logo-box" v-html="sanitizeSvg(idea.selectedLogoSvg)"></div>
             <h3>{{ idea.selectedBrandName || idea.title }}</h3>
             <p class="prompt-preview">{{ idea.promptText }}</p>
 
@@ -119,6 +119,25 @@
                 @click="openLiveSiteInNewTab(resolveIdeaSiteSlug(idea))"
               >
                 {{ isIdeaPublished(idea) ? '라이브 사이트 ↗' : '미리보기 ↗' }}
+              </button>
+              <button
+                v-if="resolveIdeaSiteSlug(idea) && isCommerceSite(idea)"
+                type="button"
+                class="btn-live"
+                :disabled="openingSsoSlug === resolveIdeaSiteSlug(idea)"
+                data-testid="ws-btn-shop-admin-sso"
+                @click="openShopAdminConsole(resolveIdeaSiteSlug(idea))"
+              >
+                {{ openingSsoSlug === resolveIdeaSiteSlug(idea) ? '연결 중...' : '스토어 운영 콘솔' }}
+              </button>
+              <button
+                v-if="resolveIdeaSiteSlug(idea)"
+                type="button"
+                class="btn-live"
+                data-testid="ws-btn-form-inbox"
+                @click="openFormSubmissions(resolveIdeaSiteSlug(idea), idea.selectedBrandName || idea.title)"
+              >
+                문의 접수함
               </button>
             </div>
           </article>
@@ -154,14 +173,55 @@
 
       <CreatorTemplatesSection />
     </template>
+
+    <div
+      v-if="inboxModalOpen"
+      class="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4"
+      @click.self="inboxModalOpen = false"
+    >
+      <div class="w-full max-w-2xl max-h-[85vh] overflow-y-auto bg-white rounded-2xl border border-slate-200 shadow-2xl p-6 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div>
+            <strong class="text-base font-bold text-slate-900">{{ inboxSiteTitle }} 문의 접수함</strong>
+            <p class="text-xs text-slate-500 mt-0.5">방문객이 스토어프론트 폼으로 제출한 문의 내역입니다.</p>
+          </div>
+          <button
+            type="button"
+            class="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-700"
+            @click="inboxModalOpen = false"
+          >
+            닫기
+          </button>
+        </div>
+        <div v-if="loadingInbox" class="py-10 text-center text-xs text-slate-500">문의 내역을 불러오는 중입니다...</div>
+        <div v-else-if="formSubmissions.length === 0" class="py-10 text-center text-xs text-slate-500">
+          접수된 문의가 없습니다.
+        </div>
+        <div v-else class="space-y-3">
+          <div
+            v-for="sub in formSubmissions"
+            :key="sub.id"
+            class="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-1.5 text-xs"
+          >
+            <div class="flex items-center justify-between">
+              <strong class="text-slate-900">{{ sub.applicantName }} ({{ sub.phone || '-' }})</strong>
+              <span class="text-slate-500">{{ sub.createdAt }}</span>
+            </div>
+            <div v-if="sub.optionValue" class="text-indigo-700 font-semibold">{{ sub.optionValue }}</div>
+            <p class="text-slate-700 whitespace-pre-line">{{ sub.message }}</p>
+          </div>
+        </div>
+      </div>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import type { KkumzEntity, KkumzRecord } from '@/types/kkumz';
+import type { KkumzEntity } from '@/types/kkumz';
 import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import CreatorTemplatesSection from '@/components/CreatorTemplatesSection.vue';
+import { sanitizeSvg } from '@/utils/sanitizeHtml';
 import {
   kkumzApi,
   kkumzAuth,
@@ -174,6 +234,45 @@ const router = useRouter();
 const ideas = ref<KkumzEntity[]>([]);
 const mySites = ref<KkumzEntity[]>([]);
 const pendingApplicants = ref<KkumzEntity[]>([]);
+const openingSsoSlug = ref('');
+const inboxModalOpen = ref(false);
+const inboxSiteTitle = ref('');
+const loadingInbox = ref(false);
+const formSubmissions = ref<KkumzEntity[]>([]);
+
+function isCommerceSite(idea: KkumzEntity): boolean {
+  const t = String(idea?.siteType || '').toUpperCase();
+  return t === 'COMMERCE' || t === 'HYBRID';
+}
+
+async function openShopAdminConsole(slug: string) {
+  if (!slug || openingSsoSlug.value) return;
+  openingSsoSlug.value = slug;
+  try {
+    const res = await kkumzApi.createShopAdminSso(slug);
+    const redirectUrl = String(res?.redirectUrl || '').trim();
+    if (redirectUrl) {
+      window.open(redirectUrl, '_blank', 'noopener,noreferrer');
+    }
+  } catch (err) {
+    console.error('[Workspace] Failed to open SyncShop Admin SSO:', err);
+  } finally {
+    openingSsoSlug.value = '';
+  }
+}
+
+async function openFormSubmissions(slug: string, title: string) {
+  inboxSiteTitle.value = title || slug;
+  inboxModalOpen.value = true;
+  loadingInbox.value = true;
+  try {
+    formSubmissions.value = (await kkumzApi.listSiteFormSubmissions(slug)) || [];
+  } catch {
+    formSubmissions.value = [];
+  } finally {
+    loadingInbox.value = false;
+  }
+}
 
 function goNewStudio() {
   if (!isAuthenticated.value) {

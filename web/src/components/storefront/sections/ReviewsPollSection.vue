@@ -97,11 +97,11 @@
           type="button"
           class="w-full p-3.5 border text-left transition flex items-center justify-between gap-2 text-xs font-bold"
           :style="pollOptionStyle(oIdx)"
-          @click="votedIdx = oIdx"
+          @click="handleVote(oIdx, String(opt.label || ''))"
         >
           <span>{{ opt.label }}</span>
           <span class="sf-mono px-2 py-0.5 rounded-full bg-black/25 text-[11px] shrink-0">
-            {{ Number(opt.votes || 0) + (votedIdx === oIdx ? 1 : 0) }}표
+            {{ resolveVoteCount(oIdx, Number(opt.votes || 0)) }}표
           </span>
         </button>
       </div>
@@ -120,11 +120,33 @@ import {
 const props = defineProps<{
   reviews: Array<Record<string, any>>;
   pollWidget?: Record<string, any> | null;
+  pollResults?: Record<string, Record<string, number>> | null;
   copyOverrides: StorefrontCopyOverrides;
   theme: ResolvedThemeSpec;
 }>();
 
+const emit = defineEmits<{
+  (e: 'vote-poll', payload: { pollKey: string; optionIndex: number; optionLabel: string }): void;
+}>();
+
 const votedIdx = ref<number | null>(null);
+
+const pollKey = computed(() => String(props.pollWidget?.key || props.pollWidget?.id || 'default'));
+
+function resolveVoteCount(optionIdx: number, baseVotes: number): number {
+  const bucket = props.pollResults?.[pollKey.value] as Record<string, any> | undefined;
+  const countsMap = (bucket && typeof bucket.counts === 'object' ? bucket.counts : bucket) as Record<string, number> | undefined;
+  const persisted = countsMap ? Number(countsMap[String(optionIdx)] || 0) : 0;
+  if (persisted > 0) {
+    return baseVotes + persisted;
+  }
+  return baseVotes + (votedIdx.value === optionIdx ? 1 : 0);
+}
+
+function handleVote(optionIdx: number, optionLabel: string) {
+  votedIdx.value = optionIdx;
+  emit('vote-poll', { pollKey: pollKey.value, optionIndex: optionIdx, optionLabel });
+}
 
 const pollOptions = computed<Array<Record<string, any>>>(() =>
   Array.isArray(props.pollWidget?.options) ? props.pollWidget.options : [],

@@ -1,10 +1,13 @@
 # ===================================================================
-# 꿈즈(Kkumz) AI 브랜드·멀티사이트 빌더 & 창업 커뮤니티 통합 개발 클러스터 (docker-compose-dev.yml)
+# Kkumz + SyncShop 2-모듈 완전 자립 상용 쇼핑몰 통합 클러스터 (docker-compose-dev.yml)
+# - 단일 Caddy 2 리버스 프록시(80/443), 단일 PostgreSQL 18.6(kkumz + sync_shop), Redis 7, RabbitMQ(/mall), MinIO
+# - Kkumz(Web/Admin/Server) + SyncShop 9-MSA(Gateway/Auth/Admin/Portal/Search/Monitor/MCP/Admin-Web)
+# - 외부 SyncCMS / SyncCrawl / SyncLLM / SyncAPIM / SyncVerse / Nacos / Traefik / MongoDB / ES 완전 제거
 # ===================================================================
 
 services:
   # -----------------------------------------------------------------
-  # 1. Reverse Proxy & Automatic HTTPS/SSL Cert Manager (Caddy)
+  # 1. Single Reverse Proxy & Automatic HTTPS (Caddy 2)
   # -----------------------------------------------------------------
   kkumz-gateway:
     image: caddy:2-alpine
@@ -17,6 +20,7 @@ services:
     environment:
       DOMAIN_KKUMZ: ${DOMAIN_KKUMZ:-kkumz.local}
       DOMAIN_KKUMZ_ADMIN: ${DOMAIN_KKUMZ_ADMIN:-kkumz-admin.local}
+      DOMAIN_SHOP_ADMIN: ${DOMAIN_SHOP_ADMIN:-shop-admin.local}
       ACME_EMAIL: ${ACME_EMAIL:-admin@kkumz.local}
     volumes:
       - ./docker/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -26,11 +30,13 @@ services:
       - kkumz-web
       - kkumz-admin
       - kkumz-server
+      - sync-shop-gateway
+      - sync-shop-admin-web
     networks:
       - kkumz-dev-net
 
   # -----------------------------------------------------------------
-  # 2. Frontend Vue 3 + Tailwind CSS User Portal & AI Studio (@empasy/kkumz-web)
+  # 2. Kkumz Frontend (User Portal & Multi-Site Storefront + Admin)
   # -----------------------------------------------------------------
   kkumz-web:
     build:
@@ -43,9 +49,6 @@ services:
     networks:
       - kkumz-dev-net
 
-  # -----------------------------------------------------------------
-  # 3. Frontend Vben Admin Dedicated Backoffice (@empasy/kkumz-admin)
-  # -----------------------------------------------------------------
   kkumz-admin:
     build:
       context: .
@@ -58,7 +61,7 @@ services:
       - kkumz-dev-net
 
   # -----------------------------------------------------------------
-  # 4. Backend Java 25 + Spring Boot 3.5 Application Server (kkumz-server-admin)
+  # 3. Kkumz Backend (kkumz-server-admin)
   # -----------------------------------------------------------------
   kkumz-server:
     build:
@@ -82,9 +85,153 @@ services:
       - REDIS_PORT=${REDIS_PORT:-6379}
       - SPRING_DATA_REDIS_HOST=${REDIS_HOST:-kkumz-redis}
       - SPRING_DATA_REDIS_PORT=${REDIS_PORT:-6379}
-      - SPRING_DATA_REDIS_PASSWORD=
-      - SYNC_LLM_GATEWAY_URL=${SYNC_LLM_GATEWAY_URL:-http://sync-llm-gateway:8080/v1}
+      - SPRING_DATA_REDIS_PASSWORD=${REDIS_PASSWORD:-}
+      - KKUMZ_CMS_ENABLED=${KKUMZ_CMS_ENABLED:-false}
+      - KKUMZ_SHOP_BASE_URL=${KKUMZ_SHOP_BASE_URL:-http://sync-shop-portal:8501}
+      - KKUMZ_SHOP_ADMIN_BASE_URL=${KKUMZ_SHOP_ADMIN_BASE_URL:-http://sync-shop-admin:8082}
+      - KKUMZ_SHOP_SEARCH_BASE_URL=${KKUMZ_SHOP_SEARCH_BASE_URL:-http://sync-shop-search:8301}
+      - KKUMZ_SHOP_ADMIN_WEB_URL=${KKUMZ_SHOP_ADMIN_WEB_URL:-http://localhost:8090}
+      - KKUMZ_SHOP_ACCESS_KEY=${KKUMZ_SHOP_ACCESS_KEY:-ak_shop_kkumz_live_01}
+      - KKUMZ_SHOP_SECRET_KEY=${SHOP_KKUMZ_STUDIO_API_SECRET:-sk_shop_kkumz_secret_2026_prod_88}
+      - KKUMZ_LLM_PROVIDER=${KKUMZ_LLM_PROVIDER:-openai}
+      - SYNC_LLM_GATEWAY_URL=${SYNC_LLM_GATEWAY_URL:-https://api.openai.com/v1}
       - SYNC_LLM_API_KEY=${SYNC_LLM_API_KEY:-}
+      - SYNC_LLM_MODEL=${SYNC_LLM_MODEL:-gpt-4o-mini}
+      - TOSS_PAYMENTS_CLIENT_KEY=${TOSS_PAYMENTS_CLIENT_KEY:-}
+      - TOSS_PAYMENTS_SECRET_KEY=${TOSS_PAYMENTS_SECRET_KEY:-}
+      - KKUMZ_STORAGE_MODE=${KKUMZ_STORAGE_MODE:-s3}
+      - KKUMZ_S3_ENDPOINT=${KKUMZ_S3_ENDPOINT:-http://kkumz-minio:9000}
+      - KKUMZ_S3_BUCKET=${KKUMZ_S3_BUCKET:-kkumz-assets}
+      - KKUMZ_S3_ACCESS_KEY=${MINIO_ROOT_USER:-minioadmin}
+      - KKUMZ_S3_SECRET_KEY=${MINIO_ROOT_PASSWORD:-minioadmin}
+    volumes:
+      - kkumz_uploads:/app/uploads/kkumz
+    depends_on:
+      kkumz-postgres:
+        condition: service_healthy
+      kkumz-redis:
+        condition: service_healthy
+      kkumz-minio:
+        condition: service_started
+    networks:
+      - kkumz-dev-net
+
+  # -----------------------------------------------------------------
+  # 4. SyncShop 9-MSA Standalone Cluster (Preserving Full MSA Topology)
+  # -----------------------------------------------------------------
+  sync-shop-auth:
+    build:
+      context: ../../sync-shop/Server/sync-shop-auth
+      dockerfile: Dockerfile
+    container_name: sync-shop-auth
+    hostname: sync-shop-auth
+    restart: always
+    ports:
+      - "8401:8401"
+    environment:
+      - TZ=Asia/Seoul
+      - SPRING_PROFILES_ACTIVE=dev
+      - SPRING_DATA_REDIS_HOST=redis
+      - SA_TOKEN_JWT_SECRET=${SA_TOKEN_JWT_SECRET:-sa-dev-local-jwt-secret-key}
+    depends_on:
+      kkumz-redis:
+        condition: service_healthy
+    networks:
+      - kkumz-dev-net
+
+  sync-shop-admin:
+    build:
+      context: ../../sync-shop/Server/sync-shop-admin
+      dockerfile: Dockerfile
+    container_name: sync-shop-admin
+    hostname: sync-shop-admin
+    restart: always
+    ports:
+      - "8082:8082"
+    environment:
+      - TZ=Asia/Seoul
+      - SPRING_PROFILES_ACTIVE=dev
+      - DB_HOST=postgres
+      - DB_NAME=sync_shop
+      - SPRING_DATASOURCE_USERNAME=${SHOP_DB_USER:-mall}
+      - SPRING_DATASOURCE_PASSWORD=${SHOP_DB_PASSWORD:-mall}
+      - SPRING_DATA_REDIS_HOST=redis
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_VHOST=${RABBITMQ_VHOST:-/mall}
+      - RABBITMQ_USERNAME=${RABBITMQ_USERNAME:-syncshop}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-syncshop}
+      - SA_TOKEN_JWT_SECRET=${SA_TOKEN_JWT_SECRET:-sa-dev-local-jwt-secret-key}
+      - SHOP_KKUMZ_STUDIO_API_SECRET=${SHOP_KKUMZ_STUDIO_API_SECRET:-sk_shop_kkumz_secret_2026_prod_88}
+      - TOSS_PAYMENTS_CLIENT_KEY=${TOSS_PAYMENTS_CLIENT_KEY:-}
+      - TOSS_PAYMENTS_SECRET_KEY=${TOSS_PAYMENTS_SECRET_KEY:-}
+      - SYNC_LLM_GATEWAY_URL=${SYNC_LLM_GATEWAY_URL:-https://api.openai.com/v1}
+      - SYNC_LLM_API_KEY=${SYNC_LLM_API_KEY:-}
+      - SYNC_LLM_MODEL=${SYNC_LLM_MODEL:-gpt-4o-mini}
+    depends_on:
+      kkumz-postgres:
+        condition: service_healthy
+      kkumz-redis:
+        condition: service_healthy
+      kkumz-rabbitmq:
+        condition: service_healthy
+    networks:
+      - kkumz-dev-net
+
+  sync-shop-portal:
+    build:
+      context: ../../sync-shop/Server/sync-shop-portal
+      dockerfile: Dockerfile
+    container_name: sync-shop-portal
+    hostname: sync-shop-portal
+    restart: always
+    ports:
+      - "8501:8501"
+    environment:
+      - TZ=Asia/Seoul
+      - SPRING_PROFILES_ACTIVE=dev
+      - DB_HOST=postgres
+      - DB_NAME=sync_shop
+      - SPRING_DATASOURCE_USERNAME=${SHOP_DB_USER:-mall}
+      - SPRING_DATASOURCE_PASSWORD=${SHOP_DB_PASSWORD:-mall}
+      - SPRING_DATA_REDIS_HOST=redis
+      - RABBITMQ_HOST=rabbitmq
+      - RABBITMQ_VHOST=${RABBITMQ_VHOST:-/mall}
+      - RABBITMQ_USERNAME=${RABBITMQ_USERNAME:-syncshop}
+      - RABBITMQ_PASSWORD=${RABBITMQ_PASSWORD:-syncshop}
+      - SA_TOKEN_JWT_SECRET=${SA_TOKEN_JWT_SECRET:-sa-dev-local-jwt-secret-key}
+      - TOSS_PAYMENTS_SECRET_KEY=${TOSS_PAYMENTS_SECRET_KEY:-}
+      - TOSS_PAYMENTS_CLIENT_KEY=${TOSS_PAYMENTS_CLIENT_KEY:-}
+      - TOSS_WEBHOOK_SECRET=${TOSS_WEBHOOK_SECRET:-}
+      - SOLAPI_API_KEY=${SOLAPI_API_KEY:-}
+      - SOLAPI_API_SECRET=${SOLAPI_API_SECRET:-}
+      - SOLAPI_SENDER_PHONE=${SOLAPI_SENDER_PHONE:-}
+    depends_on:
+      kkumz-postgres:
+        condition: service_healthy
+      kkumz-redis:
+        condition: service_healthy
+      kkumz-rabbitmq:
+        condition: service_healthy
+    networks:
+      - kkumz-dev-net
+
+  sync-shop-search:
+    build:
+      context: ../../sync-shop/Server/sync-shop-search
+      dockerfile: Dockerfile
+    container_name: sync-shop-search
+    hostname: sync-shop-search
+    restart: always
+    ports:
+      - "8301:8301"
+    environment:
+      - TZ=Asia/Seoul
+      - SPRING_PROFILES_ACTIVE=dev
+      - DB_HOST=postgres
+      - DB_NAME=sync_shop
+      - SPRING_DATASOURCE_USERNAME=${SHOP_DB_USER:-mall}
+      - SPRING_DATASOURCE_PASSWORD=${SHOP_DB_PASSWORD:-mall}
+      - SPRING_DATA_REDIS_HOST=redis
     depends_on:
       kkumz-postgres:
         condition: service_healthy
@@ -93,8 +240,90 @@ services:
     networks:
       - kkumz-dev-net
 
+  sync-shop-gateway:
+    build:
+      context: ../../sync-shop/Server/sync-shop-gateway
+      dockerfile: Dockerfile
+    container_name: sync-shop-gateway
+    hostname: sync-shop-gateway
+    restart: always
+    ports:
+      - "8201:8201"
+    environment:
+      - TZ=Asia/Seoul
+      - SPRING_PROFILES_ACTIVE=dev
+      - SPRING_DATA_REDIS_HOST=redis
+      - SA_TOKEN_JWT_SECRET=${SA_TOKEN_JWT_SECRET:-sa-dev-local-jwt-secret-key}
+    depends_on:
+      kkumz-redis:
+        condition: service_healthy
+      sync-shop-auth:
+        condition: service_started
+      sync-shop-admin:
+        condition: service_started
+      sync-shop-portal:
+        condition: service_started
+      sync-shop-search:
+        condition: service_started
+    networks:
+      - kkumz-dev-net
+
+  sync-shop-monitor:
+    build:
+      context: ../../sync-shop/Server/sync-shop-monitor
+      dockerfile: Dockerfile
+    container_name: sync-shop-monitor
+    hostname: sync-shop-monitor
+    restart: always
+    ports:
+      - "8101:8101"
+    environment:
+      - TZ=Asia/Seoul
+      - SPRING_PROFILES_ACTIVE=dev
+    networks:
+      - kkumz-dev-net
+
+  sync-shop-mcp-server:
+    build:
+      context: ../../sync-shop/Server/sync-shop-mcp-server
+      dockerfile: Dockerfile
+    container_name: sync-shop-mcp-server
+    hostname: sync-shop-mcp-server
+    restart: always
+    ports:
+      - "18095:8090"
+    environment:
+      - TZ=Asia/Seoul
+      - SPRING_PROFILES_ACTIVE=dev
+      - DB_HOST=postgres
+      - DB_NAME=sync_shop
+      - DB_USER=${SHOP_DB_USER:-mall}
+      - DB_PASSWORD=${SHOP_DB_PASSWORD:-mall}
+      - REDIS_HOST=redis
+    depends_on:
+      kkumz-postgres:
+        condition: service_healthy
+      kkumz-redis:
+        condition: service_healthy
+    networks:
+      - kkumz-dev-net
+
+  sync-shop-admin-web:
+    build:
+      context: ../../sync-shop/admin
+      dockerfile: Dockerfile
+    container_name: sync-shop-admin-web
+    hostname: sync-shop-admin-web
+    restart: always
+    ports:
+      - "8090:80"
+    environment:
+      - TZ=Asia/Seoul
+    networks:
+      - kkumz-dev-net
+
   # -----------------------------------------------------------------
-  # 5. PostgreSQL 18.6 with pgvector & 6-Stage DDL/Seed 자동 초기화
+  # 5. Shared Backing Infrastructure (PostgreSQL 18.6, Redis 7, RabbitMQ, MinIO)
   # -----------------------------------------------------------------
   kkumz-postgres:
     build:
@@ -106,6 +335,9 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-kkumz}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-root}
+      SHOP_DB_USER: ${SHOP_DB_USER:-mall}
+      SHOP_DB_PASSWORD: ${SHOP_DB_PASSWORD:-mall}
+      SEED_DEV_SAMPLES: ${SEED_DEV_SAMPLES:-true}
       TZ: Asia/Seoul
     ports:
       - "5432:5432"
@@ -116,18 +348,22 @@ services:
       retries: 12
     volumes:
       - postgres_data:/var/lib/postgresql
-      - ./db/:/docker-entrypoint-initdb.d/
+      - ./docker/postgres/init-standalone-dbs.sh:/docker-entrypoint-initdb.d/init-standalone-dbs.sh:ro
+      - ./db:/scripts/kkumz:ro
+      - ../../sync-shop/db:/scripts/syncshop:ro
     networks:
-      - kkumz-dev-net
+      kkumz-dev-net:
+        aliases:
+          - postgres
+          - kkumz-postgres
+          - sync-shop-db
 
-  # -----------------------------------------------------------------
-  # 6. Redis 7 In-Memory Cache & Session Storage
-  # -----------------------------------------------------------------
   kkumz-redis:
     image: redis:7-alpine
     container_name: kkumz-redis
     hostname: kkumz-redis
     restart: always
+    command: redis-server --appendonly yes
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -136,13 +372,37 @@ services:
     volumes:
       - redis_data:/data
     networks:
-      - kkumz-dev-net
+      kkumz-dev-net:
+        aliases:
+          - redis
+          - kkumz-redis
 
-  # -----------------------------------------------------------------
-  # 7. MinIO Shared Object Storage (Multi-Site Media Hub)
-  # -----------------------------------------------------------------
+  kkumz-rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: kkumz-rabbitmq
+    hostname: rabbitmq
+    restart: always
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-syncshop}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-syncshop}
+      RABBITMQ_DEFAULT_VHOST: ${RABBITMQ_VHOST:-/mall}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      kkumz-dev-net:
+        aliases:
+          - rabbitmq
+
   kkumz-minio:
-    image: minio/minio:latest
+    image: quay.io/minio/minio:latest
     container_name: kkumz-minio
     hostname: kkumz-minio
     restart: always
@@ -156,7 +416,10 @@ services:
     volumes:
       - minio_data:/data
     networks:
-      - kkumz-dev-net
+      kkumz-dev-net:
+        aliases:
+          - minio
+          - kkumz-minio
 
 networks:
   kkumz-dev-net:
@@ -166,6 +429,8 @@ networks:
 volumes:
   postgres_data:
   redis_data:
+  rabbitmq_data:
   minio_data:
+  kkumz_uploads:
   caddy_data:
   caddy_config:

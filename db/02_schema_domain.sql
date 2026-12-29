@@ -2,6 +2,8 @@
 -- Kkumz (꿈즈) 도메인 전용 비즈니스 스키마 (02_schema_domain.sql)
 -- ============================================================================
 
+DROP TABLE IF EXISTS kkumz_poll_vote CASCADE;
+DROP TABLE IF EXISTS kkumz_form_submission CASCADE;
 DROP TABLE IF EXISTS kkumz_feature_catalog CASCADE;
 DROP TABLE IF EXISTS kkumz_site_git_repo CASCADE;
 DROP TABLE IF EXISTS kkumz_api_access_key CASCADE;
@@ -240,7 +242,7 @@ CREATE TABLE kkumz_ai_prompt_template (
     template_code VARCHAR(64) NOT NULL UNIQUE,
     template_name VARCHAR(128) NOT NULL,
     stage_type VARCHAR(32) NOT NULL,
-    model_name VARCHAR(64) NOT NULL DEFAULT 'morph-glm53flash',
+    model_name VARCHAR(64) DEFAULT 'morph-glm53flash',
     temperature NUMERIC(3,2) NOT NULL DEFAULT 0.70,
     system_prompt TEXT NOT NULL,
     user_prompt_template TEXT NOT NULL DEFAULT '',
@@ -412,3 +414,41 @@ CREATE TABLE kz_workspace_share_acl (
 
 CREATE INDEX IF NOT EXISTS idx_kz_ws_acl_workspace ON kz_workspace_share_acl (workspace_id, grantee_id);
 COMMENT ON TABLE kz_workspace_share_acl IS 'Kkumz 크리에이터 템플릿 워크스페이스 RUN/EDIT/FORK 공유 권한 원장';
+
+-- 20. Kkumz 내장 온라인 문의·예약 폼 접수 원장 (SyncCMS 탈의존 자립 지원)
+CREATE TABLE kkumz_form_submission (
+    id                  VARCHAR(64) PRIMARY KEY,
+    site_id             VARCHAR(64) NOT NULL REFERENCES kkumz_site(id) ON DELETE CASCADE,
+    site_slug           VARCHAR(64) NOT NULL,
+    form_id             VARCHAR(64),
+    applicant_name      VARCHAR(120) NOT NULL,
+    phone               VARCHAR(64) NOT NULL,
+    option_value        VARCHAR(200),
+    message             TEXT,
+    extra_fields_json   JSONB NOT NULL DEFAULT '{}'::jsonb,
+    privacy_agreed      BOOLEAN NOT NULL DEFAULT FALSE,
+    status              VARCHAR(32) NOT NULL DEFAULT 'RECEIVED',
+    handler_note        TEXT,
+    submitted_at        TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at          TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX idx_kkumz_form_sub_site ON kkumz_form_submission (site_id, submitted_at DESC);
+CREATE INDEX idx_kkumz_form_sub_slug ON kkumz_form_submission (site_slug, submitted_at DESC);
+COMMENT ON TABLE kkumz_form_submission IS 'Kkumz 자체 내장 멀티사이트 문의·예약 폼 접수 원장';
+
+-- 21. Kkumz 방문자 실시간 투표 영속화 원장 (CMS_LIVE_POLL)
+CREATE TABLE kkumz_poll_vote (
+    id                  VARCHAR(64) PRIMARY KEY,
+    site_id             VARCHAR(64) NOT NULL REFERENCES kkumz_site(id) ON DELETE CASCADE,
+    site_slug           VARCHAR(64) NOT NULL,
+    poll_key            VARCHAR(128) NOT NULL DEFAULT 'default',
+    option_index        INTEGER NOT NULL,
+    option_label        VARCHAR(200) NOT NULL,
+    voter_fingerprint   VARCHAR(128) NOT NULL,
+    voted_at            TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uk_kkumz_poll_voter UNIQUE (site_id, poll_key, voter_fingerprint)
+);
+
+CREATE INDEX idx_kkumz_poll_vote_site ON kkumz_poll_vote (site_id, poll_key, option_index);
+COMMENT ON TABLE kkumz_poll_vote IS 'Kkumz 멀티사이트 방문자 투표 영속 원장';

@@ -32,7 +32,7 @@
             v-if="logoSvg"
             class="sf-header-logo flex items-center overflow-hidden"
             :class="{ 'sf-logo-dark-invert': theme.isDark }"
-            v-html="logoSvg"
+            v-html="sanitizedLogoSvg"
           ></div>
           <span
             v-else
@@ -57,6 +57,26 @@
         </nav>
 
         <div class="flex items-center gap-2 shrink-0">
+          <button
+            v-if="hasCommerce && !previewMode"
+            type="button"
+            class="px-2.5 sm:px-3 py-2 text-xs font-bold sf-btn-outline whitespace-nowrap"
+            data-testid="sf-header-orders-btn"
+            @click="emit('open-orders')"
+          >
+            주문조회
+          </button>
+
+          <button
+            v-if="hasCommerce && !previewMode"
+            type="button"
+            class="px-2.5 sm:px-3 py-2 text-xs font-bold sf-btn-outline whitespace-nowrap"
+            data-testid="sf-header-buyer-auth-btn"
+            @click="buyerProfile ? emit('logout-buyer') : emit('open-buyer-auth')"
+          >
+            {{ buyerProfile ? `${buyerProfile.nickname || buyerProfile.username} (로그아웃)` : '로그인' }}
+          </button>
+
           <button
             v-if="hasCommerce"
             type="button"
@@ -111,6 +131,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { sanitizeSvg } from '@/utils/sanitizeHtml';
 import type { ResolvedThemeSpec } from './storefrontTypes';
 
 export interface StorefrontNavLink {
@@ -127,6 +148,7 @@ const props = defineProps<{
   hasCommerce: boolean;
   cartCount: number;
   conciergeBtnLabel: string;
+  buyerProfile?: Record<string, any> | null;
   theme: ResolvedThemeSpec;
   previewMode?: boolean;
 }>();
@@ -134,8 +156,13 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'open-cart'): void;
   (e: 'open-concierge'): void;
+  (e: 'open-buyer-auth'): void;
+  (e: 'logout-buyer'): void;
+  (e: 'open-orders'): void;
   (e: 'focus-section', tab: string): void;
 }>();
+
+const sanitizedLogoSvg = computed(() => sanitizeSvg(props.logoSvg));
 
 function handleLogoClick(event: MouseEvent) {
   if (props.previewMode) {

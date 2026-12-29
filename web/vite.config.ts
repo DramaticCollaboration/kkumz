@@ -17,6 +17,10 @@ export default defineConfig({
         target: process.env.VITE_API_TARGET || 'http://localhost:9580',
         changeOrigin: true,
       },
+      '/api/v1/shop': {
+        target: process.env.VITE_SHOP_API_TARGET || 'http://localhost:8201',
+        changeOrigin: true,
+      },
     },
   },
   build: {

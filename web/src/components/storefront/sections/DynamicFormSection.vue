@@ -132,10 +132,15 @@
           ></textarea>
         </div>
 
+        <label class="flex items-start gap-2 text-xs cursor-pointer" :style="{ color: 'var(--sf-ink-soft)' }">
+          <input v-model="agreedPrivacy" type="checkbox" class="mt-0.5 shrink-0" />
+          <span>[필수] 문의·신청 응대를 위한 개인정보 수집 및 이용에 동의합니다.</span>
+        </label>
+
         <button
           type="button"
-          class="w-full py-3.5 text-xs sm:text-sm font-bold sf-btn-primary"
-          :disabled="submitting"
+          class="w-full py-3.5 text-xs sm:text-sm font-bold sf-btn-primary disabled:opacity-45 disabled:cursor-not-allowed"
+          :disabled="submitting || !agreedPrivacy || !applicantName.trim()"
           @click="handleSubmit"
         >
           {{ submitting ? '접수 처리 중...' : cmsForm.submitText || '온라인 신청서 제출하기' }}
@@ -215,6 +220,7 @@ const emit = defineEmits<{
 const applicantName = ref('');
 const phone = ref('');
 const message = ref('');
+const agreedPrivacy = ref(false);
 const dynamicValues = ref<Record<string, any>>({});
 
 watch(
@@ -261,7 +267,7 @@ function toggleCheckbox(key: string, opt: string) {
 }
 
 function handleSubmit() {
-  if (!applicantName.value.trim()) return;
+  if (!applicantName.value.trim() || !agreedPrivacy.value) return;
   const summary = Object.entries(dynamicValues.value)
     .filter(([, v]) => v !== undefined && v !== null && String(v).trim() !== '')
     .map(([k, v]) => `${k}:${Array.isArray(v) ? v.join(',') : v}`)

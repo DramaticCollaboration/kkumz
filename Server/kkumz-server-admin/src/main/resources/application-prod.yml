@@ -20,16 +20,21 @@ spring:
     timeout-per-shutdown-phase: 30s
 kkumz:
   integration:
-    cms-base-url: ${KKUMZ_CMS_BASE_URL}
-    cms-access-key: ${KKUMZ_CMS_ACCESS_KEY}
-    cms-secret-key: ${KKUMZ_CMS_SECRET_KEY}
+    cms-enabled: ${KKUMZ_CMS_ENABLED:false}
+    cms-base-url: ${KKUMZ_CMS_BASE_URL:}
+    cms-access-key: ${KKUMZ_CMS_ACCESS_KEY:}
+    cms-secret-key: ${KKUMZ_CMS_SECRET_KEY:}
     shop-base-url: ${KKUMZ_SHOP_BASE_URL}
+    shop-admin-base-url: ${KKUMZ_SHOP_ADMIN_BASE_URL:}
+    shop-admin-web-url: ${KKUMZ_SHOP_ADMIN_WEB_URL:}
+    shop-search-base-url: ${KKUMZ_SHOP_SEARCH_BASE_URL:}
     shop-access-key: ${KKUMZ_SHOP_ACCESS_KEY}
     shop-secret-key: ${KKUMZ_SHOP_SECRET_KEY}
     crawl-base-url: ${KKUMZ_CRAWL_BASE_URL:}
     crawl-internal-token: ${KKUMZ_CRAWL_INTERNAL_TOKEN:}
   ai:
     llm:
+      provider: ${KKUMZ_LLM_PROVIDER:${LLM_PROVIDER:openai}}
       base-url: ${SYNC_LLM_GATEWAY_URL}
       api-key: ${SYNC_LLM_API_KEY}
       model: ${SYNC_LLM_MODEL}
@@ -40,6 +45,17 @@ kkumz:
     public-prefix: ${KKUMZ_STORAGE_PUBLIC_PREFIX:/api/v1/kkumz/assets/files}
   nacos:
     enabled: false
+agentscope:
+  agent:
+    id: ${SYNC_AGENT_ID:KKUMZ_STUDIO}
+    name: ${SYNC_AGENT_NAME:Kkumz AI Studio Agent}
+  llm:
+    provider: ${KKUMZ_LLM_PROVIDER:${LLM_PROVIDER:openai}}
+    gateway-url: ${SYNC_LLM_GATEWAY_URL}
+    api-key: ${SYNC_LLM_API_KEY}
+    model-name: ${SYNC_LLM_MODEL}
+    timeout-seconds: 120
+    max-retries: 3
 management:
   endpoints:
     web:

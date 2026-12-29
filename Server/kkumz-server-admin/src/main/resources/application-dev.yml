@@ -15,19 +15,24 @@ spring:
 
 kkumz:
   integration:
-    cms-base-url: ${KKUMZ_CMS_BASE_URL:http://sync-cms-server:8080}
+    cms-enabled: ${KKUMZ_CMS_ENABLED:false}
+    cms-base-url: ${KKUMZ_CMS_BASE_URL:}
     cms-access-key: ${KKUMZ_CMS_ACCESS_KEY:}
     cms-secret-key: ${KKUMZ_CMS_SECRET_KEY:}
     shop-base-url: ${KKUMZ_SHOP_BASE_URL:http://sync-shop-portal:8501}
+    shop-admin-base-url: ${KKUMZ_SHOP_ADMIN_BASE_URL:http://sync-shop-admin:8082}
+    shop-admin-web-url: ${KKUMZ_SHOP_ADMIN_WEB_URL:http://localhost:3300}
+    shop-search-base-url: ${KKUMZ_SHOP_SEARCH_BASE_URL:http://sync-shop-search:8301}
     shop-access-key: ${KKUMZ_SHOP_ACCESS_KEY:}
     shop-secret-key: ${KKUMZ_SHOP_SECRET_KEY:}
-    crawl-base-url: ${KKUMZ_CRAWL_BASE_URL:http://sync-crawl-server:8080}
+    crawl-base-url: ${KKUMZ_CRAWL_BASE_URL:}
     crawl-internal-token: ${KKUMZ_CRAWL_INTERNAL_TOKEN:}
   ai:
     llm:
+      provider: ${KKUMZ_LLM_PROVIDER:${KKUMZ_AI_LLM_PROVIDER:${LLM_PROVIDER:syncllm}}}
       base-url: ${SYNC_LLM_GATEWAY_URL:http://sync-llm-gateway:8080/v1}
       api-key: ${SYNC_LLM_API_KEY:}
-      model: ${SYNC_LLM_MODEL:morph-glm53flash}
+      model: ${SYNC_LLM_MODEL:${KKUMZ_AI_DEFAULT_MODEL:morph-glm53flash}}
       vision-model: ${SYNC_LLM_VISION_MODEL:morph-glm53flash}
       image-model: ${SYNC_LLM_IMAGE_MODEL:gemini-2.5-flash-image}
   storage:
@@ -41,10 +46,10 @@ agentscope:
     id: ${SYNC_AGENT_ID:KKUMZ_STUDIO}
     name: ${SYNC_AGENT_NAME:Kkumz AI Studio Agent}
   llm:
-    provider: ${LLM_PROVIDER:syncllm}
+    provider: ${KKUMZ_LLM_PROVIDER:${KKUMZ_AI_LLM_PROVIDER:${LLM_PROVIDER:syncllm}}}
     gateway-url: ${SYNC_LLM_GATEWAY_URL:http://sync-llm-gateway:8080/v1}
     api-key: ${SYNC_LLM_API_KEY:}
-    model-name: ${SYNC_LLM_MODEL:morph-glm53flash}
+    model-name: ${SYNC_LLM_MODEL:${KKUMZ_AI_DEFAULT_MODEL:morph-glm53flash}}
     timeout-seconds: 120
     max-retries: 3
 

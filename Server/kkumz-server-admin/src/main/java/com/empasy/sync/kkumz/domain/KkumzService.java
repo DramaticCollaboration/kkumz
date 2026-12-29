@@ -36,7 +36,14 @@ public class KkumzService {
     private final ObjectMapper objectMapper;
     private final ObjectProvider<KkumzAiGatewayService> aiGatewayProvider;
     private final ObjectProvider<SyncServiceApiClient> syncServiceApiClientProvider;
+    private volatile KkumzObjectStorageAdapter objectStorageAdapter;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setObjectStorageAdapter(KkumzObjectStorageAdapter objectStorageAdapter) {
+        this.objectStorageAdapter = objectStorageAdapter;
+    }
     private final ObjectProvider<TossPaymentsClient> tossPaymentsClientProvider;
+    private final ObjectProvider<com.empasy.sync.kkumz.system.KkumzSystemService> systemServiceProvider;
 
     private volatile TossPaymentsClient tossPaymentsClientOverride;
     private volatile SyncServiceApiClient syncServiceApiClientOverride;
@@ -58,12 +65,24 @@ public class KkumzService {
         return this.tossPaymentsClientProvider != null ? this.tossPaymentsClientProvider.getIfAvailable() : null;
     }
 
+    boolean hasExplicitTossClientOverride() {
+        return this.tossPaymentsClientOverride != null;
+    }
+
+    com.empasy.sync.kkumz.system.KkumzSystemService systemService() {
+        return this.systemServiceProvider != null ? this.systemServiceProvider.getIfAvailable() : null;
+    }
+
     SyncServiceApiClient syncServiceApiClient() {
         SyncServiceApiClient override = this.syncServiceApiClientOverride;
         if (override != null) {
             return override;
         }
         return this.syncServiceApiClientProvider != null ? this.syncServiceApiClientProvider.getIfAvailable() : null;
+    }
+
+    KkumzObjectStorageAdapter objectStorage() {
+        return this.objectStorageAdapter;
     }
 
     @Value("${kkumz.storage.upload-dir:uploads/kkumz}")
@@ -86,6 +105,9 @@ public class KkumzService {
 
     @Value("${kkumz.server.public-base-url:}")
     private String kkumzPublicBaseUrl;
+
+    @Value("${sync.payments.toss.client-key:}")
+    private String tossPublicClientKey;
 
     private final ReentrantLock collaboratorLock = new ReentrantLock();
     private volatile KkumzAccessAndMetadataSupport accessMetaSupport;
@@ -139,6 +161,10 @@ public class KkumzService {
 
     String resolveKkumzPublicBaseUrl() {
         return SystemConfigHolder.getValue("kkumz.server.public-base-url", kkumzPublicBaseUrl != null ? kkumzPublicBaseUrl : "");
+    }
+
+    String resolveTossPublicClientKey() {
+        return SystemConfigHolder.getValue("sync.payments.toss.client-key", tossPublicClientKey != null ? tossPublicClientKey : "");
     }
 
     String resolveCrawlBaseUrl() {
@@ -526,6 +552,14 @@ public class KkumzService {
         return runtime().getSiteRuntime(siteSlug);
     }
 
+    public String renderSiteRobotsTxt(String siteSlug, String baseOrigin) {
+        return runtime().renderSiteRobotsTxt(siteSlug, baseOrigin);
+    }
+
+    public String renderSiteSitemapXml(String siteSlug, String baseOrigin) {
+        return runtime().renderSiteSitemapXml(siteSlug, baseOrigin);
+    }
+
     public Map<String, Object> createCommerceOrder(String siteSlug, CommerceOrderRequest req) {
         return runtime().createCommerceOrder(siteSlug, req);
     }
@@ -536,6 +570,26 @@ public class KkumzService {
 
     public Map<String, Object> submitCmsForm(String siteSlug, CmsFormSubmitRequest req) {
         return runtime().submitCmsForm(siteSlug, req);
+    }
+
+    public Map<String, Object> voteSitePoll(String siteSlug, PollVoteRequest req) {
+        return runtime().voteSitePoll(siteSlug, req);
+    }
+
+    public List<Map<String, Object>> listSiteFormSubmissions(String siteSlug) {
+        return runtime().listSiteFormSubmissions(siteSlug);
+    }
+
+    public Map<String, Object> createShopAdminSsoRedirect(String siteSlug) {
+        return runtime().createShopAdminSsoRedirect(siteSlug);
+    }
+
+    public Map<String, Object> searchSiteCommerceProducts(String siteSlug, Map<String, String> queryParams) {
+        return runtime().searchSiteCommerceProducts(siteSlug, queryParams);
+    }
+
+    public Map<String, Object> lookupGuestCommerceOrder(String siteSlug, GuestOrderLookupRequest req) {
+        return runtime().lookupGuestCommerceOrder(siteSlug, req);
     }
 
     public Map<String, Object> askSiteConcierge(String siteSlug, SiteConciergeRequest req) {

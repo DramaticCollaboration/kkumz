@@ -41,6 +41,60 @@ public class KkumzWorkspaceService {
     private final JdbcTemplate jdbcTemplate;
     private final ObjectMapper objectMapper;
     private final ObjectProvider<SyncVerseHarnessRelayClient> relayClientProvider;
+    private final ObjectProvider<com.empasy.sync.kkumz.system.KkumzSystemService> systemServiceProvider;
+
+    private String resolveAuthenticatedActor() {
+        var attrs = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+        if (attrs instanceof org.springframework.web.context.request.ServletRequestAttributes sra) {
+            var req = sra.getRequest();
+            Object attrUser = req.getAttribute(com.empasy.sync.kkumz.config.KkumzAuthInterceptor.ATTR_AUTHENTICATED_USER);
+            if (attrUser instanceof String s && !s.isBlank()) {
+                return s.trim();
+            }
+            String xToken = req.getHeader("X-Access-Token");
+            String auth = req.getHeader("Authorization");
+            String extracted = com.empasy.sync.kkumz.system.KkumzSystemService.extractUsernameFromToken(xToken, auth);
+            if (extracted != null && !extracted.isBlank()) {
+                com.empasy.sync.kkumz.system.KkumzSystemService sys = systemServiceProvider != null ? systemServiceProvider.getIfAvailable() : null;
+                if (sys == null || !sys.isSessionRevoked(xToken, auth)) {
+                    return extracted.trim();
+                }
+            }
+            throw new SecurityException("[401] 인증된 사용자 계정으로만 워크스페이스 작업을 수행할 수 있습니다.");
+        }
+        return null;
+    }
+
+    private boolean isAdminActor(String actor) {
+        if (!StringUtils.hasText(actor)) {
+            return false;
+        }
+        com.empasy.sync.kkumz.system.KkumzSystemService sys = systemServiceProvider != null ? systemServiceProvider.getIfAvailable() : null;
+        return sys != null && sys.isAdminUser(actor);
+    }
+
+    private void assertWorkspaceManageable(String workspaceId, String actor, boolean allowEditAcl) {
+        if (!StringUtils.hasText(actor)) {
+            return;
+        }
+        Map<String, Object> existing = getWorkspaceById(workspaceId);
+        String owner = String.valueOf(existing.getOrDefault("owner_user", ""));
+        if (actor.equalsIgnoreCase(owner) || isAdminActor(actor)) {
+            return;
+        }
+        if (allowEditAcl) {
+            Integer aclCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(1) FROM kz_workspace_share_acl WHERE workspace_id = ? AND grantee_id = ? AND permission = 'EDIT'",
+                    Integer.class,
+                    workspaceId,
+                    actor
+            );
+            if (aclCount != null && aclCount > 0) {
+                return;
+            }
+        }
+        throw new SecurityException("[403] 해당 워크스페이스를 수정하거나 공유할 권한이 없습니다.");
+    }
 
     @Getter
     @Setter
@@ -90,6 +144,7 @@ public class KkumzWorkspaceService {
     }
 
     public List<Map<String, Object>> listWorkspaces(String ownerUser, String siteType, String query) {
+        String actor = resolveAuthenticatedActor();
         StringBuilder sql = new StringBuilder(
                 "SELECT id, workspace_key, title, brand_name, site_type, owner_user, "
                         + "persona_markdown, design_tokens_json::text AS design_tokens_json, "
@@ -99,6 +154,12 @@ public class KkumzWorkspaceService {
                         + "FROM kz_workspace_asset WHERE del_flag = 0 "
         );
         List<Object> params = new java.util.ArrayList<>();
+        if (StringUtils.hasText(actor) && !isAdminActor(actor)) {
+            sql.append("AND (owner_user = ? OR visibility = 'PUBLIC' "
+                    + "OR EXISTS (SELECT 1 FROM kz_workspace_share_acl acl WHERE acl.workspace_id = kz_workspace_asset.id AND acl.grantee_id = ?)) ");
+            params.add(actor);
+            params.add(actor);
+        }
         if (StringUtils.hasText(ownerUser)) {
             sql.append("AND owner_user = ? ");
             params.add(ownerUser.trim());
@@ -125,13 +186,17 @@ public class KkumzWorkspaceService {
         Timestamp now = Timestamp.from(Instant.now());
         String designTokens = StringUtils.hasText(req.getDesignTokensJson()) ? req.getDesignTokensJson() : "{}";
         String sectionsSpec = StringUtils.hasText(req.getSectionsSpecJson()) ? req.getSectionsSpecJson() : "[]";
+        String actor = resolveAuthenticatedActor();
         String visibility = StringUtils.hasText(req.getVisibility()) ? req.getVisibility().trim().toUpperCase(Locale.ROOT) : "TEAM";
-        String owner = StringUtils.hasText(req.getOwnerUser()) ? req.getOwnerUser().trim() : "creator";
+        String owner = StringUtils.hasText(actor)
+                ? actor
+                : (StringUtils.hasText(req.getOwnerUser()) ? req.getOwnerUser().trim() : "creator");
         String siteType = StringUtils.hasText(req.getSiteType()) ? req.getSiteType().trim() : "BRAND_SITE";
 
         String workspaceId;
         if (StringUtils.hasText(req.getId())) {
             workspaceId = req.getId().trim();
+            assertWorkspaceManageable(workspaceId, actor, true);
             int updated = jdbcTemplate.update(
                     "UPDATE kz_workspace_asset SET title = ?, brand_name = ?, site_type = ?, "
                             + "persona_markdown = ?, design_tokens_json = ?::jsonb, sections_spec_json = ?::jsonb, "
@@ -206,6 +271,8 @@ public class KkumzWorkspaceService {
     }
 
     public List<Map<String, Object>> listShares(String workspaceId) {
+        String actor = resolveAuthenticatedActor();
+        assertWorkspaceManageable(workspaceId, actor, true);
         return jdbcTemplate.queryForList(
                 "SELECT id, workspace_id, grantee_type, grantee_id, permission, granted_by, create_time "
                         + "FROM kz_workspace_share_acl WHERE workspace_id = ? ORDER BY create_time DESC",
@@ -214,7 +281,8 @@ public class KkumzWorkspaceService {
     }
 
     public Map<String, Object> shareWorkspace(String workspaceId, KkumzWorkspaceShareRequest req) {
-        getWorkspaceById(workspaceId);
+        String actor = resolveAuthenticatedActor();
+        assertWorkspaceManageable(workspaceId, actor, false);
         if (req == null || !StringUtils.hasText(req.getGranteeId())) {
             throw new IllegalArgumentException("공유 대상(granteeId)은 필수입니다.");
         }
@@ -229,6 +297,9 @@ public class KkumzWorkspaceService {
                 : "USER";
         String aclId = "kzacl_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
         Timestamp now = Timestamp.from(Instant.now());
+        String grantedBy = StringUtils.hasText(actor)
+                ? actor
+                : (StringUtils.hasText(req.getGrantedBy()) ? req.getGrantedBy().trim() : "admin");
         jdbcTemplate.update(
                 "INSERT INTO kz_workspace_share_acl (id, workspace_id, grantee_type, grantee_id, permission, granted_by, create_time) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?)",
@@ -237,7 +308,7 @@ public class KkumzWorkspaceService {
                 granteeType,
                 req.getGranteeId().trim(),
                 permission,
-                StringUtils.hasText(req.getGrantedBy()) ? req.getGrantedBy().trim() : "admin",
+                grantedBy,
                 now
         );
         Map<String, Object> result = new LinkedHashMap<>();
@@ -250,16 +321,30 @@ public class KkumzWorkspaceService {
     }
 
     public void revokeShare(String aclId) {
+        String actor = resolveAuthenticatedActor();
+        if (StringUtils.hasText(actor)) {
+            List<String> wsIds = jdbcTemplate.queryForList(
+                    "SELECT workspace_id FROM kz_workspace_share_acl WHERE id = ?",
+                    String.class,
+                    aclId
+            );
+            if (!wsIds.isEmpty()) {
+                assertWorkspaceManageable(wsIds.getFirst(), actor, false);
+            }
+        }
         jdbcTemplate.update("DELETE FROM kz_workspace_share_acl WHERE id = ?", aclId);
     }
 
     public Map<String, Object> forkWorkspace(String sourceWorkspaceId, KkumzWorkspaceForkRequest req) {
         Map<String, Object> source = getWorkspaceById(sourceWorkspaceId);
-        String actor = (req != null && StringUtils.hasText(req.getForkedBy())) ? req.getForkedBy().trim() : "creator";
+        String authActor = resolveAuthenticatedActor();
+        String actor = StringUtils.hasText(authActor)
+                ? authActor
+                : ((req != null && StringUtils.hasText(req.getForkedBy())) ? req.getForkedBy().trim() : "creator");
         String visibility = String.valueOf(source.getOrDefault("visibility", "PRIVATE"));
         String sourceOwner = String.valueOf(source.getOrDefault("owner_user", ""));
 
-        if (!"PUBLIC".equalsIgnoreCase(visibility) && !actor.equals(sourceOwner)) {
+        if (!"PUBLIC".equalsIgnoreCase(visibility) && !actor.equalsIgnoreCase(sourceOwner) && !isAdminActor(actor)) {
             Integer aclCount = jdbcTemplate.queryForObject(
                     "SELECT COUNT(1) FROM kz_workspace_share_acl WHERE workspace_id = ? "
                             + "AND grantee_id = ? AND permission IN ('FORK', 'EDIT')",
@@ -268,7 +353,7 @@ public class KkumzWorkspaceService {
                     actor
             );
             if (aclCount == null || aclCount == 0) {
-                throw new IllegalStateException("워크스페이스 Fork 권한이 없습니다: workspaceId=" + sourceWorkspaceId + ", actor=" + actor);
+                throw new SecurityException("[403] 워크스페이스 Fork 권한이 없습니다: workspaceId=" + sourceWorkspaceId);
             }
         }
 
@@ -342,7 +427,7 @@ public class KkumzWorkspaceService {
             return;
         }
         relay.emitSessionEvent(
-                verseBaseUrl,
+                null,
                 sessionId.trim(),
                 "kkumz-" + UUID.randomUUID().toString().substring(0, 8),
                 "KKUMZ",

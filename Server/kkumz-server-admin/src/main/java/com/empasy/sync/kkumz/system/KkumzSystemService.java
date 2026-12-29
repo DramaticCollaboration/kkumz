@@ -181,8 +181,8 @@ public class KkumzSystemService {
         if (username.length() < 3 || username.length() > 32 || !username.matches("^[a-zA-Z0-9._-]+$")) {
             throw new IllegalArgumentException("아이디는 영문, 숫자, 마침표(.), 밑줄(_), 하이픈(-) 조합 3~32자로 입력해 주세요.");
         }
-        if (req.getPassword() == null || req.getPassword().trim().length() < 4) {
-            throw new IllegalArgumentException("비밀번호는 4자 이상 입력해 주세요.");
+        if (req.getPassword() == null || req.getPassword().trim().length() < 6) {
+            throw new IllegalArgumentException("비밀번호는 6자 이상 입력해 주세요.");
         }
         if (req.getRealname() == null || req.getRealname().isBlank()) {
             throw new IllegalArgumentException("이름(또는 메이커 활동명)을 입력해 주세요.");
@@ -262,6 +262,10 @@ public class KkumzSystemService {
             throw new IllegalArgumentException(SyncMessageResolver.resolve("auth.invalid.credentials"));
         }
         Map<String, Object> user = new LinkedHashMap<>(users.get(0));
+        int status = user.get("status") instanceof Number n ? n.intValue() : 1;
+        if (status != 1) {
+            throw new SecurityException("[403] 비활성화(동결)된 계정입니다. 관리자에게 문의해 주세요.");
+        }
         String storedHash = user.remove("password") != null ? String.valueOf(users.get(0).get("password")) : "";
         if (!storedHash.startsWith("$2") || !BCrypt.checkpw(req.getPassword(), storedHash)) {
             captchaService.recordLoginFailure(username);

@@ -49,7 +49,7 @@ class KkumzServiceTest {
         jdbcTemplate = Mockito.mock(JdbcTemplate.class);
         syncServiceApiClient = Mockito.mock(SyncServiceApiClient.class);
 
-        kkumzService = new KkumzService(jdbcTemplate, new ObjectMapper(), null, null, null);
+        kkumzService = new KkumzService(jdbcTemplate, new ObjectMapper(), null, null, null, null);
         kkumzService.setSyncServiceApiClient(syncServiceApiClient);
         when(syncServiceApiClient.provisionShopSite(anyString(), anyString(), anyString(), anyString(), anyString()))
                 .thenReturn(Map.of("shopSiteId", 10L));
@@ -422,6 +422,7 @@ class KkumzServiceTest {
                 .thenReturn(List.of(siteRow));
         when(jdbcTemplate.queryForList(contains("FROM kkumz_site_release"), eq("site-kkumz-003"), eq(1)))
                 .thenReturn(List.of(releaseRow));
+        when(syncServiceApiClient.isCmsEnabled()).thenReturn(true);
         when(syncServiceApiClient.fetchCmsBootstrap(eq(101L), eq("seoul-run-club")))
                 .thenReturn(new LinkedHashMap<>(Map.of(
                         "cmsSiteId", 101L,
@@ -1257,7 +1258,7 @@ class KkumzServiceTest {
                           "tags": ["디자인스튜디오", "포트폴리오", "견적문의"]
                         }
                         """);
-        KkumzService aiEnabledService = new KkumzService(jdbcTemplate, new ObjectMapper(), aiProvider, null, null);
+        KkumzService aiEnabledService = new KkumzService(jdbcTemplate, new ObjectMapper(), aiProvider, null, null, null);
         aiEnabledService.setSyncServiceApiClient(syncServiceApiClient);
 
         Map<String, Object> ideaRow = new LinkedHashMap<>();
@@ -1527,7 +1528,7 @@ class KkumzServiceTest {
                         }
                         """);
 
-        KkumzService aiEnabledService = new KkumzService(jdbcTemplate, new ObjectMapper(), aiProvider, null, null);
+        KkumzService aiEnabledService = new KkumzService(jdbcTemplate, new ObjectMapper(), aiProvider, null, null, null);
         aiEnabledService.setSyncServiceApiClient(syncServiceApiClient);
         Map<String, Object> stayIdea = new LinkedHashMap<>();
         stayIdea.put("id", "idea-stay-02");

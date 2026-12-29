@@ -3,7 +3,7 @@
     <BasicTable @register="registerTable">
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'logoSvg'">
-          <div class="w-24 h-9 rounded bg-slate-50 border border-slate-200 flex items-center justify-center p-1 overflow-hidden mx-auto" v-html="record.selectedLogoSvg || record.logoSvg"></div>
+          <div class="w-24 h-9 rounded bg-slate-50 border border-slate-200 flex items-center justify-center p-1 overflow-hidden mx-auto" v-html="sanitizeSvgMarkup(record.selectedLogoSvg || record.logoSvg)"></div>
         </template>
         <template v-else-if="column.key === 'siteType'">
           <Tag>
@@ -47,6 +47,7 @@
   import { useModal } from '/@/components/Modal';
   import { useMessage } from '/@/hooks/web/useMessage';
   import { getAdminIdeaList, deleteAdminIdea } from '/@/api/kkumz';
+  import { sanitizeSvgMarkup } from '/@/utils/sanitizeHtml';
   import IdeaDetailModal from './components/IdeaDetailModal.vue';
   import { useI18n } from '/@/hooks/web/useI18n';
   const { t } = useI18n();

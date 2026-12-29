@@ -62,15 +62,11 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
     );
 
     private static final Pattern PUBLIC_SITE_READ_PATTERN = Pattern.compile(
-            "^/api/v1/kkumz/sites/[^/]+/(runtime|comments|recruits|members)$"
+            "^/api/v1/kkumz/sites/[^/]+/(runtime|comments|recruits|members|commerce/search|robots\\.txt|sitemap\\.xml)$"
     );
 
     private static final Pattern PUBLIC_SITE_INTERACTION_PATTERN = Pattern.compile(
-            "^/api/v1/kkumz/sites/[^/]+/(cms/form-submit|concierge)$"
-    );
-
-    private static final Pattern ADMIN_SYS_PREFIX_PATTERN = Pattern.compile(
-            "^/api/v1/kkumz/sys/(user|role|permission|config|ops|prompts)(/.*)?$"
+            "^/api/v1/kkumz/sites/[^/]+/(cms/form-submit|concierge|polls/vote|commerce/order|commerce/order/guest-lookup|commerce/payment/toss/confirm)$"
     );
 
     private final KkumzSystemService systemService;
@@ -122,13 +118,11 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
     private String extractVerifiedUsername(HttpServletRequest request) {
         String xToken = request.getHeader("X-Access-Token");
         String authHeader = request.getHeader("Authorization");
-        String queryToken = request.getParameter("token");
-        String primary = (xToken != null && !xToken.isBlank()) ? xToken : queryToken;
-        String username = KkumzSystemService.extractUsernameFromToken(primary, authHeader);
+        String username = KkumzSystemService.extractUsernameFromToken(xToken, authHeader);
         if (username == null || username.isBlank()) {
             return null;
         }
-        if (systemService.isSessionRevoked(primary, authHeader)) {
+        if (systemService.isSessionRevoked(xToken, authHeader)) {
             return null;
         }
         return username;
@@ -186,7 +180,7 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
         if (matchesAnyPrefix(uri, ADMIN_PREFIX_PATHS)) {
             return true;
         }
-        return ADMIN_SYS_PREFIX_PATTERN.matcher(uri).matches();
+        return uri.startsWith("/api/v1/kkumz/sys/");
     }
 
     private void writeError(HttpServletResponse response, int httpStatus, int code, String message) throws IOException {

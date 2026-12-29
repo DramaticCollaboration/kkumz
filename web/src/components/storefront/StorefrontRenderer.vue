@@ -21,10 +21,14 @@
       :has-commerce="products.length > 0"
       :cart-count="cartTotalCount"
       :concierge-btn-label="conciergeBtnLabel"
+      :buyer-profile="buyerProfile"
       :theme="theme"
       :preview-mode="previewMode"
       @open-cart="cartOpen = true"
       @open-concierge="conciergeOpen = true"
+      @open-buyer-auth="buyerAuthOpen = true"
+      @logout-buyer="handleBuyerLogout"
+      @open-orders="buyerOrdersOpen = true"
       @focus-section="onPreviewFocus('VISUAL_THEME')"
     />
 
@@ -183,8 +187,10 @@
             <ReviewsPollSection
               :reviews="reviews"
               :poll-widget="pollWidget"
+              :poll-results="runtime.pollResults"
               :copy-overrides="copyOverrides"
               :theme="theme"
+              @vote-poll="(payload) => emit('vote-poll', payload)"
             />
           </div>
 
@@ -256,16 +262,30 @@
           <p v-if="tagline" class="text-xs opacity-80 max-w-xl leading-relaxed">
             {{ tagline }}
           </p>
+          <p v-if="footerBusinessSummary" class="text-[11px] opacity-75 leading-relaxed">
+            {{ footerBusinessSummary }}
+          </p>
           <p v-if="footerAddressText" class="text-[11px] opacity-65">
             {{ footerAddressText }}
           </p>
+          <div class="flex flex-wrap items-center gap-3 pt-1 text-[11px]">
+            <button type="button" class="underline opacity-85 hover:opacity-100" @click="openLegalDoc('terms')">
+              이용약관
+            </button>
+            <button type="button" class="underline font-bold opacity-95 hover:opacity-100" @click="openLegalDoc('privacy')">
+              개인정보처리방침
+            </button>
+            <button type="button" class="underline opacity-85 hover:opacity-100" @click="openLegalDoc('refund')">
+              청약철회 및 환불 안내
+            </button>
+          </div>
         </div>
 
         <div class="text-left md:text-right space-y-1 text-xs opacity-75">
           <div class="sf-mono text-[11px] text-white/90">
             {{ runtime.customDomain || `/s/${runtime.siteSlug || ''}` }}
           </div>
-          <div>© {{ currentYear }} {{ brandName }}. All rights reserved.</div>
+          <div>© {{ currentYear }} {{ businessInfo.companyName || brandName }}. All rights reserved.</div>
         </div>
       </div>
     </footer>
@@ -288,6 +308,9 @@
       v-if="!previewMode"
       :product="inspectedProduct"
       :brand-name="brandName"
+      :site-slug="String(runtime.siteSlug || '')"
+      :shop-site-id="runtime.shopSiteId"
+      :buyer-profile="buyerProfile"
       :theme="theme"
       @close="inspectedProduct = null"
       @add-to-cart="handleAddCartItem"
@@ -299,12 +322,44 @@
       :brand-name="brandName"
       :items="cartItems"
       :coupons="coupons"
+      :shipping-policy="shippingPolicy"
       :placing-order="Boolean(placingOrder)"
       :theme="theme"
       @close="cartOpen = false"
       @update-qty="handleUpdateCartQty"
       @remove-item="handleRemoveCartItem"
       @checkout="handleCheckout"
+    />
+
+    <BuyerAuthModal
+      v-if="!previewMode"
+      :open="buyerAuthOpen"
+      :site-slug="String(runtime.siteSlug || '')"
+      :shop-site-id="runtime.shopSiteId"
+      :brand-name="brandName"
+      :theme="theme"
+      @close="buyerAuthOpen = false"
+      @authenticated="handleBuyerAuthenticated"
+    />
+
+    <BuyerOrderHistoryModal
+      v-if="!previewMode"
+      :open="buyerOrdersOpen"
+      :site-slug="String(runtime.siteSlug || '')"
+      :shop-site-id="runtime.shopSiteId"
+      :buyer-profile="buyerProfile"
+      :theme="theme"
+      @close="buyerOrdersOpen = false"
+      @open-auth="buyerOrdersOpen = false; buyerAuthOpen = true"
+    />
+
+    <LegalDocModal
+      :open="legalDocOpen"
+      :doc-type="activeLegalDocType"
+      :brand-name="brandName"
+      :legal-docs="legalDocs"
+      :business-info="businessInfo"
+      @close="legalDocOpen = false"
     />
 
     <ArticleReaderModal
@@ -349,7 +404,10 @@
 
 <script setup lang="ts">
 import type { KkumzEntity } from '@/types/kkumz';
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { shopBuyerApi } from '@/api/kkumzApi';
+import { useStorefrontSeo } from '@/composables/useStorefrontSeo';
 import './storefront-themes.css';
 import {
   displayProductPrice,
@@ -379,6 +437,9 @@ import DynamicFormSection from './sections/DynamicFormSection.vue';
 import ProductDetailDrawer from './modals/ProductDetailDrawer.vue';
 import SlideCartDrawer from './modals/SlideCartDrawer.vue';
 import ArticleReaderModal from './modals/ArticleReaderModal.vue';
+import BuyerAuthModal from './modals/BuyerAuthModal.vue';
+import BuyerOrderHistoryModal from './modals/BuyerOrderHistoryModal.vue';
+import LegalDocModal, { type LegalDocType } from './modals/LegalDocModal.vue';
 import FloatingConciergeWidget, { type ConciergeMessage } from './modals/FloatingConciergeWidget.vue';
 
 const props = defineProps<{
@@ -399,7 +460,9 @@ const emit = defineEmits<{
     discountAmount?: number;
     receiverName: string;
     receiverPhone: string;
+    receiverPostCode?: string;
     receiverAddress: string;
+    agreedTerms?: boolean;
   }): void;
   (e: 'dismiss-order-result'): void;
   (e: 'submit-form', payload: {
@@ -410,6 +473,7 @@ const emit = defineEmits<{
     message: string;
     extraFields: KkumzEntity;
   }): void;
+  (e: 'vote-poll', payload: { pollKey: string; optionIndex: number; optionLabel: string }): void;
   (e: 'ask-concierge', question: string): void;
   (e: 'focus-tab', tab: 'AI_CHAT' | 'VISUAL_THEME' | 'CATALOG_EDIT' | 'FORM_EDIT'): void;
 }>();
@@ -729,7 +793,33 @@ const conciergeBtnLabel = computed(() =>
   theme.value.isDark ? 'AI CONCIERGE' : 'AI 컨시어지',
 );
 
+const businessInfo = computed<Record<string, any>>(
+  () => props.runtime?.businessInfo || props.runtime?.commerce?.businessInfo || {},
+);
+const legalDocs = computed<Record<string, any>>(
+  () => props.runtime?.legalDocs || props.runtime?.commerce?.legalDocs || {},
+);
+const shippingPolicy = computed<Record<string, any>>(
+  () => props.runtime?.shippingPolicy || props.runtime?.commerce?.shippingPolicy || {},
+);
+
+const footerBusinessSummary = computed(() => {
+  const b = businessInfo.value;
+  const parts: string[] = [];
+  if (b.companyName) parts.push(`상호: ${b.companyName}`);
+  if (b.ceoName) parts.push(`대표자: ${b.ceoName}`);
+  if (b.businessRegNo) parts.push(`사업자등록번호: ${b.businessRegNo}`);
+  const ecomNo = b.ecommerceRegNo || b.ecommerceLicenseNo;
+  if (ecomNo) parts.push(`통신판매업신고번호: ${ecomNo}`);
+  if (b.csPhone) parts.push(`고객센터: ${b.csPhone}`);
+  if (b.csEmail) parts.push(`이메일: ${b.csEmail}`);
+  return parts.join(' | ');
+});
+
 const footerAddressText = computed(() => {
+  if (businessInfo.value?.businessAddress) {
+    return String(businessInfo.value.businessAddress);
+  }
   const addr = props.runtime?.commerce?.companyAddress;
   if (addr && (addr.province || addr.detailAddress)) {
     return [addr.addressName, addr.province, addr.city, addr.region, addr.detailAddress, addr.phone]
@@ -748,8 +838,89 @@ const selectedArticle = ref<Record<string, any> | null>(null);
 const selectedLightboxImage = ref<Record<string, any> | null>(null);
 const cartOpen = ref(false);
 const conciergeOpen = ref(false);
+const buyerAuthOpen = ref(false);
+const buyerOrdersOpen = ref(false);
+const buyerProfile = ref<KkumzEntity | null>(null);
+const legalDocOpen = ref(false);
+const activeLegalDocType = ref<LegalDocType | null>(null);
 const cartItems = ref<StorefrontCartItem[]>([]);
 const formPrefillMessage = ref('');
+
+function openLegalDoc(type: LegalDocType) {
+  activeLegalDocType.value = type;
+  legalDocOpen.value = true;
+}
+
+function cartStorageKey(): string {
+  const slug = String(props.runtime?.siteSlug || '').trim();
+  return slug ? `kkumz_cart_${slug}` : '';
+}
+
+function loadPersistedCart() {
+  if (props.previewMode || typeof window === 'undefined') return;
+  const key = cartStorageKey();
+  if (!key) return;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        cartItems.value = parsed;
+      }
+    }
+  } catch {
+    // ignore malformed cart storage
+  }
+}
+
+function persistCart() {
+  if (props.previewMode || typeof window === 'undefined') return;
+  const key = cartStorageKey();
+  if (!key) return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(cartItems.value));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+async function loadBuyerSession() {
+  if (props.previewMode) return;
+  const slug = String(props.runtime?.siteSlug || '').trim();
+  if (!slug || !shopBuyerApi.getToken(slug)) {
+    buyerProfile.value = null;
+    return;
+  }
+  try {
+    buyerProfile.value = await shopBuyerApi.getProfile(slug, props.runtime?.shopSiteId);
+  } catch {
+    shopBuyerApi.clearToken(slug);
+    buyerProfile.value = null;
+  }
+}
+
+function handleBuyerAuthenticated(profile: KkumzEntity) {
+  buyerProfile.value = profile;
+}
+
+function handleBuyerLogout() {
+  const slug = String(props.runtime?.siteSlug || '').trim();
+  if (slug) shopBuyerApi.clearToken(slug);
+  buyerProfile.value = null;
+}
+
+watch(cartItems, () => persistCart(), { deep: true });
+watch(
+  () => props.runtime?.siteSlug,
+  () => {
+    loadPersistedCart();
+    loadBuyerSession();
+  },
+);
+onMounted(() => {
+  loadPersistedCart();
+  loadBuyerSession();
+});
 
 const cartTotalCount = computed(() =>
   cartItems.value.reduce((acc, item) => acc + Number(item.quantity || 1), 0),
@@ -759,6 +930,93 @@ function onPreviewFocus(tab: 'AI_CHAT' | 'VISUAL_THEME' | 'CATALOG_EDIT' | 'FORM
   if (props.previewMode) {
     emit('focus-tab', tab);
   }
+}
+
+const route = useRoute();
+const router = useRouter();
+const runtimeRef = computed(() => props.runtime);
+const activeSubPage = computed(() => String(route.meta?.subPage || 'home'));
+
+function syncSubRoute(subPath: string) {
+  if (props.previewMode) return;
+  const slug = String(props.runtime?.siteSlug || route.params.siteSlug || '').trim();
+  if (!slug) return;
+  const target = subPath ? `/s/${encodeURIComponent(slug)}/${subPath}` : `/s/${encodeURIComponent(slug)}`;
+  if (route.path !== target) {
+    router.replace(target).catch(() => {});
+  }
+}
+
+function applyRouteIntent() {
+  if (props.previewMode) return;
+  const sub = activeSubPage.value;
+  if (sub === 'product' && route.params.productId) {
+    const pid = String(route.params.productId).trim();
+    const found = products.value.find((p) => String(p.id) === pid);
+    if (found) {
+      inspectedProduct.value = found;
+    }
+  } else if (sub === 'cart' || sub === 'checkout') {
+    cartOpen.value = true;
+  } else if (sub === 'mypage') {
+    buyerOrdersOpen.value = true;
+  } else if (sub === 'legal' && route.params.docType) {
+    const rawDoc = String(route.params.docType).toLowerCase();
+    const mapped: LegalDocType = rawDoc === 'privacy' ? 'privacy' : rawDoc === 'refund' || rawDoc === 'withdrawal' ? 'refund' : 'terms';
+    activeLegalDocType.value = mapped;
+    legalDocOpen.value = true;
+  } else if (sub === 'search') {
+    setTimeout(() => {
+      const el = document.getElementById('section-commerce') || document.getElementById('section-catalog');
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 120);
+  }
+}
+
+watch(
+  () => [route.fullPath, products.value.length],
+  () => applyRouteIntent(),
+  { immediate: true },
+);
+
+watch(inspectedProduct, (prod) => {
+  if (props.previewMode) return;
+  if (prod?.id) {
+    syncSubRoute(`products/${prod.id}`);
+  } else if (activeSubPage.value === 'product') {
+    syncSubRoute('');
+  }
+});
+
+watch(legalDocOpen, (open) => {
+  if (props.previewMode) return;
+  if (open) {
+    syncSubRoute(`legal/${activeLegalDocType.value}`);
+  } else if (activeSubPage.value === 'legal') {
+    syncSubRoute('');
+  }
+});
+
+watch(cartOpen, (open) => {
+  if (props.previewMode) return;
+  if (!open && (activeSubPage.value === 'cart' || activeSubPage.value === 'checkout')) {
+    syncSubRoute('');
+  }
+});
+
+watch(buyerOrdersOpen, (open) => {
+  if (props.previewMode) return;
+  if (!open && activeSubPage.value === 'mypage') {
+    syncSubRoute('');
+  }
+});
+
+if (!props.previewMode) {
+  useStorefrontSeo({
+    runtime: runtimeRef,
+    activeProduct: inspectedProduct,
+    activeSubPage,
+  });
 }
 
 function handleInspectProduct(prod: KkumzEntity) {
@@ -774,18 +1032,45 @@ function handleQuickAddToCart(prod: KkumzEntity) {
     emit('focus-tab', 'CATALOG_EDIT');
     return;
   }
-  const firstOpt =
-    Array.isArray(prod.options) && prod.options.length > 0 ? String(prod.options[0]) : undefined;
+  let skuId: number | undefined;
+  let firstOpt: string | undefined;
+  let unitPrice = displayProductPrice(prod);
+  let itemStock = Number(prod.stock ?? 0);
+  if (Array.isArray(prod.skus) && prod.skus.length > 0) {
+    const chosenSku =
+      prod.skus.find((s: KkumzEntity) => Number(s.stock ?? 0) - Number(s.lockStock ?? 0) > 0) ||
+      prod.skus[0];
+    if (chosenSku) {
+      if (chosenSku.id) skuId = Number(chosenSku.id);
+      unitPrice = Number(chosenSku.promotionPrice || chosenSku.price || unitPrice);
+      itemStock = Math.max(0, Number(chosenSku.stock ?? 0) - Number(chosenSku.lockStock ?? 0));
+      firstOpt = String(chosenSku.skuCode || '');
+      if (typeof chosenSku.spData === 'string' && chosenSku.spData.trim()) {
+        try {
+          const parsed = JSON.parse(chosenSku.spData);
+          if (Array.isArray(parsed)) {
+            const joined = parsed.map((p: KkumzEntity) => String(p?.value || '').trim()).filter(Boolean).join(' / ');
+            if (joined) firstOpt = joined;
+          }
+        } catch {
+          // keep skuCode fallback
+        }
+      }
+    }
+  } else if (Array.isArray(prod.options) && prod.options.length > 0) {
+    firstOpt = String(prod.options[0]);
+  }
   handleAddCartItem(
     {
       productId: Number(prod.id || 0),
+      skuId,
       name: String(prod.name || ''),
       pic: String(prod.pic || ''),
-      unitPrice: displayProductPrice(prod),
+      unitPrice,
       quantity: 1,
-      selectedOption: firstOpt,
+      selectedOption: firstOpt || undefined,
       unit: prod.unit ? String(prod.unit) : undefined,
-      stock: Number(prod.stock ?? 99),
+      stock: itemStock,
     },
     true,
   );
@@ -821,7 +1106,9 @@ function handleCheckout(payload: {
   discountAmount?: number;
   receiverName: string;
   receiverPhone: string;
+  receiverPostCode?: string;
   receiverAddress: string;
+  agreedTerms?: boolean;
 }) {
   emit('checkout', payload);
 }

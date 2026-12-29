@@ -45,7 +45,7 @@
         <div class="flex items-start gap-5">
           <div
             class="w-20 h-20 rounded-2xl bg-slate-50 border border-slate-200 flex items-center justify-center p-2 shrink-0 overflow-hidden"
-            v-html="runtime.logoSvg"
+            v-html="sanitizeSvg(runtime.logoSvg)"
           ></div>
           <div>
             <div class="flex flex-wrap items-center gap-2 mb-2">
@@ -453,6 +453,7 @@
 import type { KkumzEntity, KkumzRecord } from '@/types/kkumz';
 import { ref, computed, watch, onMounted } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
+import { sanitizeSvg } from '@/utils/sanitizeHtml';
 import {
   kkumzApi,
   kkumzAuth,

@@ -188,12 +188,21 @@ class KkumzAccessAndMetadataSupport {
     String resolveCurrentUsernameFromRequest() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attrs) {
             HttpServletRequest request = attrs.getRequest();
+            Object attrUser = request.getAttribute(com.empasy.sync.kkumz.config.KkumzAuthInterceptor.ATTR_AUTHENTICATED_USER);
+            if (attrUser instanceof String s && !s.isBlank()) {
+                return s.trim();
+            }
             String xToken = request.getHeader("X-Access-Token");
             String authHeader = request.getHeader("Authorization");
-            String paramToken = request.getParameter("token");
-            String primaryToken = (xToken != null && !xToken.isBlank()) ? xToken : paramToken;
-            String extracted = KkumzSystemService.extractUsernameFromToken(primaryToken, authHeader);
-            return (extracted != null && !extracted.isBlank()) ? extracted.trim() : null;
+            String extracted = KkumzSystemService.extractUsernameFromToken(xToken, authHeader);
+            if (extracted == null || extracted.isBlank()) {
+                return null;
+            }
+            KkumzSystemService sys = root.systemService();
+            if (sys != null && sys.isSessionRevoked(xToken, authHeader)) {
+                return null;
+            }
+            return extracted.trim();
         }
         return null;
     }

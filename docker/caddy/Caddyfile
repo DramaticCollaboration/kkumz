@@ -29,14 +29,32 @@
 	}
 }
 
-(kkumz_api_routes) {
+(standalone_api_routes) {
 	request_body {
 		max_size 100MB
 	}
 
-	# 백엔드 Spring Boot API 역방향 프록시 (/api/v1/kkumz/* 1:1 패스스루)
+	# 외부 공개 경로에서 내부 전용 및 MCP 엔드포인트 403 차단
+	@blocked_internal {
+		path /api/v1/shop/admin/internal /api/v1/shop/admin/internal/* /api/v1/*/mcp /api/v1/*/mcp/* /actuator /actuator/*
+	}
+	handle @blocked_internal {
+		respond "Forbidden" 403
+	}
+
+	# Kkumz 백엔드 API (/api/v1/kkumz/* 1:1 패스스루)
 	handle /api/v1/kkumz/* {
 		reverse_proxy kkumz-server:8080 {
+			header_up Host {host}
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+
+	# SyncShop Gateway API (/api/v1/shop/* 1:1 패스스루)
+	handle /api/v1/shop/* {
+		reverse_proxy sync-shop-gateway:8201 {
 			header_up Host {host}
 			header_up X-Real-IP {remote_host}
 			header_up X-Forwarded-For {remote_host}
@@ -53,12 +71,12 @@
 	}
 }
 
-# 1. 꿈즈 Kkumz 사용자 포털 & AI 스튜디오
+# 1. 꿈즈 Kkumz 사용자 포털, AI 스튜디오 및 멀티사이트 상용 스토어프론트 (/s/:siteSlug)
 {$DOMAIN_KKUMZ:kkumz.local} {
 	import security_headers
 	import spa_no_cache_entry
 	encode gzip zstd
-	import kkumz_api_routes
+	import standalone_api_routes
 
 	handle {
 		reverse_proxy kkumz-web:80 {
@@ -70,15 +88,32 @@
 	}
 }
 
-# 2. 꿈즈 Kkumz 전용 관리자 백오피스
+# 2. 꿈즈 Kkumz 플랫폼 관리자 백오피스
 {$DOMAIN_KKUMZ_ADMIN:kkumz-admin.local} {
 	import security_headers
 	import spa_no_cache_entry
 	encode gzip zstd
-	import kkumz_api_routes
+	import standalone_api_routes
 
 	handle {
 		reverse_proxy kkumz-admin:80 {
+			header_up Host {host}
+			header_up X-Real-IP {remote_host}
+			header_up X-Forwarded-For {remote_host}
+			header_up X-Forwarded-Proto {scheme}
+		}
+	}
+}
+
+# 3. SyncShop 판매자·운영자 백오피스 (Kkumz Workspace 1-Click SSO 연동)
+{$DOMAIN_SHOP_ADMIN:shop-admin.local} {
+	import security_headers
+	import spa_no_cache_entry
+	encode gzip zstd
+	import standalone_api_routes
+
+	handle {
+		reverse_proxy sync-shop-admin-web:80 {
 			header_up Host {host}
 			header_up X-Real-IP {remote_host}
 			header_up X-Forwarded-For {remote_host}

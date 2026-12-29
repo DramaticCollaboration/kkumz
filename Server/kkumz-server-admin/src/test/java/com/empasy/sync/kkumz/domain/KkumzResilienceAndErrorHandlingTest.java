@@ -141,7 +141,7 @@ class KkumzResilienceAndErrorHandlingTest {
         when(aiGateway.executeStagePrompt(eq("SPEC_FRS"), any(), eq(Duration.ofSeconds(120)), eq(2800)))
                 .thenReturn("{\"specMarkdown\":\"# 한우큐레이션 명세서\",\"screens\":[{\"screenKey\":\"SCR_HOME\",\"screenTitle\":\"메인\",\"routePath\":\"/\",\"layoutType\":\"HERO_BANNER_GRID\",\"description\":\"메인\",\"components\":[\"HeroBanner\"]}]}");
 
-        KkumzService service = new KkumzService(jdbc, new ObjectMapper(), null, null, null);
+        KkumzService service = new KkumzService(jdbc, new ObjectMapper(), null, null, null, null);
         ReflectionTestUtils.setField(service, "aiGatewayService", aiGateway);
 
         Map<String, Object> ideaRow = new LinkedHashMap<>();
@@ -205,7 +205,7 @@ class KkumzResilienceAndErrorHandlingTest {
         when(aiGateway.executeStagePrompt(eq("SPEC_FRS"), any(), eq(Duration.ofSeconds(120)), eq(2800)))
                 .thenReturn("평문 마크다운만 반환된 잘못된 응답");
 
-        KkumzService service = new KkumzService(jdbc, new ObjectMapper(), null, null, null);
+        KkumzService service = new KkumzService(jdbc, new ObjectMapper(), null, null, null, null);
         ReflectionTestUtils.setField(service, "aiGatewayService", aiGateway);
 
         Map<String, Object> ideaRow = new LinkedHashMap<>();
@@ -312,7 +312,7 @@ class KkumzResilienceAndErrorHandlingTest {
     @DisplayName("7. [KkumzAccessAndMetadataSupport] 한글 커머스 카테고리가 민박 미디어(HOSPITALITY_STAY)로 오매핑되지 않는다")
     void resolveCuratedMediaForKoreanCommerceCategoryAvoidsHospitalityFallback() {
         JdbcTemplate jdbc = Mockito.mock(JdbcTemplate.class);
-        KkumzService service = new KkumzService(jdbc, new ObjectMapper(), null, null, null);
+        KkumzService service = new KkumzService(jdbc, new ObjectMapper(), null, null, null, null);
 
         when(jdbc.queryForList(contains("kkumz_curated_media"))).thenReturn(List.of(
                 Map.of("itemValue", "FOOD_BEVERAGE", "itemText", "F&B·티·식품 큐레이션", "mediaJson", "{\"hero\":\"/images/studio/banner-matcha-jeju.jpg\",\"keywords\":[\"말차\",\"차\",\"티\"]}"),
@@ -355,7 +355,7 @@ class KkumzResilienceAndErrorHandlingTest {
     void moderationPreTriageSavesAdvisoryJsonWithoutSuspendingAndFailsFastOnInvalidSchema() {
         JdbcTemplate jdbc = Mockito.mock(JdbcTemplate.class);
         KkumzAiGatewayService aiGateway = Mockito.mock(KkumzAiGatewayService.class);
-        KkumzService service = new KkumzService(jdbc, new ObjectMapper(), null, null, null);
+        KkumzService service = new KkumzService(jdbc, new ObjectMapper(), null, null, null, null);
         ReflectionTestUtils.setField(service, "aiGatewayService", aiGateway);
 
         when(aiGateway.executePromptByCode(eq("KKUMZ_MODERATION_TRIAGE"), any()))

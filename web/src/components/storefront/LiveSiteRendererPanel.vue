@@ -100,6 +100,7 @@
         @checkout="handleCheckout"
         @dismiss-order-result="orderResult = null"
         @submit-form="handleSubmitForm"
+        @vote-poll="handleVotePoll"
         @ask-concierge="handleAskConcierge"
       />
     </template>
@@ -189,59 +190,125 @@ function goStudioDeploy() {
   }
 }
 
+async function loadTossPaymentsSdk(): Promise<any> {
+  const win = window as any;
+  if (typeof win.TossPayments === 'function') {
+    return win.TossPayments;
+  }
+  await new Promise<void>((resolve, reject) => {
+    const existing = document.querySelector('script[data-toss-sdk="v2"]') as HTMLScriptElement | null;
+    if (existing) {
+      existing.addEventListener('load', () => resolve(), { once: true });
+      existing.addEventListener('error', () => reject(new Error('결제 모듈 로딩에 실패했습니다.')), { once: true });
+      return;
+    }
+    const script = document.createElement('script');
+    script.src = 'https://js.tosspayments.com/v2/standard';
+    script.dataset.tossSdk = 'v2';
+    script.async = true;
+    script.onload = () => resolve();
+    script.onerror = () => reject(new Error('결제 모듈 로딩에 실패했습니다.'));
+    document.head.appendChild(script);
+  });
+  return (window as any).TossPayments;
+}
+
 async function handleCheckout(payload: {
   items: StorefrontCartItem[];
   couponCode?: string;
   discountAmount?: number;
   receiverName: string;
   receiverPhone: string;
+  receiverPostCode?: string;
   receiverAddress: string;
+  agreedTerms?: boolean;
 }) {
   if (!payload.items.length || placingOrder.value) return;
   placingOrder.value = true;
   try {
-    let lastResult: KkumzEntity | null = null;
-    let totalQty = 0;
-    let totalAmount = 0;
-    let remainingDiscount = Math.max(0, Number(payload.discountAmount || 0));
-    const itemNames: string[] = [];
-    for (const item of payload.items) {
-      const qty = Number(item.quantity || 1);
-      const itemGross = Number(item.unitPrice || 0) * qty;
-      const appliedDiscount = Math.min(remainingDiscount, itemGross);
-      remainingDiscount = Math.max(0, remainingDiscount - appliedDiscount);
-      const noteParts: string[] = [];
-      if (item.selectedOption) {
-        noteParts.push(`[옵션: ${item.selectedOption}]`);
-      }
-      if (appliedDiscount > 0 && payload.couponCode) {
-        noteParts.push(`[쿠폰: ${payload.couponCode} (-${appliedDiscount.toLocaleString()}원)]`);
-      }
-      const res = await kkumzApi.createCommerceOrder(currentSlug.value, {
-        productId: Number(item.productId),
-        quantity: qty,
-        receiverName: payload.receiverName,
-        receiverPhone: payload.receiverPhone,
-        receiverAddress: payload.receiverAddress,
-        discountAmount: appliedDiscount > 0 ? appliedDiscount : undefined,
-        note: noteParts.length > 0 ? noteParts.join(' ') : undefined,
+    const idempotencyKey =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+
+    const lineItems = payload.items.map((item) => ({
+      productId: Number(item.productId),
+      skuId: item.skuId ? Number(item.skuId) : undefined,
+      quantity: Math.max(1, Number(item.quantity || 1)),
+      selectedOption: item.selectedOption || undefined,
+    }));
+    const itemNames = payload.items.map((item) =>
+      item.selectedOption ? `${item.name} (${item.selectedOption})` : item.name,
+    );
+    const totalQty = lineItems.reduce((acc, it) => acc + it.quantity, 0);
+    const orderName =
+      itemNames.length > 1 ? `${itemNames[0]} 외 ${itemNames.length - 1}건` : itemNames[0];
+
+    const res = await kkumzApi.createCommerceOrder(currentSlug.value, {
+      items: lineItems,
+      receiverName: payload.receiverName,
+      receiverPhone: payload.receiverPhone,
+      receiverPostCode: payload.receiverPostCode,
+      receiverAddress: payload.receiverAddress,
+      couponCode: payload.couponCode,
+      discountAmount:
+        payload.discountAmount && payload.discountAmount > 0 ? payload.discountAmount : undefined,
+      agreedTerms: payload.agreedTerms !== false,
+      idempotencyKey,
+    });
+
+    const tossClientKey = String(runtime.value?.tossClientKey || '').trim();
+    const orderSn = String(res?.orderSn || '').trim();
+    const payAmount = Number(res?.payAmount || 0);
+
+    if (tossClientKey && orderSn && payAmount > 0 && !tossClientKey.startsWith('test_placeholder')) {
+      const TossPayments = await loadTossPaymentsSdk();
+      const tossPayments = TossPayments(tossClientKey);
+      const payment = tossPayments.payment({ customerKey: `guest_${orderSn}` });
+      const origin = window.location.origin;
+      await payment.requestPayment({
+        method: 'CARD',
+        amount: { currency: 'KRW', value: Math.round(payAmount) },
+        orderId: orderSn,
+        orderName,
+        customerName: payload.receiverName,
+        customerMobilePhone: payload.receiverPhone.replace(/[^0-9]/g, ''),
+        successUrl: `${origin}/s/${encodeURIComponent(currentSlug.value)}/checkout/success`,
+        failUrl: `${origin}/s/${encodeURIComponent(currentSlug.value)}/checkout/fail`,
       });
-      lastResult = res;
-      totalQty += qty;
-      totalAmount += Number(res?.payAmount ?? Math.max(0, itemGross - appliedDiscount));
-      itemNames.push(item.selectedOption ? `${item.name} (${item.selectedOption})` : item.name);
+      return;
     }
-    if (lastResult) {
-      orderResult.value = {
-        ...lastResult,
-        productName: itemNames.length > 1 ? `${itemNames[0]} 외 ${itemNames.length - 1}건` : itemNames[0],
-        quantity: totalQty,
-        payAmount: totalAmount,
-      };
-    }
+
+    orderResult.value = {
+      ...res,
+      productName: orderName,
+      quantity: totalQty,
+      payAmount,
+      paymentStatusLabel: tossClientKey ? '결제 승인 대기' : '주문 접수 완료 (PG 결제 키 미설정)',
+    };
     runtime.value = normalizeRuntimePayload(await kkumzApi.getSiteRuntime(currentSlug.value));
   } finally {
     placingOrder.value = false;
+  }
+}
+
+async function handleVotePoll(payload: { pollKey: string; optionIndex: number; optionLabel: string }) {
+  if (!currentSlug.value) return;
+  try {
+    const res = await kkumzApi.voteSitePoll(currentSlug.value, payload);
+    const updatedCounts = res?.results?.counts || res?.counts;
+    if (runtime.value && updatedCounts) {
+      const existing = (runtime.value.pollResults || {}) as Record<string, Record<string, number>>;
+      runtime.value = {
+        ...runtime.value,
+        pollResults: {
+          ...existing,
+          [payload.pollKey || 'default']: updatedCounts,
+        },
+      };
+    }
+  } catch {
+    // ignore duplicate vote error
   }
 }
 

@@ -18,6 +18,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -34,7 +35,7 @@ class KkumzWorkspaceServiceTest {
         ObjectProvider<SyncVerseHarnessRelayClient> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(relay);
 
-        KkumzWorkspaceService svc = new KkumzWorkspaceService(jdbc, new ObjectMapper(), provider);
+        KkumzWorkspaceService svc = new KkumzWorkspaceService(jdbc, new ObjectMapper(), provider, null);
 
         Map<String, Object> sourceRow = Map.of(
                 "id", "kzw_src_001",
@@ -53,7 +54,7 @@ class KkumzWorkspaceServiceTest {
                 .thenReturn(0);
 
         // Unauthorized fork blocked
-        assertThrows(IllegalStateException.class, () -> svc.forkWorkspace("kzw_src_001",
+        assertThrows(SecurityException.class, () -> svc.forkWorkspace("kzw_src_001",
                 KkumzWorkspaceForkRequest.builder().forkedBy("creator-b").build()));
 
         // Grant FORK permission
@@ -63,7 +64,7 @@ class KkumzWorkspaceServiceTest {
                 .granteeType("USER").granteeId("creator-b").permission("FORK").grantedBy("creator-a").build());
         assertEquals("FORK", acl.get("permission"));
 
-        // Now authorized fork succeeds and emits Session Chat event
+        // Now authorized fork succeeds and emits Session Chat event (caller-supplied verseBaseUrl stripped for SSRF protection)
         when(jdbc.queryForObject(contains("FROM kz_workspace_share_acl"), eq(Integer.class), eq("kzw_src_001"), eq("creator-b")))
                 .thenReturn(1);
         when(jdbc.update(contains("INSERT INTO kz_workspace_asset"), any(Object[].class))).thenReturn(1);
@@ -76,7 +77,7 @@ class KkumzWorkspaceServiceTest {
                     }
                     return List.of(Map.of("id", argId, "title", "세컨드 로스터리", "parent_workspace_id", "kzw_src_001"));
                 });
-        when(relay.emitSessionEvent(anyString(), eq("sess-kz-1"), anyString(), eq("KKUMZ"),
+        when(relay.emitSessionEvent(isNull(), eq("sess-kz-1"), anyString(), eq("KKUMZ"),
                 eq("KKUMZ_WORKSPACE_FORKED"), eq("creator-b"), anyString(), any()))
                 .thenReturn(new ObjectMapper().readTree("{\"success\":true}"));
 
@@ -87,7 +88,7 @@ class KkumzWorkspaceServiceTest {
                 .verseBaseUrl("https://verse.internal.example")
                 .build());
         assertEquals("kzw_src_001", forked.get("parent_workspace_id"));
-        verify(relay).emitSessionEvent(eq("https://verse.internal.example"), eq("sess-kz-1"), anyString(),
+        verify(relay).emitSessionEvent(isNull(), eq("sess-kz-1"), anyString(),
                 eq("KKUMZ"), eq("KKUMZ_WORKSPACE_FORKED"), eq("creator-b"), anyString(), any());
     }
 }

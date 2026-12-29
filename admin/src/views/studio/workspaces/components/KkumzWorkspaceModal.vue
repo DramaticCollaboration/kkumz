@@ -19,10 +19,12 @@ import { BasicForm, useForm, type FormSchema } from '/@/components/Form';
 import { useMessage } from '/@/hooks/web/useMessage';
 import { useI18n } from '/@/hooks/web/useI18n';
 import { saveKkumzWorkspace, type KkumzWorkspaceItem } from '/@/api/workspaces.api';
+import { useUserStore } from '/@/store/modules/user';
 
 const emit = defineEmits(['success', 'register']);
 const { t } = useI18n();
 const { createMessage } = useMessage();
+const userStore = useUserStore();
 const editId = ref<string | undefined>(undefined);
 
 const schemas: FormSchema[] = [
@@ -64,7 +66,8 @@ async function handleSubmit() {
   const values = await validate();
   setModalProps({ confirmLoading: true });
   try {
-    await saveKkumzWorkspace({ ...values, id: editId.value, ownerUser: 'admin' });
+    const currentUsername = userStore.getUserInfo?.username || undefined;
+    await saveKkumzWorkspace({ ...values, id: editId.value, ownerUser: currentUsername });
     createMessage.success(t('harness.kkumzWorkspace.saveSuccess'));
     closeModal();
     emit('success');

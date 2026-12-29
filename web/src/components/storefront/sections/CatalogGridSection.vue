@@ -16,26 +16,74 @@
         </p>
       </div>
 
-      <div v-if="effectiveCategories.length" class="flex flex-wrap gap-2">
-        <button
-          type="button"
-          class="px-3.5 py-1.5 text-xs font-bold border transition"
-          :style="chipStyle(selectedCategoryId === null)"
-          @click="selectedCategoryId = null"
+      <div class="flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5">
+        <div class="relative flex-1 sm:flex-none sm:w-52">
+          <input
+            v-model="searchKeyword"
+            type="search"
+            placeholder="상품명·키워드 검색"
+            class="w-full px-3.5 py-1.5 text-xs border focus:outline-none"
+            :style="{
+              backgroundColor: 'var(--sf-card-alt)',
+              borderColor: 'var(--sf-border-strong)',
+              color: 'var(--sf-ink)',
+              borderRadius: theme.radius,
+            }"
+            data-testid="sf-catalog-search-input"
+          />
+        </div>
+        <select
+          v-model="sortMode"
+          aria-label="상품 정렬"
+          class="px-3 py-1.5 text-xs font-semibold border focus:outline-none"
+          :style="{
+            backgroundColor: 'var(--sf-card-alt)',
+            borderColor: 'var(--sf-border-strong)',
+            color: 'var(--sf-ink)',
+            borderRadius: theme.radius,
+          }"
+          data-testid="sf-catalog-sort-select"
         >
-          전체 ({{ products.length }})
-        </button>
-        <button
-          v-for="cat in effectiveCategories"
-          :key="cat.id"
-          type="button"
-          class="px-3.5 py-1.5 text-xs font-bold border transition"
-          :style="chipStyle(selectedCategoryId === cat.id)"
-          @click="selectedCategoryId = cat.id"
+          <option value="DEFAULT">기본 정렬</option>
+          <option value="NEW">신상품순</option>
+          <option value="PRICE_ASC">낮은 가격순</option>
+          <option value="PRICE_DESC">높은 가격순</option>
+          <option value="SALES">판매량순</option>
+        </select>
+        <label
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold border cursor-pointer select-none"
+          :style="{
+            backgroundColor: inStockOnly ? theme.primaryColor : 'var(--sf-card-alt)',
+            borderColor: inStockOnly ? theme.primaryColor : 'var(--sf-border-strong)',
+            color: inStockOnly ? '#ffffff' : 'var(--sf-ink)',
+            borderRadius: theme.radius,
+          }"
         >
-          {{ cat.name }}
-        </button>
+          <input v-model="inStockOnly" type="checkbox" class="sr-only" />
+          <span>품절 제외</span>
+        </label>
       </div>
+    </div>
+
+    <div v-if="effectiveCategories.length" class="flex flex-wrap gap-2">
+      <button
+        type="button"
+        class="px-3.5 py-1.5 text-xs font-bold border transition"
+        :style="chipStyle(selectedCategoryId === null)"
+        @click="selectedCategoryId = null"
+      >
+        전체 ({{ products.length }})
+      </button>
+      <button
+        v-for="cat in effectiveCategories"
+        :key="cat.id"
+        type="button"
+        class="px-3.5 py-1.5 text-xs font-bold border transition"
+        :style="chipStyle(selectedCategoryId === cat.id)"
+        @click="selectedCategoryId = cat.id"
+      >
+        {{ cat.name }}
+      </button>
     </div>
 
     <div
@@ -69,7 +117,27 @@
       </button>
     </div>
 
-    <div class="grid gap-6" :class="gridClass">
+    <div
+      v-if="filteredProducts.length === 0"
+      class="sf-card p-10 text-center space-y-2"
+      data-testid="sf-catalog-empty"
+    >
+      <p class="text-sm font-bold" :style="{ color: 'var(--sf-ink)' }">
+        조건에 맞는 상품이 없습니다.
+      </p>
+      <p class="text-xs" :style="{ color: 'var(--sf-ink-muted)' }">
+        검색어나 카테고리, 품절 제외 필터를 조정해 보세요.
+      </p>
+      <button
+        type="button"
+        class="mt-2 px-4 py-2 text-xs font-bold sf-btn-outline"
+        @click="resetFilters"
+      >
+        필터 초기화
+      </button>
+    </div>
+
+    <div v-else class="grid gap-6" :class="gridClass">
       <article
         v-for="prod in filteredProducts"
         :key="prod.id"
@@ -97,7 +165,13 @@
               {{ prod.note || prod.badge }}
             </span>
             <span
-              v-if="prod.stock !== undefined && prod.stock !== null"
+              v-if="isProductSoldOut(prod)"
+              class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] font-bold shadow-sm"
+            >
+              품절
+            </span>
+            <span
+              v-else-if="prod.stock !== undefined && prod.stock !== null"
               class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/70 text-white text-[11px] font-semibold backdrop-blur-sm"
             >
               잔여 {{ prod.stock }}{{ prod.unit || '개' }}
@@ -178,10 +252,11 @@
           <div class="grid grid-cols-5 gap-2">
             <button
               type="button"
-              class="col-span-2 py-2.5 text-xs font-bold sf-btn-outline"
+              class="col-span-2 py-2.5 text-xs font-bold sf-btn-outline disabled:opacity-45 disabled:cursor-not-allowed"
+              :disabled="isProductSoldOut(prod)"
               @click="emit('add-to-cart', prod)"
             >
-              담기
+              {{ isProductSoldOut(prod) ? '품절' : '담기' }}
             </button>
             <button
               type="button"
@@ -224,6 +299,21 @@ const emit = defineEmits<{
 }>();
 
 const selectedCategoryId = ref<number | string | null>(null);
+const searchKeyword = ref('');
+const sortMode = ref<'DEFAULT' | 'NEW' | 'PRICE_ASC' | 'PRICE_DESC' | 'SALES'>('DEFAULT');
+const inStockOnly = ref(false);
+
+function isProductSoldOut(prod: Record<string, any>): boolean {
+  if (prod?.stock === undefined || prod?.stock === null) return false;
+  return Number(prod.stock) <= 0;
+}
+
+function resetFilters() {
+  selectedCategoryId.value = null;
+  searchKeyword.value = '';
+  sortMode.value = 'DEFAULT';
+  inStockOnly.value = false;
+}
 
 const effectiveCategories = computed<Array<{ id: number | string; name: string }>>(() => {
   const fromProducts: Array<{ id: string; name: string }> = [];
@@ -249,14 +339,38 @@ const effectiveCategories = computed<Array<{ id: number | string; name: string }
 });
 
 const filteredProducts = computed(() => {
-  if (selectedCategoryId.value === null) return props.products;
-  const cat = effectiveCategories.value.find((c) => c.id === selectedCategoryId.value);
-  const matched = props.products.filter(
-    (p) =>
-      p.productCategoryId === selectedCategoryId.value ||
-      (cat && String(p.productCategoryName || '').trim() === cat.name),
-  );
-  return matched.length > 0 ? matched : props.products;
+  let list = [...props.products];
+  if (selectedCategoryId.value !== null) {
+    const cat = effectiveCategories.value.find((c) => c.id === selectedCategoryId.value);
+    list = list.filter(
+      (p) =>
+        p.productCategoryId === selectedCategoryId.value ||
+        (cat && String(p.productCategoryName || '').trim() === cat.name),
+    );
+  }
+  const q = searchKeyword.value.trim().toLowerCase();
+  if (q) {
+    list = list.filter((p) => {
+      const hay = [p.name, p.subTitle, p.description, p.productCategoryName, p.productSn]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    });
+  }
+  if (inStockOnly.value) {
+    list = list.filter((p) => !isProductSoldOut(p));
+  }
+  if (sortMode.value === 'PRICE_ASC') {
+    list.sort((a, b) => displayProductPrice(a) - displayProductPrice(b));
+  } else if (sortMode.value === 'PRICE_DESC') {
+    list.sort((a, b) => displayProductPrice(b) - displayProductPrice(a));
+  } else if (sortMode.value === 'SALES') {
+    list.sort((a, b) => Number(b.sale || 0) - Number(a.sale || 0));
+  } else if (sortMode.value === 'NEW') {
+    list.sort((a, b) => Number(b.id || 0) - Number(a.id || 0));
+  }
+  return list;
 });
 
 function discountPercent(prod: Record<string, any>): number {

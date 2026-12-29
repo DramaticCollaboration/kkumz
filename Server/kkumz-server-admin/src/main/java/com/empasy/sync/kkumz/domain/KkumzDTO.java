@@ -211,15 +211,31 @@ public class KkumzDTO {
     @Builder
     @NoArgsConstructor
     @AllArgsConstructor
+    public static class CommerceOrderItemRequest {
+        private Long productId;
+        private Long skuId;
+        private Integer quantity;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
     public static class CommerceOrderRequest {
         private Long productId;
+        private Long skuId;
         private Integer quantity;
+        private List<CommerceOrderItemRequest> items;
         private String receiverName;
         private String receiverPhone;
+        private String receiverPostCode;
         private String receiverAddress;
         private String note;
         private String couponCode;
         private BigDecimal discountAmount;
+        private Boolean agreedTerms;
+        private String idempotencyKey;
     }
 
     @Getter
@@ -230,6 +246,29 @@ public class KkumzDTO {
     public static class ConfirmCommercePaymentRequest {
         private String paymentKey;
         private String orderSn;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class GuestOrderLookupRequest {
+        private String orderSn;
+        private String receiverPhone;
+        private String guestAccessToken;
+    }
+
+    @Getter
+    @Setter
+    @Builder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class PollVoteRequest {
+        private String pollKey;
+        private Integer optionIndex;
+        private String optionLabel;
+        private String voterFingerprint;
     }
 
     @Getter

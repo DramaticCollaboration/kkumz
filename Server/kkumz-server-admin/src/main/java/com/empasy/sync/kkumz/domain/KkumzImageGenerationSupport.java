@@ -332,9 +332,17 @@ class KkumzImageGenerationSupport {
         } else if ("PRODUCT".equals(targetType) && targetProduct != null) {
             targetProduct.put("pic", fileUrl);
             targetProduct.put("imageUrl", fileUrl);
+            if (shopSiteId != null) {
+                List<Map<String, Object>> prods = layout.get("customProducts") instanceof List<?> lp ? castMapList(lp) : List.of();
+                root.buildDeploy().syncCatalogWithSyncShop(shopSiteId, siteSlug, brandName, layout, prods, null);
+            }
         } else if ("ARTICLE".equals(targetType) && targetArticle != null) {
             targetArticle.put("cover", fileUrl);
             targetArticle.put("thumbnailUrl", fileUrl);
+            if (shopSiteId != null) {
+                List<Map<String, Object>> arts = layout.get("customArticles") instanceof List<?> la ? castMapList(la) : List.of();
+                root.buildDeploy().syncCatalogWithSyncShop(shopSiteId, siteSlug, brandName, layout, null, arts);
+            }
         }
 
         int nextVer = currentVer + 1;

@@ -1543,8 +1543,6 @@
           :git-repo-info="gitRepoInfo"
           :show-git-config-form="showGitConfigForm"
           :git-form="gitForm"
-          :ssh-key-download-url="activeSiteSlug ? kkumzApi.getSshKeyDownloadUrl(activeSiteSlug) : ''"
-          :git-archive-download-url="activeSiteSlug ? kkumzApi.getGitArchiveDownloadUrl(activeSiteSlug) : ''"
           @go-step="goToStep"
           @sync-step4-to-webide="syncStep4ToWebIde"
           @update:web-ide-commit-msg="(val) => (webIdeCommitMsg = val)"

@@ -7,5 +7,3 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     postgresql-18-pgrouting \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
-
-COPY db/ /docker-entrypoint-initdb.d/

@@ -189,8 +189,8 @@
       <router-view />
     </main>
 
-    <!-- 공식 기업 법적 고지 푸터 (전체 라우트 공통 노출) -->
-    <footer class="kkumz-footer">
+    <!-- 공식 기업 법적 고지 푸터 (커뮤니티 레이아웃 전용 노출; 배포 스토어프론트 /s/:siteSlug 제외) -->
+    <footer v-if="isCommunityLayout" class="kkumz-footer">
       <div class="kkumz-footer-inner">
         <div class="footer-top">
           <div class="footer-brand">
