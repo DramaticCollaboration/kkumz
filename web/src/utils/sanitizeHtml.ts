@@ -68,7 +68,7 @@ function formatInlineMarkdown(escapedLine: string): string {
  */
 export function renderMarkdownToSafeHtml(raw: string | null | undefined): string {
   if (!raw || typeof raw !== 'string') return '';
-  const lines = raw.replace(/\r\n/g, '\n').split('\n');
+  const lines = raw.replace(/\\r\\n/g, '\n').replace(/\\n/g, '\n').replace(/\r\n/g, '\n').split('\n');
   const blocks: string[] = [];
   let inList = false;
 

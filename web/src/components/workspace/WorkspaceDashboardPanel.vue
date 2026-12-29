@@ -600,7 +600,10 @@ onMounted(() => {
 }
 .idea-top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
+  align-items: center;
+  gap: 8px;
   font-size: 12px;
 }
 .type-tag {
@@ -609,10 +612,12 @@ onMounted(() => {
   padding: 4px 10px;
   border-radius: 999px;
   font-weight: 700;
+  white-space: nowrap;
 }
 .step-tag {
   color: #64748b;
   font-weight: 700;
+  white-space: nowrap;
 }
 .logo-box {
   height: 36px;
@@ -724,6 +729,7 @@ onMounted(() => {
 }
 .idea-badges {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
   align-items: center;
 }
@@ -733,12 +739,14 @@ onMounted(() => {
   padding: 4px 10px;
   border-radius: 999px;
   font-weight: 700;
+  white-space: nowrap;
 }
 .publish-badge {
   padding: 4px 10px;
   border-radius: 999px;
   font-weight: 800;
   font-size: 11px;
+  white-space: nowrap;
 }
 .publish-badge.draft {
   background: #fef3c7;
