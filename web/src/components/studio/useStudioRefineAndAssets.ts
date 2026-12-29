@@ -652,10 +652,11 @@ export function useStudioRefineAndAssets(state: StudioState) {
     if (!Array.isArray(prod.skus)) {
       prod.skus = [];
     }
+    const baseSellPrice = Number(prod.promotionPrice || prod.price || 0);
     prod.skus.push({
       option: `옵션 ${prod.skus.length + 1}`,
-      price: Number(prod.price || prod.promotionPrice || 0),
-      promotionPrice: Number(prod.promotionPrice || prod.price || 0),
+      price: baseSellPrice,
+      promotionPrice: baseSellPrice,
       stock: 10,
     });
   }
@@ -756,12 +757,15 @@ export function useStudioRefineAndAssets(state: StudioState) {
         const cleanSkus = Array.isArray(p.skus)
           ? p.skus
               .filter((s: StudioEntity) => String(s?.option || '').trim().length > 0)
-              .map((s: StudioEntity) => ({
-                option: String(s.option).trim(),
-                price: Math.max(0, Number(s.price || p.price || p.promotionPrice || 0)),
-                promotionPrice: Math.max(0, Number(s.promotionPrice || s.price || p.promotionPrice || p.price || 0)),
-                stock: Math.max(0, Number(s.stock ?? 0)),
-              }))
+              .map((s: StudioEntity) => {
+                const skuSellPrice = Math.max(0, Number(s.price || p.promotionPrice || p.price || 0));
+                return {
+                  option: String(s.option).trim(),
+                  price: skuSellPrice,
+                  promotionPrice: skuSellPrice,
+                  stock: Math.max(0, Number(s.stock ?? 0)),
+                };
+              })
           : [];
         return {
           ...p,

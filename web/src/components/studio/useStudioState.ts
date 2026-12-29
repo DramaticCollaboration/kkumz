@@ -831,20 +831,26 @@ export function useStudioState() {
       const rawOpts = Array.isArray(p.options) ? p.options : [];
       const normalizedSkus =
         rawSkus.length > 0
-          ? rawSkus.map((s: StudioEntity) => ({
-              id: s.id,
-              skuCode: s.skuCode || '',
-              option: String(s.option || s.label || s.name || '기본 옵션'),
-              price: Number(s.price || p.price || p.promotionPrice || 0),
-              promotionPrice: Number(s.promotionPrice || s.price || p.promotionPrice || p.price || 0),
-              stock: Number(s.stock ?? 10),
-            }))
-          : rawOpts.map((o: unknown) => ({
-              option: typeof o === 'string' ? o : String((o as StudioEntity)?.option || (o as StudioEntity)?.label || ''),
-              price: Number(p.price || p.promotionPrice || 0),
-              promotionPrice: Number(p.promotionPrice || p.price || 0),
-              stock: Number(p.stock ?? 10),
-            })).filter((o: { option: string }) => o.option.trim().length > 0);
+          ? rawSkus.map((s: StudioEntity) => {
+              const effectivePrice = Number(s.promotionPrice || s.price || p.promotionPrice || p.price || 0);
+              return {
+                id: s.id,
+                skuCode: s.skuCode || '',
+                option: String(s.option || s.label || s.name || '기본 옵션'),
+                price: effectivePrice,
+                promotionPrice: effectivePrice,
+                stock: Number(s.stock ?? 10),
+              };
+            })
+          : rawOpts.map((o: unknown) => {
+              const effectivePrice = Number(p.promotionPrice || p.price || 0);
+              return {
+                option: typeof o === 'string' ? o : String((o as StudioEntity)?.option || (o as StudioEntity)?.label || ''),
+                price: effectivePrice,
+                promotionPrice: effectivePrice,
+                stock: Number(p.stock ?? 10),
+              };
+            }).filter((o: { option: string }) => o.option.trim().length > 0);
       return {
         id: p.id,
         productSn: p.productSn || '',

@@ -291,8 +291,16 @@ class KkumzBespokeSiteSupport {
                 continue;
             }
             try {
-                Path path = CanonicalPathValidator.resolveSafePath(root.assets().resolveUploadDir(), storedName);
-                byte[] bytes = Files.readAllBytes(path);
+                Path uploadDir = root.assets().resolveUploadDir();
+                KkumzObjectStorageAdapter storage = root.objectStorage();
+                byte[] bytes;
+                if (storage != null) {
+                    bytes = storage.load(uploadDir, storedName)
+                            .orElseThrow(() -> new IOException("스토리지에서 업로드 파일을 찾을 수 없습니다: " + storedName));
+                } else {
+                    Path path = CanonicalPathValidator.resolveSafePath(uploadDir, storedName);
+                    bytes = Files.readAllBytes(path);
+                }
                 if ("zip".equals(ext)) {
                     totalChars = extractZipSourcesAndImages(ideaId, bytes, sourceFiles, assetUrlMap, totalChars, actor);
                 } else if (TEXT_SOURCE_EXTS.contains(ext) && totalChars < MAX_SOURCE_CHARS) {
@@ -386,8 +394,13 @@ class KkumzBespokeSiteSupport {
                     totalExtractedBytes += data.length;
                     String assetId = "ast-zip-" + UUID.randomUUID().toString().substring(0, 8);
                     String storedName = ideaId + "-" + assetId + "." + ext;
-                    Path safePath = CanonicalPathValidator.resolveSafePath(uploadRoot, storedName);
-                    Files.write(safePath, data);
+                    KkumzObjectStorageAdapter storage = root.objectStorage();
+                    if (storage != null) {
+                        storage.store(uploadRoot, storedName, data, resolveMimeType(null, ext));
+                    } else {
+                        Path safePath = CanonicalPathValidator.resolveSafePath(uploadRoot, storedName);
+                        Files.write(safePath, data);
+                    }
                     String fileUrl = publicPrefix + "/" + storedName;
                     assetUrlMap.put(entryName, fileUrl);
                     String baseName = entryName.contains("/") ? entryName.substring(entryName.lastIndexOf('/') + 1) : entryName;
