@@ -43,6 +43,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.regex.Pattern;
 
 /**
  * Kkumz AI 스튜디오 및 멀티사이트 에이전트 실행 게이트웨이 (AgentScope Java 기반)
@@ -342,16 +344,80 @@ public class KkumzAiGatewayService {
         }
     }
 
+    private static final Set<String> RESERVED_SLUG_WORDS = Set.of(
+            "admin", "root", "system", "kkumz-official", "test", "null"
+    );
+
+    private static final Set<String> INTERNAL_STRUCTURED_VAR_KEYS = Set.of(
+            "intakeContext", "designSpecContext", "designSystemSpec", "referenceSiteBrief",
+            "existingSchema", "currentLayoutJson", "layoutSchema", "siteContext",
+            "filesJson", "currentFilesJson", "blueprintJson", "specJson",
+            "assetCatalog", "featureCatalog", "featureSpecs", "existingHtml",
+            "currentCode", "storeContext", "catalogJson", "productsJson",
+            "buildErrorLog", "validationErrors"
+    );
+
+    private static final Pattern ASCII_TOKEN_PATTERN = Pattern.compile("^[a-z0-9_-]+$");
+
     public void validateAgainstForbiddenWords(String text, List<String> forbiddenWords) {
         if (text == null || text.isBlank() || forbiddenWords == null || forbiddenWords.isEmpty()) {
             return;
         }
-        String lower = text.toLowerCase();
+        String lower = text.toLowerCase(Locale.ROOT);
         for (String forbidden : forbiddenWords) {
-            if (forbidden != null && !forbidden.isBlank() && lower.contains(forbidden.trim().toLowerCase())) {
+            if (forbidden == null || forbidden.isBlank()) {
+                continue;
+            }
+            String token = forbidden.trim().toLowerCase(Locale.ROOT);
+            if (RESERVED_SLUG_WORDS.contains(token)) {
+                continue;
+            }
+            boolean matched;
+            if (ASCII_TOKEN_PATTERN.matcher(token).matches()) {
+                Pattern boundary = Pattern.compile(
+                        "(?<![\\p{L}\\p{N}_-])" + Pattern.quote(token) + "(?![\\p{L}\\p{N}_-])",
+                        Pattern.CASE_INSENSITIVE
+                );
+                matched = boundary.matcher(lower).find();
+            } else {
+                matched = lower.contains(token);
+            }
+            if (matched) {
                 throw new IllegalArgumentException("금지어 정책에 위배되는 키워드가 포함되어 있습니다: " + forbidden);
             }
         }
+    }
+
+    public void validateVariablesAgainstForbiddenWords(Map<String, String> variables, List<String> forbiddenWords) {
+        if (variables == null || variables.isEmpty() || forbiddenWords == null || forbiddenWords.isEmpty()) {
+            return;
+        }
+        for (Map.Entry<String, String> entry : variables.entrySet()) {
+            String key = entry.getKey();
+            if (isInternalStructuredVariableKey(key)) {
+                continue;
+            }
+            validateAgainstForbiddenWords(entry.getValue(), forbiddenWords);
+        }
+    }
+
+    private static final List<String> INTERNAL_STRUCTURED_SUFFIXES = List.of(
+            "Context", "Json", "Schema", "Spec", "Html", "Code"
+    );
+
+    private boolean isInternalStructuredVariableKey(String key) {
+        if (key == null || key.isBlank()) {
+            return false;
+        }
+        if (INTERNAL_STRUCTURED_VAR_KEYS.contains(key)) {
+            return true;
+        }
+        for (String suffix : INTERNAL_STRUCTURED_SUFFIXES) {
+            if (key.endsWith(suffix)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public String executeStagePrompt(String stageType, Map<String, String> variables) {
@@ -366,9 +432,7 @@ public class KkumzAiGatewayService {
     ) {
         Map<String, Object> template = loadActiveTemplateByStage(stageType);
         List<String> forbiddenWords = extractForbiddenWords(template);
-        for (String val : variables.values()) {
-            validateAgainstForbiddenWords(val, forbiddenWords);
-        }
+        validateVariablesAgainstForbiddenWords(variables, forbiddenWords);
 
         String systemPrompt = SyncI18nPromptHelper.appendCurrentLocaleDirective(
                 String.valueOf(template.getOrDefault("systemPrompt", "")));
@@ -410,9 +474,7 @@ public class KkumzAiGatewayService {
         }
         Map<String, Object> template = loadActiveTemplateByStage(stageType);
         List<String> forbiddenWords = extractForbiddenWords(template);
-        for (String val : variables.values()) {
-            validateAgainstForbiddenWords(val, forbiddenWords);
-        }
+        validateVariablesAgainstForbiddenWords(variables, forbiddenWords);
 
         String systemPrompt = SyncI18nPromptHelper.appendCurrentLocaleDirective(
                 String.valueOf(template.getOrDefault("systemPrompt", "")));
@@ -498,9 +560,7 @@ public class KkumzAiGatewayService {
     ) {
         Map<String, Object> template = loadActiveTemplateByStage(stageType);
         List<String> forbiddenWords = extractForbiddenWords(template);
-        for (String val : variables.values()) {
-            validateAgainstForbiddenWords(val, forbiddenWords);
-        }
+        validateVariablesAgainstForbiddenWords(variables, forbiddenWords);
 
         String systemPrompt = SyncI18nPromptHelper.appendCurrentLocaleDirective(
                 String.valueOf(template.getOrDefault("systemPrompt", "")));

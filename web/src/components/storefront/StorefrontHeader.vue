@@ -22,21 +22,21 @@
       :style="headerStyle"
       :class="theme.archetype === 'COMMUNITY_KINETIC' ? 'border-b-2' : 'border-b'"
     >
-      <div class="max-w-7xl mx-auto px-4 sm:px-5 md:px-10 min-h-[64px] md:min-h-[76px] py-2 flex items-center justify-between gap-3 md:gap-4">
+      <div class="max-w-7xl mx-auto px-3 sm:px-5 md:px-10 min-h-[58px] md:min-h-[76px] py-2 flex items-center justify-between gap-2 md:gap-4">
         <a
           href="#top"
-          class="flex items-center gap-3 shrink-0 group min-w-0"
+          class="flex items-center gap-2 sm:gap-3 shrink min-w-0 max-w-[148px] sm:max-w-none group"
           @click="handleLogoClick"
         >
           <div
             v-if="logoSvg"
-            class="sf-header-logo flex items-center overflow-hidden"
+            class="sf-header-logo flex items-center overflow-hidden max-w-full"
             :class="{ 'sf-logo-dark-invert': theme.isDark }"
             v-html="sanitizedLogoSvg"
           ></div>
           <span
             v-else
-            class="sf-heading text-lg md:text-xl font-extrabold tracking-tight whitespace-nowrap"
+            class="sf-heading text-base sm:text-lg md:text-xl font-extrabold tracking-tight truncate"
             :style="{ color: 'var(--sf-ink)' }"
           >
             {{ brandName }}
@@ -56,11 +56,11 @@
           </a>
         </nav>
 
-        <div class="flex items-center gap-2 shrink-0">
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             v-if="hasCommerce && !previewMode"
             type="button"
-            class="px-2.5 sm:px-3 py-2 text-xs font-bold sf-btn-outline whitespace-nowrap"
+            class="px-2 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold sf-btn-outline whitespace-nowrap"
             data-testid="sf-header-orders-btn"
             @click="emit('open-orders')"
           >
@@ -70,7 +70,7 @@
           <button
             v-if="hasCommerce && !previewMode"
             type="button"
-            class="px-2.5 sm:px-3 py-2 text-xs font-bold sf-btn-outline whitespace-nowrap"
+            class="px-2 sm:px-3 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold sf-btn-outline whitespace-nowrap max-w-[96px] sm:max-w-none truncate"
             data-testid="sf-header-buyer-auth-btn"
             @click="buyerProfile ? emit('logout-buyer') : emit('open-buyer-auth')"
           >
@@ -80,7 +80,7 @@
           <button
             v-if="hasCommerce"
             type="button"
-            class="relative px-3 sm:px-3.5 py-2 text-xs font-bold sf-btn-outline flex items-center gap-2 whitespace-nowrap"
+            class="relative px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-xs font-bold sf-btn-outline flex items-center gap-1.5 sm:gap-2 whitespace-nowrap"
             data-testid="sf-header-cart-btn"
             @click="emit('open-cart')"
           >
@@ -101,7 +101,7 @@
 
           <button
             type="button"
-            class="px-3.5 sm:px-4 py-2 text-xs font-bold sf-btn-primary shadow-sm whitespace-nowrap"
+            class="hidden sm:inline-flex items-center px-3.5 sm:px-4 py-2 text-xs font-bold sf-btn-primary shadow-sm whitespace-nowrap"
             data-testid="sf-header-concierge-btn"
             @click="emit('open-concierge')"
           >

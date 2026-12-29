@@ -1,22 +1,30 @@
 <template>
   <header class="studio-topbar">
-    <div class="topbar-left">
-      <button type="button" class="back-btn" :disabled="busy" @click="emit('go-feed')">
-        ← 쇼케이스로 나가기
-      </button>
-      <div class="divider"></div>
-      <div class="project-selector">
-        <span class="selector-label">작업 프로젝트</span>
-        <select :value="selectedIdeaId" :disabled="busy" @change="onSelectChange">
-          <option value="">+ 새 브랜드 아이디어 만들기</option>
-          <option v-for="item in ideas" :key="item.id" :value="item.id">
-            {{ item.selectedBrandName || item.title }} · {{ formatSiteTypeLabel(item.siteType) }}
-          </option>
-        </select>
+    <div class="topbar-primary-row">
+      <div class="topbar-left">
+        <button
+          type="button"
+          class="back-btn"
+          title="쇼케이스로 나가기"
+          aria-label="쇼케이스로 나가기"
+          :disabled="busy"
+          @click="emit('go-feed')"
+        >
+          <span class="back-arrow">←</span>
+          <span class="back-label-desktop">쇼케이스로 나가기</span>
+        </button>
+        <div class="divider"></div>
+        <div class="project-selector">
+          <span class="selector-label">작업 프로젝트</span>
+          <select :value="selectedIdeaId" :disabled="busy" aria-label="작업 프로젝트 선택" @change="onSelectChange">
+            <option value="">+ 새 브랜드 아이디어 만들기</option>
+            <option v-for="item in ideas" :key="item.id" :value="item.id">
+              {{ item.selectedBrandName || item.title }} · {{ formatSiteTypeLabel(item.siteType) }}
+            </option>
+          </select>
+        </div>
       </div>
-    </div>
 
-    <div class="topbar-right">
       <div class="studio-mode-switch" data-testid="studio-mode-toggle" role="group" aria-label="스튜디오 작업 모드 전환">
         <button
           type="button"
@@ -25,7 +33,8 @@
           :class="{ active: easyMode }"
           @click="emit('set-mode', true)"
         >
-          이지 모드
+          <span class="mode-label-desktop">이지 모드</span>
+          <span class="mode-label-mobile">이지</span>
         </button>
         <button
           type="button"
@@ -34,10 +43,13 @@
           :class="{ active: !easyMode }"
           @click="emit('set-mode', false)"
         >
-          전문가 모드
+          <span class="mode-label-desktop">전문가 모드</span>
+          <span class="mode-label-mobile">전문가</span>
         </button>
       </div>
+    </div>
 
+    <div v-if="activeSiteSlug || siteRuntime" class="topbar-right topbar-status-group">
       <span v-if="activeSiteSlug" class="slug-pill">내 사이트 주소: /s/{{ activeSiteSlug }}</span>
       <span
         v-if="siteRuntime && !siteRuntime.isPublished"

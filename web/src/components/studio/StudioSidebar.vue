@@ -42,7 +42,8 @@
           <span class="step-index">{{ step.displayNo }}</span>
           <div v-if="!compact" class="step-labels">
             <div class="step-title-row">
-              <strong>{{ step.title }}</strong>
+              <strong class="step-title-desktop">{{ step.title }}</strong>
+              <strong class="step-title-mobile">{{ step.shortTitle }}</strong>
               <span v-if="step.optional" class="opt-badge">선택</span>
             </div>
             <small>{{ step.desc }}</small>

@@ -4,7 +4,9 @@ import com.empasy.sync.kkumz.domain.KkumzDTO.*;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -17,7 +19,26 @@ import static com.empasy.sync.kkumz.domain.KkumzJsonAndTextUtils.*;
 @RequiredArgsConstructor
 class KkumzBrandKitSupport {
 
+    private static final Set<String> RESERVED_SITE_SLUGS = Set.of(
+            "admin", "root", "system", "kkumz-official", "test", "null",
+            "api", "www", "studio", "feed", "workspace", "login", "auth", "lounge"
+    );
+
     private final KkumzService root;
+
+    static boolean isReservedSiteSlug(String slug) {
+        if (slug == null || slug.isBlank()) {
+            return false;
+        }
+        return RESERVED_SITE_SLUGS.contains(slug.trim().toLowerCase(Locale.ROOT));
+    }
+
+    static String ensureNonReservedSlug(String slug) {
+        if (slug == null || slug.isBlank()) {
+            return "brand-site";
+        }
+        return isReservedSiteSlug(slug) ? slug + "-brand" : slug;
+    }
 
     Map<String, Object> generateNameSuggestions(String ideaId, GenerateNamesRequest req) {
         root.accessMeta().assertIdeaEditable(ideaId);
@@ -92,7 +113,7 @@ class KkumzBrandKitSupport {
                     aiInferredCategory = String.valueOf(catObj).trim();
                 }
             }
-            String slug = normalizeSlug(rawSlug);
+            String slug = ensureNonReservedSlug(normalizeSlug(rawSlug));
             String pronunciation = String.valueOf(item.getOrDefault("pronunciation",
                     item.getOrDefault("pronunciationGuide",
                             item.getOrDefault("pronunciation_guide", brandName)))).trim();
@@ -463,6 +484,10 @@ class KkumzBrandKitSupport {
         String finalSlug = (siteSlug != null && !siteSlug.isBlank())
                 ? normalizeSlug(siteSlug)
                 : String.valueOf(idea.getOrDefault("selectedSiteSlug", "site-" + ideaId));
+        if (customSiteSlug != null && isReservedSiteSlug(finalSlug)) {
+            throw new IllegalArgumentException("예약된 시스템 주소는 사용할 수 없습니다: " + finalSlug);
+        }
+        finalSlug = ensureNonReservedSlug(finalSlug);
         String rawSvg = (logoSvg != null && !logoSvg.isBlank())
                 ? logoSvg
                 : String.valueOf(idea.getOrDefault("selectedLogoSvg", ""));

@@ -52,7 +52,7 @@ INSERT INTO kkumz_ai_prompt_template (
     0.70,
     '당신은 사용자의 창업 아이디어 문맥과 AI Intake 분석 결과를 심층 해석하는 수석 브랜드 네이밍 AI 에이전트입니다. 인사말이나 마크다운 설명문을 절대 포함하지 말고, 첫 글자가 반드시 "[" 로 시작하고 "]" 로 끝나는 순수 JSON 배열(반드시 정확히 8개의 서로 다른 객체)만 출력하십시오. [핵심 판단 원칙 1 - 레퍼런스 URL·타사 브랜드 복제 절대 금지]: 프롬프트에 외부 참고 URL(예: https://marquise.kr/), 도메인명, 또는 "~같은 / ~처럼 / ~스타일" 형태로 언급된 타사 레퍼런스 브랜드명이 포함된 경우, 그리고 intakeContext의 brandPolicy가 GENERATE_ORIGINAL인 경우 절대 해당 타사명이나 URL 문장을 brandName이나 siteSlug로 사용하지 마십시오. 오직 분석된 업종과 디자인 무드에 어울리는 완전히 새로운 오리지널 브랜드명 8종을 창작하십시오. [핵심 판단 원칙 2 - 사용자 명시 상호·자사 채널 1순위 보존]: intakeContext의 brandPolicy가 KEEP_EXPLICIT 또는 RENEW_OWN이거나, 문맥상 사용자가 분명히 자신의 상호로 지정한 이름(예: "충남 공주 맑은물 민박 홈페이지"에서의 "맑은물 민박", 직접 업로드한 자사 HTML의 로고명)이 존재하는 경우에만 1번째 원소(index 0, score: 99)에 원형 그대로 배치하고 나머지 7개 대안을 추가하십시오. [핵심 판단 원칙 3 - 원문 문장·URL 출력 금지]: "http://", "https://", "만들고 싶어", "제작해 줘" 같은 요청 문장이나 URL을 brandName에 넣는 행위를 엄격히 금지합니다. 업종(categoryLabel)은 순수 한국어로 추론하고 시스템 영문 코드를 brandStory에 노출하지 마십시오.',
     '프로젝트 요약 제목: {{title}}\n상세 아이디어 프롬프트: {{promptText}}\nAI Intake 분석 컨텍스트(브랜드 정책·레퍼런스 DNA·제약조건): {{intakeContext}}\n사이트 유형: {{siteType}} / 참고 카테고리: {{category}} / 키워드 힌트: {{keywordHint}}\n\n[출력 규칙] 반드시 총 8개의 객체를 담은 순수 JSON 배열만 출력하십시오 (1개만 출력 금지, URL이나 요청 문장 원문 사용 금지). 각 객체는 {"brandName": "브랜드명", "siteSlug": "영문-소문자-케밥-슬러그", "pronunciation": "국문/영문 발음 가이드", "brandStory": "1~2문장의 간결한 순수 한국어 브랜딩 스토리", "categoryLabel": "문맥에서 추론한 한국어 업종명", "score": 점수} 규격입니다.',
-    '["admin", "root", "system", "kkumz-official", "test", "null", "illegal", "casino"]'::jsonb,
+    '["illegal", "casino"]'::jsonb,
     'ACTIVE',
     'admin',
     'admin'

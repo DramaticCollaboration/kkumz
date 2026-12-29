@@ -5,23 +5,24 @@ export interface StudioStepMeta {
   no: number;
   displayNo: number;
   title: string;
+  shortTitle: string;
   desc: string;
   optional: boolean;
 }
 
 export const easySteps: StudioStepMeta[] = [
-  { no: 1, displayNo: 1, title: '1. 어떤 사이트를 만들까요?', desc: '아이디어 한 줄 입력 & AI 자동 구성', optional: false },
-  { no: 2, displayNo: 2, title: '2. 이름 & 로고 고르기', desc: 'AI 추천 브랜드명 · 고화질 로고 선택', optional: false },
-  { no: 4, displayNo: 3, title: '3. 내 사이트 꾸미기 & 바로 오픈', desc: '실시간 화면 수정 & 1초 즉시 오픈', optional: false },
+  { no: 1, displayNo: 1, title: '1. 어떤 사이트를 만들까요?', shortTitle: '사이트 설명', desc: '아이디어 한 줄 입력 & AI 자동 구성', optional: false },
+  { no: 2, displayNo: 2, title: '2. 이름 & 로고 고르기', shortTitle: '이름·로고', desc: 'AI 추천 브랜드명 · 고화질 로고 선택', optional: false },
+  { no: 4, displayNo: 3, title: '3. 내 사이트 꾸미기 & 바로 오픈', shortTitle: '꾸미기·오픈', desc: '실시간 화면 수정 & 1초 즉시 오픈', optional: false },
 ];
 
 export const steps: StudioStepMeta[] = [
-  { no: 1, displayNo: 1, title: '1. 사이트 설명하기', desc: '원하는 사이트와 기능 입력', optional: false },
-  { no: 2, displayNo: 2, title: '2. 이름 & 로고 고르기', desc: '브랜드명 8종 & 로고 선택', optional: false },
-  { no: 3, displayNo: 3, title: '3. 화면 구성 확인', desc: '페이지 구성안 & 버전 관리', optional: false },
-  { no: 4, displayNo: 4, title: '4. 화면 보며 바로 수정', desc: 'AI 대화·디자인·내용 편집', optional: false },
-  { no: 5, displayNo: 5, title: '5. 맞춤 코드 편집', desc: '전문가용 세부 커스텀', optional: true },
-  { no: 6, displayNo: 6, title: '6. 사이트 오픈 & 배포', desc: '라이브 발행 & 버전 복원', optional: false },
+  { no: 1, displayNo: 1, title: '1. 사이트 설명하기', shortTitle: '설명', desc: '원하는 사이트와 기능 입력', optional: false },
+  { no: 2, displayNo: 2, title: '2. 이름 & 로고 고르기', shortTitle: '이름·로고', desc: '브랜드명 8종 & 로고 선택', optional: false },
+  { no: 3, displayNo: 3, title: '3. 화면 구성 확인', shortTitle: '구성안', desc: '페이지 구성안 & 버전 관리', optional: false },
+  { no: 4, displayNo: 4, title: '4. 화면 보며 바로 수정', shortTitle: '편집', desc: 'AI 대화·디자인·내용 편집', optional: false },
+  { no: 5, displayNo: 5, title: '5. 맞춤 코드 편집', shortTitle: '코드', desc: '전문가용 세부 커스텀', optional: true },
+  { no: 6, displayNo: 6, title: '6. 사이트 오픈 & 배포', shortTitle: '배포', desc: '라이브 발행 & 버전 복원', optional: false },
 ];
 
 export function sanitizeBrandStoryText(raw: unknown): string {

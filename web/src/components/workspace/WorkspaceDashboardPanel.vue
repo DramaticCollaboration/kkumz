@@ -550,12 +550,14 @@ onMounted(() => {
 }
 .idea-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
-  margin-top: 4px;
+  margin-top: auto;
+  padding-top: 4px;
 }
 .btn-studio {
-  flex: 1;
-  padding: 10px;
+  flex: 1 1 100%;
+  padding: 10px 14px;
   border-radius: 10px;
   border: none;
   background: #4f46e5;
@@ -563,15 +565,23 @@ onMounted(() => {
   font-weight: 700;
   font-size: 13px;
   cursor: pointer;
+  white-space: nowrap;
 }
 .btn-live {
-  padding: 10px 14px;
+  flex: 1 1 calc(50% - 4px);
+  min-width: 118px;
+  padding: 9px 10px;
   border-radius: 10px;
   border: 1px solid #cbd5e1;
   background: #fff;
+  color: #1e293b;
   font-weight: 700;
-  font-size: 13px;
+  font-size: 12.5px;
   cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
 }
 .auth-gate-card {
   background: #ffffff;
