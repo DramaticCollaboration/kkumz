@@ -133,7 +133,7 @@ class KkumzBespokeSiteSupport {
                         "instruction", instruction
                 ),
                 gateway.resolveStageTimeout(120L),
-                8192
+                16384
         );
         Map<String, Object> parsed = parseJsonObject(raw);
         List<Map<String, Object>> updatedFiles = parsed.get("files") instanceof List<?> rawList
@@ -209,6 +209,9 @@ class KkumzBespokeSiteSupport {
         seedData.put("articles", layoutSchema.getOrDefault("customArticles", List.of()));
         seedData.put("cmsForm", layoutSchema.getOrDefault("customCmsForm", Map.of()));
         seedData.put("featureBlocks", layoutSchema.getOrDefault("featureBlocks", Map.of()));
+        seedData.put("shippingPolicy", layoutSchema.getOrDefault("shippingPolicy", Map.of()));
+        seedData.put("businessInfo", layoutSchema.getOrDefault("businessInfo", Map.of()));
+        seedData.put("legalDocs", layoutSchema.getOrDefault("legalDocs", Map.of()));
 
         Map<String, String> variables = new LinkedHashMap<>();
         variables.put("brandName", brandName);
@@ -216,7 +219,8 @@ class KkumzBespokeSiteSupport {
         variables.put("category", category != null ? category : "");
         variables.put("siteType", siteType != null ? siteType : "HYBRID");
         variables.put("logoSvg", logoSvg != null ? logoSvg : "");
-        variables.put("promptText", promptText != null ? promptText : "");
+        variables.put("promptText", (promptText != null ? promptText : "")
+                + "\n[런타임 연동] 커머스 상품 목록·장바구니·주문·결제·배송비·사업자정보는 window.KkumzCommerce (products.list, cart.add, checkout.start, legal.getBusinessInfo)와 동적 연동하고, 응답 JSON이 잘리지 않도록 간결·완결된 index.html, styles.css, app.js 3개 파일만 반환하십시오.");
         variables.put("intakePlanJson", toJson(intakePlan));
         variables.put("availableImagesJson", toJson(availableImages));
         variables.put("seedDataJson", toJson(seedData));
@@ -225,16 +229,32 @@ class KkumzBespokeSiteSupport {
         toolkit.registerTool(new KkumzAgentTools(root, root.intakeAgent().urlFetcher(), ideaId, promptText));
 
         KkumzAiGatewayService gateway = root.ensureAiGateway();
-        String raw = gateway.executeAutonomousAgentWithTools(
-                "BESPOKE_CODE_BUILDER",
-                ideaId,
-                variables,
-                toolkit,
-                gateway.resolveStageTimeout(150L),
-                8192,
-                5
-        );
-        List<Map<String, Object>> files = parseAiJsonArray(raw, "BESPOKE_CODE_BUILDER");
+        List<Map<String, Object>> files;
+        try {
+            String raw = gateway.executeAutonomousAgentWithTools(
+                    "BESPOKE_CODE_BUILDER",
+                    ideaId,
+                    variables,
+                    toolkit,
+                    gateway.resolveStageTimeout(150L),
+                    16384,
+                    5
+            );
+            files = parseAiJsonArray(raw, "BESPOKE_CODE_BUILDER");
+        } catch (IllegalStateException firstErr) {
+            log.warn("[KkumzBespokeSiteSupport] 1차 코드 번들 JSON 파싱 실패(잘림 등) -> 간결 완결형 2차 재시도 (ideaId={}): {}",
+                    ideaId, firstErr.getMessage());
+            Map<String, String> compactVars = new LinkedHashMap<>(variables);
+            compactVars.put("promptText", (promptText != null ? promptText : "")
+                    + "\n[필수 제약] 이전 출력이 토큰 한도로 중간 절단되었습니다. 각 파일(index.html, styles.css, app.js)을 핵심 구조와 window.KkumzCommerce 실전 연동 위주로 간결하게 작성하여 반드시 닫히는 ']'까지 완전한 단일 JSON 배열로 끝맺으십시오.");
+            String retryRaw = gateway.executeStagePrompt(
+                    "BESPOKE_CODE_BUILDER",
+                    compactVars,
+                    gateway.resolveStageTimeout(150L),
+                    16384
+            );
+            files = parseAiJsonArray(retryRaw, "BESPOKE_CODE_BUILDER");
+        }
         if (files.isEmpty()) {
             throw new IllegalStateException("AI 맞춤 코드 빌더(BESPOKE_CODE_BUILDER)가 파일을 생성하지 못했습니다.");
         }
@@ -305,7 +325,7 @@ class KkumzBespokeSiteSupport {
                         "assetUrlMapJson", toJson(assetUrlMap)
                 ),
                 gateway.resolveStageTimeout(120L),
-                8192
+                16384
         );
         List<Map<String, Object>> adapted = parseAiJsonArray(raw, "HTML_IMPORT_ADAPTER");
         if (adapted.isEmpty()) {
@@ -422,7 +442,7 @@ class KkumzBespokeSiteSupport {
                         "filesJson", toJson(files)
                 ),
                 gateway.resolveStageTimeout(90L),
-                8192
+                16384
         );
         List<Map<String, Object>> repaired = parseAiJsonArray(repairedRaw, "BUILD_FIX");
         List<String> postErrors = validateBespokeFiles(repaired);

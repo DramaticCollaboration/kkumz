@@ -26,10 +26,19 @@ export function generateBridgeNonce(): string {
  */
 export function isBespokeRuntime(runtime: KkumzEntity | null | undefined): boolean {
   if (!runtime) return false;
-  const renderTrack = String(runtime.renderTrack || runtime.layoutSchema?.renderTrack || '').toUpperCase();
   const deployMode = String(runtime.deployMode || '').toUpperCase();
-  if (renderTrack === 'BESPOKE_CODE_RUNTIME' || deployMode === 'BESPOKE_CODE_RUNTIME') {
+  if (deployMode === 'BESPOKE_CODE_RUNTIME') {
     return true;
+  }
+  if (deployMode === 'DYNAMIC_SDUI') {
+    return false;
+  }
+  const renderTrack = String(runtime.renderTrack || runtime.layoutSchema?.renderTrack || '').toUpperCase();
+  if (renderTrack === 'BESPOKE_CODE_RUNTIME') {
+    return true;
+  }
+  if (renderTrack === 'DYNAMIC_SDUI') {
+    return false;
   }
   const files = extractWebIdeFiles(runtime);
   return files.some((f) => {

@@ -156,9 +156,14 @@ class KkumzStorefrontRuntimeSupport {
             String p = f.get("path") != null ? String.valueOf(f.get("path")).toLowerCase(java.util.Locale.ROOT) : "";
             return p.endsWith(".html") || p.endsWith(".htm");
         });
-        String resolvedRenderTrack = (KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(resolvedDeployMode) || hasHtmlBundle)
-                ? KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE
-                : "DYNAMIC_SDUI";
+        String resolvedRenderTrack;
+        if (KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(resolvedDeployMode)) {
+            resolvedRenderTrack = KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE;
+        } else if ("DYNAMIC_SDUI".equals(resolvedDeployMode)) {
+            resolvedRenderTrack = "DYNAMIC_SDUI";
+        } else {
+            resolvedRenderTrack = hasHtmlBundle ? KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE : "DYNAMIC_SDUI";
+        }
         runtime.put("deployMode", resolvedDeployMode);
         runtime.put("renderTrack", resolvedRenderTrack);
         runtime.put("releaseNote", activeRel.get("releaseNote"));

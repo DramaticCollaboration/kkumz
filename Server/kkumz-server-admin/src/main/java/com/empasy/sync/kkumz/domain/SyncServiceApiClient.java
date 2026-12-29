@@ -90,8 +90,10 @@ public class SyncServiceApiClient {
     }
 
     public String resolveShopAdminWebUrl() {
-        String val = SystemConfigHolder.getValue("kkumz.integration.shop.admin-web-url", defaultShopAdminWebUrl);
-        return trimTrailingSlash(StringUtils.hasText(val) ? val : defaultShopAdminWebUrl);
+        return resolveEffectiveBaseUrl(
+                SystemConfigHolder.getValue("kkumz.integration.shop.admin-web-url", defaultShopAdminWebUrl),
+                defaultShopAdminWebUrl
+        );
     }
 
     public String resolveShopSearchBaseUrl() {

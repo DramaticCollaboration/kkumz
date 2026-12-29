@@ -141,6 +141,28 @@ class KkumzSiteBuildAndDeploySupport {
             brandSlogan = String.valueOf(layoutSchema.get("brandSlogan")).trim();
         }
 
+        // LLM 코드 번들/WebIDE 파일을 먼저 완결 생성한 뒤 kkumz_site와 kkumz_site_release를 연속 저장하여
+        // LLM 실패 시 릴리즈 없는 고아 kkumz_site 레코드가 남는 현상을 원천 차단합니다.
+        List<Map<String, Object>> screenSpecs = root.ideaSpec().listIdeaScreensInternal(ideaId);
+        List<Map<String, Object>> webideFiles;
+        if (KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(deployMode)) {
+            List<Map<String, Object>> refreshedAssets = root.assets().listIdeaAssetsInternal(ideaId);
+            webideFiles = root.bespokeSite().buildOrAdaptBespokeFiles(
+                    idea,
+                    brandName,
+                    brandSlogan,
+                    category,
+                    siteType,
+                    logoSvg,
+                    tokens,
+                    layoutSchema,
+                    refreshedAssets,
+                    String.valueOf(idea.getOrDefault("authorUsername", "admin"))
+            );
+        } else {
+            webideFiles = buildWebIdeFilesFromScreens(brandName, tokens, layoutSchema, screenSpecs);
+        }
+
         List<Map<String, Object>> existingSite = root.jdbcTemplate().queryForList(
                 "SELECT id, active_version AS \"activeVersion\" FROM kkumz_site WHERE idea_id = ? OR site_slug = ? ORDER BY updated_at DESC LIMIT 1",
                 ideaId, siteSlug
@@ -181,26 +203,6 @@ class KkumzSiteBuildAndDeploySupport {
                     "/s/" + siteSlug, siteSlug + ".kkumz.io",
                     idea.get("authorUsername"), idea.get("authorDisplayName")
             );
-        }
-
-        List<Map<String, Object>> screenSpecs = root.ideaSpec().listIdeaScreensInternal(ideaId);
-        List<Map<String, Object>> webideFiles;
-        if (KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(deployMode)) {
-            List<Map<String, Object>> refreshedAssets = root.assets().listIdeaAssetsInternal(ideaId);
-            webideFiles = root.bespokeSite().buildOrAdaptBespokeFiles(
-                    idea,
-                    brandName,
-                    brandSlogan,
-                    category,
-                    siteType,
-                    logoSvg,
-                    tokens,
-                    layoutSchema,
-                    refreshedAssets,
-                    String.valueOf(idea.getOrDefault("authorUsername", "admin"))
-            );
-        } else {
-            webideFiles = buildWebIdeFilesFromScreens(brandName, tokens, layoutSchema, screenSpecs);
         }
         String releaseId = "rel-" + siteId + "-v" + nextVer;
         String nowTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"));

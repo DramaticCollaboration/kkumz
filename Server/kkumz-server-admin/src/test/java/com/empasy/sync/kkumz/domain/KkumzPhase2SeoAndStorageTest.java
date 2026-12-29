@@ -48,4 +48,21 @@ class KkumzPhase2SeoAndStorageTest {
         assertEquals("morph-glm53flash", svc.sanitizeModelName("  NULL  ", "morph-glm53flash"));
         assertEquals("gpt-4o-mini", svc.sanitizeModelName(" gpt-4o-mini ", "morph-glm53flash"));
     }
+
+    @Test
+    void syncServiceApiClientPrefersNonLoopbackAdminWebUrlOverSeededLocalhost() {
+        SyncServiceApiClient client = new SyncServiceApiClient(null, new tools.jackson.databind.ObjectMapper());
+        assertEquals(
+                "https://shop-admin.empasy.io",
+                client.resolveEffectiveBaseUrl("http://localhost:3300", "https://shop-admin.empasy.io/")
+        );
+        assertEquals(
+                "https://custom-admin.example.com",
+                client.resolveEffectiveBaseUrl("https://custom-admin.example.com/", "https://shop-admin.empasy.io")
+        );
+        assertEquals(
+                "http://localhost:3300",
+                client.resolveEffectiveBaseUrl("http://localhost:3300/", "http://localhost:3300")
+        );
+    }
 }
