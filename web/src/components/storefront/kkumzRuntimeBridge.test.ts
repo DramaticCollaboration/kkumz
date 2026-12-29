@@ -97,6 +97,26 @@ describe('kkumzRuntimeBridge', () => {
     assert.ok(html.includes('<\\/style'));
   });
 
+  it('injects sandbox nav guard to scroll hash anchors smoothly without blanking srcdoc iframe', () => {
+    const html = assembleSandboxedHtmlDocument(
+      { siteSlug: 'aluwalnut', siteName: '알루월넛', deployMode: 'BESPOKE_CODE_RUNTIME' },
+      [
+        {
+          path: 'index.html',
+          language: 'html',
+          content:
+            '<!DOCTYPE html><html><head></head><body><nav><a href="#products">상품</a></nav><section id="products"></section></body></html>',
+        },
+      ],
+      'https://kkumz.empasy.io',
+      'nonce-fixed-004',
+    );
+
+    assert.ok(html.includes('data-kkumz-nav-guard="true"'));
+    assert.ok(html.includes("link.getAttribute('href')"));
+    assert.ok(html.includes("window.scrollTo({ top: topPos, behavior: 'smooth' })"));
+  });
+
   it('distinguishes BESPOKE_CODE_RUNTIME from DYNAMIC_SDUI', () => {
     assert.equal(isBespokeRuntime({ deployMode: 'BESPOKE_CODE_RUNTIME' }), true);
     assert.equal(isBespokeRuntime({ deployMode: 'DYNAMIC_SDUI' }), false);

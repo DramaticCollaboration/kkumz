@@ -271,7 +271,7 @@
   transition: grid-template-columns 0.18s ease;
 }
 .studio-body.is-step4 {
-  grid-template-columns: 220px minmax(0, 1fr);
+  grid-template-columns: 240px minmax(0, 1fr);
 }
 .studio-body.is-sidebar-compact {
   grid-template-columns: 72px minmax(0, 1fr);
@@ -283,6 +283,9 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow-x: hidden;
 }
 .studio-sidebar.compact {
   padding: 14px 10px;
@@ -334,32 +337,42 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 0;
 }
 .mini-meta strong {
   font-size: 14px;
   color: #0f172a;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 .mini-meta span {
   font-size: 11px;
   color: #4f46e5;
   font-weight: 700;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 .vertical-stepper {
   display: flex;
   flex-direction: column;
   gap: 8px;
   flex: 1;
+  min-width: 0;
 }
 .step-nav-btn {
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 11px 12px;
   border-radius: 12px;
   border: 1px solid transparent;
   background: transparent;
   text-align: left;
   cursor: pointer;
+  overflow: hidden;
   transition: all 0.15s ease;
 }
 .step-nav-btn:hover {
@@ -404,19 +417,25 @@
 .step-labels {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
   flex: 1;
+  min-width: 0;
 }
 .step-title-row {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 6px;
+  min-width: 0;
 }
 .step-labels strong {
   font-size: 13px;
+  line-height: 1.35;
   color: #0f172a;
-  white-space: nowrap;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  min-width: 0;
 }
 .opt-badge {
   font-size: 10px;
@@ -430,7 +449,10 @@
 }
 .step-labels small {
   font-size: 11px;
+  line-height: 1.4;
   color: #64748b;
+  word-break: keep-all;
+  overflow-wrap: break-word;
 }
 .sidebar-footer {
   padding-top: 16px;
@@ -4748,6 +4770,8 @@
   }
   .step-nav-btn {
     flex: 1 0 auto;
+    width: auto;
+    align-items: center;
     justify-content: center;
     padding: 6px 10px;
     gap: 6px;
