@@ -828,7 +828,7 @@ class KkumzStorefrontRuntimeSupport {
         }
         String adminWebUrl = apiClient.resolveShopAdminWebUrl();
         String redirectUrl = (adminWebUrl != null && !adminWebUrl.isBlank() ? adminWebUrl : "")
-                + "/tokenLogin?ticket=" + java.net.URLEncoder.encode(ticket, java.nio.charset.StandardCharsets.UTF_8)
+                + "/#/tokenLogin?ticket=" + java.net.URLEncoder.encode(ticket, java.nio.charset.StandardCharsets.UTF_8)
                 + "&siteId=" + shopSiteId;
 
         Map<String, Object> result = new LinkedHashMap<>(ticketRes);
