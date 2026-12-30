@@ -1,7 +1,7 @@
 <template>
   <div
     id="top"
-    class="min-h-screen w-full flex flex-col relative"
+    class="min-h-screen w-full flex flex-col relative break-keep"
     :class="theme.rootClasses"
     :style="theme.cssVars"
     :data-theme-archetype="theme.archetype"

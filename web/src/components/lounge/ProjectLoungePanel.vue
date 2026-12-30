@@ -364,13 +364,29 @@
         <!-- 우측: 브랜드 기획 요약 & 커뮤니티 피드백 (5col) -->
         <div class="lg:col-span-5 space-y-6">
           <div class="kkumz-card p-6 space-y-4">
-            <h2 class="text-lg font-extrabold text-slate-900">서비스 기획 요약</h2>
+            <div class="flex items-center justify-between gap-2">
+              <h2 class="text-lg font-extrabold text-slate-900">서비스 기획 요약</h2>
+              <button
+                v-if="runtime.specMarkdown && String(runtime.specMarkdown).trim().length > 260"
+                type="button"
+                class="text-xs font-bold text-indigo-600 hover:text-indigo-500 whitespace-nowrap"
+                data-testid="lounge-spec-toggle"
+                @click="specExpanded = !specExpanded"
+              >
+                {{ specExpanded ? '접기' : '전체 보기' }}
+              </button>
+            </div>
             <div
               v-if="runtime.specMarkdown && String(runtime.specMarkdown).trim()"
-              class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed max-h-64 overflow-y-auto space-y-1"
-              data-testid="lounge-spec-markdown"
-              v-html="renderMarkdownToSafeHtml(String(runtime.specMarkdown))"
-            ></div>
+              class="relative"
+            >
+              <div
+                class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-700 leading-relaxed space-y-1.5 break-keep"
+                :class="specExpanded ? '' : 'max-h-[420px] overflow-y-auto'"
+                data-testid="lounge-spec-markdown"
+                v-html="renderMarkdownToSafeHtml(String(runtime.specMarkdown))"
+              ></div>
+            </div>
             <div v-else class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-xs text-slate-500">
               등록된 서비스 기능명세서가 없습니다.
             </div>
@@ -552,6 +568,7 @@ const currentSlug = computed(
 );
 
 const loading = ref(false);
+const specExpanded = ref(true);
 const runtime = ref<KkumzEntity | null>(null);
 const recruits = ref<KkumzEntity[]>([]);
 const members = ref<KkumzEntity[]>([]);

@@ -16,8 +16,8 @@
       <article v-for="tpl in templates" :key="tpl.id" class="idea-card">
         <div class="idea-top">
           <div class="idea-badges">
-            <span class="type-tag">{{ tpl.site_type || 'BRAND_SITE' }}</span>
-            <span class="owner-tag">{{ tpl.visibility || 'TEAM' }}</span>
+            <span class="type-tag">{{ formatSiteTypeLabel(tpl.site_type || 'BRAND_SITE') }}</span>
+            <span class="owner-tag">{{ formatVisibilityLabel(tpl.visibility) }}</span>
           </div>
           <span class="step-tag">Fork {{ tpl.fork_count ?? 0 }}회 · v{{ tpl.version_no ?? 1 }}</span>
         </div>
@@ -43,7 +43,18 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import type { KkumzEntity } from '@/types/kkumz';
-import { kkumzApi, kkumzAuth } from '@/api/kkumzApi';
+import { formatSiteTypeLabel, kkumzApi, kkumzAuth } from '@/api/kkumzApi';
+
+const VISIBILITY_LABELS: Record<string, string> = {
+  PUBLIC: '전체 공개',
+  TEAM: '팀 공개',
+  PRIVATE: '비공개',
+};
+
+function formatVisibilityLabel(raw?: unknown): string {
+  const key = String(raw || 'TEAM').trim().toUpperCase();
+  return VISIBILITY_LABELS[key] || '팀 공개';
+}
 
 const templates = ref<KkumzEntity[]>([]);
 const busyId = ref('');

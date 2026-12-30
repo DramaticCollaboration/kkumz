@@ -128,4 +128,27 @@ describe('kkumzRuntimeBridge', () => {
     );
     assert.equal(isBespokeRuntime(null), false);
   });
+
+  it('wraps classic bespoke JS in an IIFE and enforces Korean keep-all heading typography', () => {
+    const html = assembleSandboxedHtmlDocument(
+      { siteSlug: 'desk-orbit', siteName: '데스크 오빗', deployMode: 'BESPOKE_CODE_RUNTIME' },
+      [
+        {
+          path: 'index.html',
+          language: 'html',
+          content: '<!DOCTYPE html><html><head></head><body><h1>책상을 정리하고 몰입을 완성하는 기어</h1><script src="app.js"></script></body></html>',
+        },
+        {
+          path: 'app.js',
+          language: 'javascript',
+          content: 'const localOnly = 42; window.__probe = localOnly;',
+        },
+      ],
+      'https://kkumz.empasy.io',
+      'nonce-fixed-005',
+    );
+
+    assert.ok(html.includes('h1,h2,h3,h4,p{word-break:keep-all;overflow-wrap:break-word;}'));
+    assert.ok(html.includes('(function () {\n/* app.js */\nconst localOnly = 42;'));
+  });
 });

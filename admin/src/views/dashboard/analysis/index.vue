@@ -52,7 +52,7 @@
           @click="go('/deployment/builds')"
         >
           <div class="flex items-start justify-between">
-            <div class="text-xs text-slate-500 font-semibold">{{ t('appUi.k7f249cf1') }}</div>
+            <div class="text-xs text-slate-500 font-semibold">1차 빌드 성공률</div>
             <div class="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
               <Icon icon="ant-design:code-outlined" :size="16" />
             </div>
@@ -60,9 +60,9 @@
           <div class="text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums">
             {{ kpi.buildSuccessRate }}%
           </div>
-          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1">
-            <span>{{ t('appUi.k23b64411') }} {{ kpi.successBuilds }} / {{ kpi.totalBuilds }}{{ t('appUi.k2fc05c02') }}</span>
-            <span class="text-slate-400">{{ t('appUi.k1380f27e') }} {{ kpi.aiHealedBuilds }}{{ t('appUi.kd202b4d7') }}</span>
+          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1 whitespace-nowrap">
+            <span>{{ t('appUi.k23b64411') }} {{ kpi.successBuilds }}/{{ kpi.totalBuilds }}{{ t('appUi.k2fc05c02') }}</span>
+            <span class="text-emerald-600 font-semibold">최종 {{ kpi.finalBuildSuccessRate }}%</span>
           </div>
         </Card>
 
@@ -102,9 +102,10 @@
           <div class="text-2xl font-extrabold text-slate-900 mt-1.5 tabular-nums">
             {{ kpi.totalAiPromptCalls.toLocaleString() }}{{ t('appUi.kd202b4d7') }}
           </div>
-          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1">
-            <span>{{ t('appUi.kc03dab82') }} {{ kpi.namingCount }} {{ t('appUi.k02d9bd51') }} {{ kpi.logoCount }}</span>
-            <span class="text-slate-400">{{ t('appUi.k86f31e80') }} {{ kpi.specCount }}</span>
+          <div class="text-[11px] text-slate-500 mt-1 flex items-center justify-between gap-1 flex-nowrap overflow-hidden">
+            <span class="whitespace-nowrap truncate">
+              {{ t('appUi.kc03dab82') }} {{ kpi.namingCount }} · {{ t('appUi.k02d9bd51') }} {{ kpi.logoCount }} · {{ t('appUi.k86f31e80') }} {{ kpi.specCount }} · 패치 {{ kpi.aiHealedBuilds }}
+            </span>
           </div>
         </Card>
 
@@ -474,10 +475,10 @@
       },
       {
         key: 'build',
-        label: '빌드 안정성',
+        label: '최종 빌드 안정성',
         displayValue: `${k.finalBuildSuccessRate}%`,
         targetLabel: '98% 이상',
-        subText: `자동 패치 ${k.aiHealedBuilds}건`,
+        subText: `AI 자동 패치 후 (${k.aiHealedBuilds}건 복구)`,
         progressPercent: Math.min(100, Math.round(k.finalBuildSuccessRate)),
         met: k.finalBuildSuccessRate >= 98,
         route: '/deployment/builds',
@@ -580,7 +581,7 @@
       case 'RESOLVED':
         return t('appUi.k18dd1c90');
       case 'DISMISSED':
-        return t('appUi.k804c263a');
+        return t('appUi.kd747407a');
       default:
         return status;
     }

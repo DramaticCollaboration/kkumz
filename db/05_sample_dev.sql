@@ -776,6 +776,12 @@ INSERT INTO kkumz_site_release (
         "conciergeSubtitle":"라떼용과 격불용의 차이, 다완 입문 구성, 보자기 선물 포장까지 취향에 맞춰 추천해 드립니다.",
         "conciergePresets":["격불 입문자에게 어울리는 첫물 말차와 다완 세트를 추천해 주세요","아이스 말차 라떼용 농축 베이스와 틴캔 파우더의 차이는 무엇인가요?","기업 답례품 보자기 패키징 주문 조건이 궁금합니다"]
       },
+      "customProducts":[
+        {"id":101,"name":"제주 서귀포 세레모니얼 첫물 말차 30g","subTitle":"21일 차광 재배 단일 유기농 다원 · 화강암 맷돌 저온 분쇄 틴캔","description":"감칠맛과 에메랄드빛 수색이 뛰어난 서귀포 남원읍 최상급 첫물 격불용 말차입니다.","pic":"/images/studio/banner-matcha-jeju.jpg","price":42000,"promotionPrice":38000,"originalPrice":42000,"stock":48,"sale":612,"unit":"캔","productCategoryName":"세레모니얼 말차","badge":"SIGNATURE"},
+        {"id":102,"name":"이천 물레 수제 백자 다완","subTitle":"도예가 1:1 물레 성형 · 말차 수색을 돋보이게 하는 반무광 유약","description":"손에 감기는 무게 중심과 넉넉한 바닥 폭으로 격불 거품이 고르게 올라오는 수제 백자 다완입니다.","pic":"/images/studio/banner-matcha-jeju.jpg","price":68000,"promotionPrice":62000,"originalPrice":68000,"stock":24,"sale":284,"unit":"개","productCategoryName":"수제 다구","badge":"CRAFT"},
+        {"id":103,"name":"100본립 대나무 차선 & 차시 입문 세트","subTitle":"초미세 거품 전용 100본립 수제 차선 + 대나무 차시 + 백자 차선꽂이","description":"바쁜 아침 5분 만에 벨벳 같은 말차 거품을 완성할 수 있는 정통 홈다도 필수 3종 구성입니다.","pic":"/images/studio/banner-matcha-jeju.jpg","price":34000,"promotionPrice":29000,"originalPrice":34000,"stock":65,"sale":490,"unit":"세트","productCategoryName":"수제 다구","badge":"BEST"},
+        {"id":104,"name":"서귀포 보자기 다도 기프트 세트","subTitle":"첫물 말차 30g + 백자 다완 + 100본립 차선 + 오간자 보자기 포장","description":"감사의 마음을 전하는 프리미엄 제주 홈다도 풀 패키지 기프트 세트입니다.","pic":"/images/studio/banner-matcha-jeju.jpg","price":138000,"promotionPrice":119000,"originalPrice":138000,"stock":18,"sale":176,"unit":"세트","productCategoryName":"기프트 세트","badge":"GIFT"}
+      ],
       "featureBlocks":{
         "trustMetrics":[
           {"label":"단일 유기농 다원","value":"제주 서귀포","sub":"화산암반수 · 21일 전통 차광 재배"},
@@ -868,6 +874,12 @@ INSERT INTO kkumz_site_release (
         "conciergeSubtitle":"책상 크기, 모니터 대수, 보유 기기(MacBook/iPhone/Galaxy)를 알려주시면 최적의 모듈 조합을 설계해 드립니다.",
         "conciergePresets":["1400mm 책상에 듀얼 27인치 모니터 셋업 추천 조합 알려주세요","OrbitCube Qi2가 갤럭시 S25와 아이폰 16 프로 모두 15W 지원하나요?","OrbitPad QMK/VIA 매크로 패드 단축키 설정 방법이 궁금해요"]
       },
+      "customProducts":[
+        {"id":201,"name":"OrbitCube Qi2 3-in-1 알루미늄 충전 스테이션","subTitle":"항공 등급 6061 CNC 통절삭 바디 · Qi2 15W 공식 인증 · 45W GaN 어댑터 포함","description":"스마트폰, 스마트워치, 이어버드를 케이블 3선 없이 단 하나의 아노다이징 알루미늄 블록에서 동시 고속 충전합니다.","pic":"/images/studio/prod-walnut-shelf.jpg","price":169000,"promotionPrice":149000,"originalPrice":169000,"stock":42,"sale":538,"unit":"개","productCategoryName":"충전 · 파워","badge":"SIGNATURE"},
+        {"id":202,"name":"Walnut Shelf 1200mm 모듈러 데스크 쉘프","subTitle":"북미산 FAS 등급 월넛 원목 + 4T 매트 스틸 레그 · 하단 마그네틱 레일","description":"32인치 듀얼 모니터 거치를 지원하는 견고한 데스크 쉘프와 하단 마그네틱 수납 트레이 시스템입니다.","pic":"/images/studio/prod-walnut-shelf.jpg","price":249000,"promotionPrice":219000,"originalPrice":249000,"stock":26,"sale":412,"unit":"개","productCategoryName":"데스크 쉘프","badge":"BEST"},
+        {"id":203,"name":"HaloBar Pro 비대칭 광학 모니터 스크린바","subTitle":"Ra 97+ 듀얼 광원 · 2700K~6500K 색온도 · 무선 알루미늄 로터리 다이얼","description":"모니터 화면 반사를 원천 차단하는 정밀 비대칭 광학 설계로 장시간 코딩과 디자인 작업 시 눈의 피로를 줄입니다.","pic":"/images/studio/prod-walnut-shelf.jpg","price":139000,"promotionPrice":119000,"originalPrice":139000,"stock":55,"sale":389,"unit":"개","productCategoryName":"조명 · 광학","badge":"PRO"},
+        {"id":204,"name":"OrbitPad 9Key QMK/VIA CNC 매크로 패드","subTitle":"CNC 블랙 알루미늄 · 9키 핫스왑 스위치 + 듀얼 노브 + 0.96인치 OLED","description":"IDE, Figma, 영상 타임라인 단축키를 웹 브라우저에서 실시간으로 커스터마이징하는 개발자 전용 매크로 패드입니다.","pic":"/images/studio/prod-walnut-shelf.jpg","price":129000,"promotionPrice":109000,"originalPrice":129000,"stock":34,"sale":274,"unit":"개","productCategoryName":"입력 기어","badge":"NEW"}
+      ],
       "featureBlocks":{
         "trustMetrics":[
           {"label":"바디 가공 정밀도","value":"6061 CNC","sub":"항공 등급 통절삭 아노다이징 알루미늄"},
@@ -1035,6 +1047,12 @@ INSERT INTO kkumz_site_release (
         "conciergeSubtitle":"선호하는 산미·바디감·추출 도구(V60/에스프레소/드립백)에 맞는 원두와 분쇄도를 추천해 드립니다.",
         "conciergePresets":["산미가 화사하고 복숭아 향이 나는 원두를 추천해 주세요","게이샤 원두 디개싱 권장 기간과 92도 브루잉 레시피가 궁금해요","토요일 성수 로스터리 프라이빗 커핑 클래스 예약 방법을 알려주세요"]
       },
+      "customProducts":[
+        {"id":401,"name":"콜롬비아 엘 파라이소 96h 게이샤 200g","subTitle":"96시간 무산소 발효 마이크로랏 · 백도 · 재스민 · 꿀 같은 실키 바디","description":"성수 로스터리에서 주문 당일 라이트 로스팅해 발송하는 시그니처 게이샤 싱글오리진 원두입니다.","pic":"/images/studio/banner-geisha-coffee.jpg","price":42000,"promotionPrice":38000,"originalPrice":42000,"stock":32,"sale":426,"unit":"봉","productCategoryName":"마이크로랏 원두","badge":"SIGNATURE"},
+        {"id":402,"name":"에티오피아 예가체프 아리차 워시드 200g","subTitle":"해발 2,100m 고지대 직교역 · 베르가못 · 화이트 티 · 레몬그라스","description":"맑고 투명한 클린컵 산미로 아이스 푸어오버에 최적화된 에티오피아 제철 싱글오리진입니다.","pic":"/images/studio/banner-geisha-coffee.jpg","price":24000,"promotionPrice":21000,"originalPrice":24000,"stock":64,"sale":518,"unit":"봉","productCategoryName":"싱글오리진","badge":"BEST"},
+        {"id":403,"name":"성수 시그니처 에스프레소 블렌드 500g","subTitle":"브라질·콜롬비아·에티오피아 밸런스 배전 · 다크 초콜릿 · 헤이즐넛","description":"라떼와 아메리카노 모두 묵직한 단맛과 크리미한 크레마를 유지하는 하우스 블렌드입니다.","pic":"/images/studio/banner-geisha-coffee.jpg","price":32000,"promotionPrice":28000,"originalPrice":32000,"stock":80,"sale":640,"unit":"봉","productCategoryName":"하우스 블렌드","badge":"HOUSE"},
+        {"id":404,"name":"V60 세라믹 드리퍼 & 글래스 서버 브루잉 세트","subTitle":"92℃ 클린컵 표준 추출 키트 · 세라믹 드리퍼 + 서버 + 종이필터 100매","description":"헤드로스터의 2분 30초 황금 브루잉 레시피를 집에서 그대로 재현할 수 있는 입문 기어 세트입니다.","pic":"/images/studio/banner-geisha-coffee.jpg","price":54000,"promotionPrice":48000,"originalPrice":54000,"stock":29,"sale":215,"unit":"세트","productCategoryName":"브루잉 기어","badge":"KIT"}
+      ],
       "featureBlocks":{
         "trustMetrics":[
           {"label":"산지 직교역 농장","value":"14개 마이크로랏","sub":"콜롬비아·에티오피아·과테말라 직접 계약"},

@@ -16,7 +16,12 @@
         </template>
         <template v-else-if="column.key === 'status'">
           <Tag :color="record.status === 'DEPLOYED' || record.status === 'PUBLISHED' || record.status === 'ACTIVE' ? 'success' : 'processing'">
-            {{ record.status === 'DEPLOYED' || record.status === 'PUBLISHED' || record.status === 'ACTIVE' ? '배포 완료' : '작성 중' }} (v{{ record.currentVersionNo || record.currentStep || 1 }})
+            <template v-if="record.status === 'DEPLOYED' || record.status === 'PUBLISHED' || record.status === 'ACTIVE'">
+              배포 완료 (v{{ record.publishedVersion || record.activeVersion || record.currentVersionNo || 1 }})
+            </template>
+            <template v-else>
+              작성 중 ({{ record.currentStep || 1 }}단계)
+            </template>
           </Tag>
         </template>
       </template>

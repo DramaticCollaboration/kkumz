@@ -1541,12 +1541,15 @@ class KkumzSiteBuildAndDeploySupport {
     private List<Map<String, Object>> buildNeutralStarterProducts(String brandName, String brandSlogan, String category) {
         String resolvedCat = (category != null && !category.isBlank() && !"AUTO".equalsIgnoreCase(category.trim()))
                 ? root.accessMeta().resolveHumanCategoryLabel(category)
-                : "대표 상품";
+                : "시그니처 컬렉션";
+        String resolvedSlogan = (brandSlogan != null && !brandSlogan.isBlank())
+                ? brandSlogan.trim()
+                : brandName + " 공식 시그니처 라인업";
         List<Map<String, Object>> items = new ArrayList<>();
         Map<String, Object> primary = new LinkedHashMap<>();
-        primary.put("name", brandName + " 대표 상품 #1");
-        primary.put("subTitle", brandSlogan);
-        primary.put("description", brandName + "의 대표 상품 설명을 입력해 주세요.");
+        primary.put("name", brandName + " 시그니처 에디션");
+        primary.put("subTitle", resolvedSlogan);
+        primary.put("description", brandName + "의 핵심 철학을 담은 공식 대표 제품입니다.");
         primary.put("price", 39000);
         primary.put("promotionPrice", 35000);
         primary.put("unit", "개");
@@ -1556,9 +1559,9 @@ class KkumzSiteBuildAndDeploySupport {
         items.add(primary);
 
         Map<String, Object> secondary = new LinkedHashMap<>();
-        secondary.put("name", brandName + " 추천 구성 #2");
-        secondary.put("subTitle", "주요 구성 및 혜택을 입력해 주세요.");
-        secondary.put("description", brandName + "의 인기 추천 구성입니다.");
+        secondary.put("name", brandName + " 스타터 큐레이션 세트");
+        secondary.put("subTitle", resolvedCat + " 입문 추천 구성");
+        secondary.put("description", brandName + "의 인기 구성을 한 번에 경험할 수 있는 공식 세트입니다.");
         secondary.put("price", 59000);
         secondary.put("promotionPrice", 54000);
         secondary.put("unit", "세트");

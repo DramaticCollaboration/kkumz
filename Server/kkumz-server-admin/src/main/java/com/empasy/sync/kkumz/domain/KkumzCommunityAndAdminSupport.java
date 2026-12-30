@@ -274,10 +274,49 @@ class KkumzCommunityAndAdminSupport {
                 """, siteId);
     }
 
+    private static final java.util.regex.Pattern COMMENT_XSS_PATTERN = java.util.regex.Pattern.compile(
+            "(?i)(<\\s*/?\\s*(script|iframe|svg|object|embed|img|style|link|meta|form|base)\\b|javascript\\s*:|vbscript\\s*:|data\\s*:\\s*text/html|\\bon[a-z]{2,20}\\s*=)"
+    );
+
+    String sanitizeAndValidateCommentContent(String rawContent) {
+        return sanitizeAndValidateCommentContent(
+                rawContent,
+                SystemConfigHolder.getValue("kkumz.moderation.banned-words", "")
+        );
+    }
+
+    String sanitizeAndValidateCommentContent(String rawContent, String bannedRaw) {
+        if (rawContent == null || rawContent.isBlank()) {
+            throw new IllegalArgumentException("댓글 내용을 입력해 주세요.");
+        }
+        String trimmed = rawContent.trim();
+        if (trimmed.length() > 2000) {
+            throw new IllegalArgumentException("댓글은 2000자 이내로 작성해 주세요.");
+        }
+        if (COMMENT_XSS_PATTERN.matcher(trimmed).find()) {
+            throw new IllegalArgumentException("허용되지 않는 HTML 또는 스크립트 구문이 포함되어 댓글을 등록할 수 없습니다.");
+        }
+        if (bannedRaw != null && !bannedRaw.isBlank()) {
+            String lowerContent = trimmed.toLowerCase(Locale.ROOT);
+            for (String token : bannedRaw.split("[,\\n]+")) {
+                String word = token.trim().toLowerCase(Locale.ROOT);
+                if (!word.isEmpty() && lowerContent.contains(word)) {
+                    throw new IllegalArgumentException("커뮤니티 운영 정책에 위반되는 금지어가 포함되어 댓글을 등록할 수 없습니다.");
+                }
+            }
+        }
+        String stripped = trimmed.replaceAll("<[^>]*>", "").trim();
+        if (stripped.isEmpty()) {
+            throw new IllegalArgumentException("유효한 텍스트 댓글 내용을 입력해 주세요.");
+        }
+        return stripped;
+    }
+
     List<Map<String, Object>> addSiteComment(String siteIdOrSlug, CreateCommentRequest req) {
         if (req == null || req.getContent() == null || req.getContent().isBlank()) {
-            throw new IllegalArgumentException("댓글 내용(content)을 입력해 주세요.");
+            throw new IllegalArgumentException("댓글 내용을 입력해 주세요.");
         }
+        String safeContent = sanitizeAndValidateCommentContent(req.getContent());
         String authUser = root.accessMeta().isHttpRequestActive() ? root.accessMeta().requireAuthenticatedUsername() : root.accessMeta().resolveCurrentUsernameFromRequest();
         Map<String, Object> site = root.accessMeta().findSiteByIdOrSlug(siteIdOrSlug);
         root.accessMeta().assertSiteReadable(site);
@@ -298,10 +337,44 @@ class KkumzCommunityAndAdminSupport {
                 ) VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
                 """,
                 "cmt-" + UUID.randomUUID().toString().substring(0, 8),
-                siteId, username, displayName, badge, req.getContent().trim()
+                siteId, username, displayName, badge, safeContent
         );
 
         root.jdbcTemplate().update("UPDATE kkumz_site SET comment_count = comment_count + 1 WHERE id = ?", siteId);
+        return listSiteCommentsInternal(siteId);
+    }
+
+    List<Map<String, Object>> deleteSiteComment(String siteIdOrSlug, String commentId) {
+        if (commentId == null || commentId.isBlank()) {
+            throw new IllegalArgumentException("삭제할 댓글 ID가 필요합니다.");
+        }
+        String authUser = root.accessMeta().isHttpRequestActive()
+                ? root.accessMeta().requireAuthenticatedUsername()
+                : root.accessMeta().resolveCurrentUsernameFromRequest();
+        Map<String, Object> site = root.accessMeta().findSiteByIdOrSlug(siteIdOrSlug);
+        String siteId = String.valueOf(site.get("id"));
+        List<Map<String, Object>> rows = root.jdbcTemplate().queryForList(
+                "SELECT id, username FROM kkumz_feed_comment WHERE id = ? AND site_id = ?",
+                commentId.trim(), siteId
+        );
+        if (rows.isEmpty()) {
+            throw new IllegalArgumentException("존재하지 않는 댓글입니다.");
+        }
+        String commentOwner = String.valueOf(rows.get(0).get("username"));
+        boolean isAdmin = authUser != null && root.accessMeta().isAdminUser(authUser);
+        if (!isAdmin && (authUser == null || !authUser.equalsIgnoreCase(commentOwner))) {
+            throw new SecurityException("본인이 작성한 댓글 또는 관리자만 삭제할 수 있습니다.");
+        }
+        int deleted = root.jdbcTemplate().update(
+                "DELETE FROM kkumz_feed_comment WHERE id = ? AND site_id = ?",
+                commentId.trim(), siteId
+        );
+        if (deleted > 0) {
+            root.jdbcTemplate().update(
+                    "UPDATE kkumz_site SET comment_count = GREATEST(0, comment_count - 1) WHERE id = ?",
+                    siteId
+            );
+        }
         return listSiteCommentsInternal(siteId);
     }
 
@@ -907,9 +980,13 @@ class KkumzCommunityAndAdminSupport {
                        i.spec_markdown AS "specMarkdown",
                        i.screens_json::text AS "screensJson",
                        i.status,
+                       s.active_version AS "activeVersion",
+                       s.published_version AS "publishedVersion",
+                       COALESCE(s.published_version, s.active_version) AS "currentVersionNo",
                        i.created_at AS "createdAt",
                        i.updated_at AS "updatedAt"
                 FROM kkumz_idea i
+                LEFT JOIN kkumz_site s ON s.idea_id = i.id
                 WHERE 1=1
                 """);
         List<Object> params = new ArrayList<>();

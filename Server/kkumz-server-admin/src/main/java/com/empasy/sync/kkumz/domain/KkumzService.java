@@ -631,6 +631,11 @@ public class KkumzService {
         return communityAdmin().addSiteComment(siteIdOrSlug, req);
     }
 
+    @Transactional
+    public List<Map<String, Object>> deleteSiteComment(String siteIdOrSlug, String commentId) {
+        return communityAdmin().deleteSiteComment(siteIdOrSlug, commentId);
+    }
+
     public List<Map<String, Object>> listSiteRecruits(String siteIdOrSlug) {
         return communityAdmin().listSiteRecruits(siteIdOrSlug);
     }

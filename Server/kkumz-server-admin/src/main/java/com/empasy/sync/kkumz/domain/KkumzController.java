@@ -601,6 +601,14 @@ public class KkumzController {
         return Result.OK(kkumzService.addSiteComment(siteId, request));
     }
 
+    @DeleteMapping("/sites/{siteId}/comments/{commentId}")
+    public Result<List<Map<String, Object>>> deleteSiteComment(
+            @PathVariable String siteId,
+            @PathVariable String commentId
+    ) {
+        return Result.OK(kkumzService.deleteSiteComment(siteId, commentId));
+    }
+
     @GetMapping("/sites/{siteId}/recruits")
     public Result<List<Map<String, Object>>> listSiteRecruits(@PathVariable String siteId) {
         return Result.OK(kkumzService.listSiteRecruits(siteId));
