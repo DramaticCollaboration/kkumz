@@ -174,6 +174,7 @@ describe('kkumzRuntimeBridge', () => {
 
     assert.equal(html.includes('fonts.googleapis.com'), false);
     assert.equal(html.includes('cdn.jsdelivr.net'), false);
+    assert.ok(html.includes('html,body{max-width:100%;overflow-x:clip;}'));
     assert.ok(html.includes('https://kkumz.empasy.io/api/v1/kkumz/assets/files/hero.png'));
     assert.ok(html.includes('body{background:#F5F3EF;}'));
   });

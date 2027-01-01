@@ -305,7 +305,7 @@ export function assembleSandboxedHtmlDocument(
     );
   }
 
-  const safetyCss = `<style data-kkumz-bespoke-safety="true">[hidden]{display:none!important;}h1,h2,h3,h4,p{word-break:keep-all;overflow-wrap:break-word;}</style>`;
+  const safetyCss = `<style data-kkumz-bespoke-safety="true">html,body{max-width:100%;overflow-x:clip;}img,svg,video,iframe{max-width:100%;}[hidden]{display:none!important;}h1,h2,h3,h4,p{word-break:keep-all;overflow-wrap:break-word;}</style>`;
   const styleBlock = combinedCss
     ? `<style data-kkumz-bespoke-css="true">\n${combinedCss}\n</style>\n${safetyCss}`
     : safetyCss;
