@@ -78,8 +78,8 @@ class KkumzAuthInterceptorTest {
     }
 
     @Test
-    @DisplayName("모더레이터 역할은 신고 심사 경로(/admin/moderation/**)에 접근 가능하나 일반 관리자 경로는 403 차단된다")
-    void moderatorCanAccessModerationRoutesOnly() throws Exception {
+    @DisplayName("모더레이터 역할은 신고 심사 경로 및 대시보드·프로젝트 조회에 접근 가능하나 일반 관리자 경로는 403 차단된다")
+    void moderatorCanAccessModerationAndAssignedReadRoutesOnly() throws Exception {
         String modToken = KkumzSystemService.issueSignedToken("moderator.kim", java.util.List.of("ROLE_MODERATOR"));
         when(systemService.isSessionRevoked(modToken, null)).thenReturn(false);
         when(systemService.isModeratorOrAdminUser("moderator.kim")).thenReturn(true);
@@ -89,6 +89,16 @@ class KkumzAuthInterceptorTest {
         modReq.addHeader("X-Access-Token", modToken);
         MockHttpServletResponse modRes = new MockHttpServletResponse();
         assertTrue(interceptor.preHandle(modReq, modRes, new Object()));
+
+        MockHttpServletRequest projReq = new MockHttpServletRequest("GET", "/api/v1/kkumz/admin/projects");
+        projReq.addHeader("X-Access-Token", modToken);
+        MockHttpServletResponse projRes = new MockHttpServletResponse();
+        assertTrue(interceptor.preHandle(projReq, projRes, new Object()));
+
+        MockHttpServletRequest dashReq = new MockHttpServletRequest("GET", "/api/v1/kkumz/admin/dashboard/summary");
+        dashReq.addHeader("X-Access-Token", modToken);
+        MockHttpServletResponse dashRes = new MockHttpServletResponse();
+        assertTrue(interceptor.preHandle(dashReq, dashRes, new Object()));
 
         MockHttpServletRequest adminReq = new MockHttpServletRequest("GET", "/api/v1/kkumz/admin/api-keys");
         adminReq.addHeader("X-Access-Token", modToken);

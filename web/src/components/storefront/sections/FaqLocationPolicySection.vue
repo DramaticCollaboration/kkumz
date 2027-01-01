@@ -160,7 +160,10 @@
             이용 수칙 및 배송 · 교환 · 환불 안내
           </strong>
           <ul class="space-y-2 text-xs list-disc pl-4" :style="{ color: 'var(--sf-ink-soft)' }">
-            <li v-for="(rule, rIdx) in policyRules" :key="rIdx">{{ rule }}</li>
+            <li v-for="(rule, rIdx) in normalizedPolicyRules" :key="rIdx">
+              <strong v-if="rule.title" class="font-bold mr-1" :style="{ color: 'var(--sf-ink)' }">{{ rule.title }}:</strong>
+              <span>{{ rule.desc }}</span>
+            </li>
           </ul>
         </div>
       </div>
@@ -180,11 +183,27 @@ import {
 const props = defineProps<{
   faqItems: Array<Record<string, any>>;
   locationGuide?: KkumzRecord | null;
-  policyRules: string[];
+  policyRules: Array<string | Record<string, any>>;
   downloadableDocs: Array<Record<string, any>>;
   copyOverrides: StorefrontCopyOverrides;
   theme: ResolvedThemeSpec;
 }>();
+
+const normalizedPolicyRules = computed<Array<{ title: string; desc: string }>>(() =>
+  (props.policyRules || [])
+    .map((item) => {
+      if (typeof item === 'string') {
+        return { title: '', desc: item.trim() };
+      }
+      if (item && typeof item === 'object') {
+        const title = String(item.title || item.label || '').trim();
+        const desc = String(item.desc || item.description || item.content || '').trim();
+        return { title, desc: desc || title };
+      }
+      return { title: '', desc: '' };
+    })
+    .filter((r) => Boolean(r.desc)),
+);
 
 const openIdx = ref<number>(0);
 

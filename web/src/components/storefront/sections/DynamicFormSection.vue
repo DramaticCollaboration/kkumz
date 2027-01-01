@@ -173,7 +173,7 @@
               class="px-2.5 py-0.5 text-[11px] font-bold text-white"
               :style="{ backgroundColor: theme.primaryColor, borderRadius: theme.radius }"
             >
-              {{ rec.positionRole }}
+              {{ formatPositionRoleLabel(rec.positionRole) }}
             </span>
             <span class="sf-mono text-[11px] font-semibold" :style="{ color: 'var(--sf-ink-muted)' }">
               모집 {{ rec.recruitedCount || 0 }} / {{ rec.headcount || 1 }}명
@@ -185,6 +185,17 @@
           <p class="text-xs leading-relaxed line-clamp-2" :style="{ color: 'var(--sf-ink-soft)' }">
             {{ rec.description }}
           </p>
+          <div v-if="siteSlug" class="pt-1 flex justify-end">
+            <button
+              type="button"
+              class="text-xs font-bold inline-flex items-center gap-1 hover:underline"
+              :style="{ color: theme.primaryColor }"
+              data-testid="sdui-recruit-apply-link"
+              @click="openRecruitLounge"
+            >
+              <span>팀빌딩 라운지에서 지원하기 →</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -194,17 +205,27 @@
 <script setup lang="ts">
 import type { KkumzEntity } from '@/types/kkumz';
 import { ref, computed, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import { formatPositionRoleLabel } from '@/api/kkumzApi';
 import type { ResolvedThemeSpec, StorefrontCopyOverrides } from '../storefrontTypes';
+
+const router = useRouter();
 
 const props = defineProps<{
   cmsForm?: KkumzEntity | null;
   recruits: Array<Record<string, any>>;
+  siteSlug?: string;
   prefillMessage?: string;
   submitting: boolean;
   formSubmitResult?: KkumzEntity | null;
   copyOverrides: StorefrontCopyOverrides;
   theme: ResolvedThemeSpec;
 }>();
+
+function openRecruitLounge() {
+  if (!props.siteSlug) return;
+  router.push({ name: 'ProjectLoungeView', params: { siteSlug: props.siteSlug } });
+}
 
 const emit = defineEmits<{
   (e: 'submit-form', payload: {

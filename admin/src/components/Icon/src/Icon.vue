@@ -1,10 +1,17 @@
 <template>
   <SvgIcon :size="size" :name="getSvgIcon" v-if="isSvgIcon" :class="[$attrs.class, 'anticon']" :spin="spin" />
+  <component
+    v-else-if="resolvedAntIcon"
+    :is="resolvedAntIcon"
+    :class="[$attrs.class, 'app-iconify anticon', spin && 'app-iconify-spin']"
+    :style="getWrapStyle"
+  />
   <span v-else ref="elRef" :class="[$attrs.class, 'app-iconify anticon', spin && 'app-iconify-spin']" :style="getWrapStyle"></span>
 </template>
 <script lang="ts">
-  import type { PropType } from 'vue';
+  import type { PropType, Component } from 'vue';
   import { defineComponent, ref, watch, onMounted, nextTick, unref, computed, CSSProperties } from 'vue';
+  import * as AntIcons from '@ant-design/icons-vue';
   import SvgIcon from './SvgIcon.vue';
   import Iconify from '@purge-icons/generated';
   import { isString } from '/@/utils/is';
@@ -16,7 +23,37 @@
     'ant-design:shield-filled': 'ant-design:safety-certificate-filled',
     'ant-design:gold-outline': 'ant-design:gold-outlined',
     'ant-design:interation-outlined': 'ant-design:interaction-outlined',
+    'ant-design:menu': 'ant-design:menu-outlined',
+    'eva:arrow-ios-downward-outline': 'ant-design:down-outlined',
+    'ion:bug-outline': 'ant-design:bug-outlined',
+    'ion:chevron-forward': 'ant-design:right-outlined',
+    'mdi-light:chevron-down': 'ant-design:down-outlined',
+    'ic:baseline-restart-alt': 'ant-design:reload-outlined',
+    'ic:round-compress': 'ant-design:compress-outlined',
+    'ic:round-expand': 'ant-design:expand-outlined',
   };
+
+  function toAntComponentName(kebabName: string): string {
+    return kebabName
+      .split(/[^a-zA-Z0-9]+/)
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join('');
+  }
+
+  function resolveBundledAntIcon(iconName: string): Component | null {
+    if (!iconName) return null;
+    const mapped = ICON_ALIAS_MAP[iconName] || iconName;
+    const rawSuffix = mapped.includes(':') ? mapped.slice(mapped.indexOf(':') + 1) : mapped;
+    const pascal = toAntComponentName(rawSuffix);
+    const registry = AntIcons as unknown as Record<string, Component>;
+    return (
+      registry[pascal] ||
+      registry[`${pascal}Outlined`] ||
+      registry.AppstoreOutlined ||
+      null
+    );
+  }
 
   function normalizeIconName(rawIcon: string): string {
     if (!rawIcon) return '';
@@ -60,9 +97,13 @@
       const isSvgIcon = computed(() => props.icon?.endsWith(SVG_END_WITH_FLAG));
       const getSvgIcon = computed(() => props.icon.replace(SVG_END_WITH_FLAG, ''));
       const getIconRef = computed(() => normalizeIconName(`${props.prefix ? props.prefix + ':' : ''}${props.icon}`));
+      const resolvedAntIcon = computed<Component | null>(() => {
+        if (unref(isSvgIcon)) return null;
+        return resolveBundledAntIcon(unref(getIconRef));
+      });
 
       const update = async () => {
-        if (unref(isSvgIcon)) return;
+        if (unref(isSvgIcon) || unref(resolvedAntIcon)) return;
 
         const el = unref(elRef);
         if (!el) return;
@@ -75,18 +116,9 @@
         if (!svg && icon.startsWith('ant-design:') && !/-(outlined|filled|twotone)$/.test(icon)) {
           svg = Iconify.renderSVG(`${icon}-outlined`, {});
         }
-        if (!svg && icon.startsWith('ant-design:')) {
-          svg = Iconify.renderSVG('ant-design:appstore-outlined', {});
-        }
         if (svg) {
           el.textContent = '';
           el.appendChild(svg);
-        } else {
-          const span = document.createElement('span');
-          span.className = 'iconify';
-          span.dataset.icon = icon;
-          el.textContent = '';
-          el.appendChild(span);
         }
       };
 
@@ -108,7 +140,7 @@
 
       onMounted(update);
 
-      return { elRef, getWrapStyle, isSvgIcon, getSvgIcon };
+      return { elRef, getWrapStyle, isSvgIcon, getSvgIcon, resolvedAntIcon };
     },
   });
 </script>

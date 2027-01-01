@@ -765,10 +765,8 @@ public class SyncServiceApiClient {
                 if (codeObj instanceof Number num && num.intValue() != 200) {
                     int apiCode = num.intValue();
                     String msg = String.valueOf(envelope.getOrDefault("message", serviceCode + " 오류"));
-                    if (apiCode >= 400 && apiCode < 500) {
-                        throw new com.empasy.sync.kkumz.common.RemoteBusinessException(apiCode, msg);
-                    }
-                    throw new IllegalStateException(serviceCode + " API returned error code " + apiCode + ": " + msg);
+                    int mappedStatus = (apiCode >= 400 && apiCode < 500) ? apiCode : 422;
+                    throw new com.empasy.sync.kkumz.common.RemoteBusinessException(mappedStatus, msg);
                 }
                 if (envelope.get("data") instanceof Map<?, ?> dataMap) {
                     return new LinkedHashMap<>((Map<String, Object>) dataMap);
@@ -779,7 +777,8 @@ public class SyncServiceApiClient {
                 return envelope;
             }
             recordCircuitFailure(serviceCode);
-            throw new IllegalStateException(serviceCode + " HTTP " + status + " from " + url);
+            String errMsg = String.valueOf(envelope.getOrDefault("message", serviceCode + " 원격 처리 오류 (HTTP " + status + ")"));
+            throw new com.empasy.sync.kkumz.common.RemoteBusinessException(502, errMsg);
         } catch (com.empasy.sync.kkumz.common.RemoteBusinessException rbe) {
             throw rbe;
         } catch (Exception e) {
@@ -831,10 +830,8 @@ public class SyncServiceApiClient {
                 if (codeObj instanceof Number num && num.intValue() != 200) {
                     int apiCode = num.intValue();
                     String msg = String.valueOf(envelope.getOrDefault("message", serviceCode + " 오류"));
-                    if (apiCode >= 400 && apiCode < 500) {
-                        throw new com.empasy.sync.kkumz.common.RemoteBusinessException(apiCode, msg);
-                    }
-                    throw new IllegalStateException(serviceCode + " API returned error code " + apiCode + ": " + msg);
+                    int mappedStatus = (apiCode >= 400 && apiCode < 500) ? apiCode : 422;
+                    throw new com.empasy.sync.kkumz.common.RemoteBusinessException(mappedStatus, msg);
                 }
                 if (envelope.get("data") instanceof Map<?, ?> dataMap) {
                     return new LinkedHashMap<>((Map<String, Object>) dataMap);
@@ -845,7 +842,8 @@ public class SyncServiceApiClient {
                 return envelope;
             }
             recordCircuitFailure(serviceCode);
-            throw new IllegalStateException(serviceCode + " HTTP " + status + " from " + url);
+            String errMsg = String.valueOf(envelope.getOrDefault("message", serviceCode + " 원격 처리 오류 (HTTP " + status + ")"));
+            throw new com.empasy.sync.kkumz.common.RemoteBusinessException(502, errMsg);
         } catch (com.empasy.sync.kkumz.common.RemoteBusinessException rbe) {
             throw rbe;
         } catch (Exception e) {

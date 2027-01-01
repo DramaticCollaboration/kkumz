@@ -2,6 +2,7 @@ package com.empasy.sync.kkumz.domain;
 
 import com.empasy.sync.core.security.CanonicalPathValidator;
 import com.empasy.sync.kkumz.domain.KkumzDTO.*;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -12,7 +13,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.multipart.MultipartFile;
@@ -25,7 +29,74 @@ import static com.empasy.sync.kkumz.domain.KkumzJsonAndTextUtils.*;
 @RequiredArgsConstructor
 class KkumzAssetSupport {
 
+    private static final Set<String> ALLOWED_UPLOAD_EXTENSIONS = Set.of(
+            "png", "jpg", "jpeg", "webp", "gif", "svg", "avif",
+            "pdf", "txt", "md", "csv", "json", "docx", "xlsx", "pptx",
+            "html", "htm", "css", "js", "zip"
+    );
+
+    private static final Set<String> FORBIDDEN_ARCHIVE_EXTENSIONS = Set.of(
+            "exe", "sh", "bat", "cmd", "com", "msi", "dll", "so", "dylib",
+            "ps1", "vbs", "jsp", "jspx", "php", "phtml", "asp", "aspx", "cgi", "jar", "class"
+    );
+
+    private static final int MAX_ZIP_ENTRY_COUNT = 500;
+
+    private static final java.util.regex.Pattern ZIP_SLIP_PATH_PATTERN =
+            java.util.regex.Pattern.compile("(^/|\\x00|:|(^|/)\\.\\.(/|$))");
+
     private final KkumzService root;
+
+    static void validateUploadExtension(String origName, String ext) {
+        String normalizedExt = ext != null ? ext.trim().toLowerCase(Locale.ROOT) : "";
+        if (normalizedExt.isEmpty() || !ALLOWED_UPLOAD_EXTENSIONS.contains(normalizedExt)) {
+            throw new IllegalArgumentException("보안 정책상 허용되지 않는 파일 형식입니다: " + (origName != null ? origName : normalizedExt));
+        }
+    }
+
+    static void validateUploadedZipArchive(byte[] bytes, String origName) {
+        if (bytes == null || bytes.length == 0) {
+            throw new IllegalArgumentException("업로드된 ZIP 압축 파일이 비어 있습니다: " + origName);
+        }
+        int entryCount = 0;
+        try (ZipInputStream zis = new ZipInputStream(new ByteArrayInputStream(bytes))) {
+            ZipEntry entry;
+            while ((entry = zis.getNextEntry()) != null) {
+                entryCount++;
+                if (entryCount > MAX_ZIP_ENTRY_COUNT) {
+                    throw new IllegalArgumentException("압축 파일 내 항목 수가 허용 한도(" + MAX_ZIP_ENTRY_COUNT + "개)를 초과했습니다.");
+                }
+                String entryName = entry.getName();
+                if (entryName == null || entryName.isBlank()) {
+                    continue;
+                }
+                String normalizedPath = entryName.replace('\\', '/');
+                if (ZIP_SLIP_PATH_PATTERN.matcher(normalizedPath).find()) {
+                    throw new IllegalArgumentException("허용되지 않는 경로 탐색(Zip-Slip) 항목이 포함된 압축 파일입니다: " + entryName);
+                }
+                if (!entry.isDirectory()) {
+                    String innerExt = extractExtension(normalizedPath);
+                    if (!innerExt.isEmpty() && FORBIDDEN_ARCHIVE_EXTENSIONS.contains(innerExt)) {
+                        throw new IllegalArgumentException("압축 파일 내에 실행 가능하거나 금지된 파일이 포함되어 있습니다: " + entryName);
+                    }
+                }
+                zis.closeEntry();
+            }
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (IOException e) {
+            throw new IllegalArgumentException("유효한 ZIP 압축 파일이 아닙니다: " + origName, e);
+        }
+    }
+
+    static byte[] sanitizeUploadedSvgBytes(byte[] rawBytes) {
+        if (rawBytes == null || rawBytes.length == 0) {
+            return rawBytes;
+        }
+        String rawSvg = new String(rawBytes, StandardCharsets.UTF_8);
+        String sanitized = sanitizeSvgMarkup(rawSvg);
+        return sanitized.getBytes(StandardCharsets.UTF_8);
+    }
 
     List<Map<String, Object>> listIdeaAssets(String ideaId) {
         root.accessMeta().assertIdeaReadable(ideaId);
@@ -116,6 +187,7 @@ class KkumzAssetSupport {
                     ? Paths.get(mf.getOriginalFilename()).getFileName().toString()
                     : "asset-" + sortSeq;
             String ext = extractExtension(origName);
+            validateUploadExtension(origName, ext);
             String mimeType = resolveMimeType(mf.getContentType(), ext);
             String assetId = "ast-" + UUID.randomUUID().toString().substring(0, 8);
             String storedName = ideaId + "-" + assetId + (ext.isEmpty() ? "" : "." + ext);
@@ -123,6 +195,11 @@ class KkumzAssetSupport {
             byte[] bytes;
             try {
                 bytes = mf.getBytes();
+                if ("zip".equalsIgnoreCase(ext)) {
+                    validateUploadedZipArchive(bytes, origName);
+                } else if ("svg".equalsIgnoreCase(ext)) {
+                    bytes = sanitizeUploadedSvgBytes(bytes);
+                }
                 KkumzObjectStorageAdapter storage = root.objectStorage();
                 if (storage != null) {
                     storage.store(uploadRoot, storedName, bytes, mimeType);
@@ -130,6 +207,8 @@ class KkumzAssetSupport {
                     Path targetPath = CanonicalPathValidator.resolveSafePath(uploadRoot, storedName);
                     Files.write(targetPath, bytes);
                 }
+            } catch (IllegalArgumentException e) {
+                throw e;
             } catch (IOException e) {
                 throw new IllegalStateException("파일 저장 중 오류가 발생했습니다 (" + origName + "): " + e.getMessage(), e);
             }
@@ -394,7 +473,7 @@ class KkumzAssetSupport {
         if ("svg".equalsIgnoreCase(ext) && bytes != null && bytes.length > 0) {
             String rawSvg = new String(bytes, StandardCharsets.UTF_8).trim();
             int svgIdx = rawSvg.indexOf("<svg");
-            svgCode = svgIdx >= 0 ? rawSvg.substring(svgIdx) : rawSvg;
+            svgCode = sanitizeSvgMarkup(svgIdx >= 0 ? rawSvg.substring(svgIdx) : rawSvg);
         } else {
             svgCode = "<svg viewBox=\"0 0 185 40\" xmlns=\"http://www.w3.org/2000/svg\">"
                     + "<image href=\"" + escapeXml(fileUrl) + "\" x=\"0\" y=\"0\" width=\"185\" height=\"40\" preserveAspectRatio=\"xMinYMid meet\"/>"
@@ -757,7 +836,12 @@ class KkumzAssetSupport {
 
     String buildConciergeQuestionWithContext(String question, String ideaId, Map<String, Object> runtime) {
         StringBuilder ctx = new StringBuilder();
-        List<Map<String, Object>> assets = listIdeaAssetsInternal(ideaId);
+        if (runtime != null) {
+            appendConciergeRuntimeContext(ctx, runtime);
+        }
+        List<Map<String, Object>> assets = ideaId != null && !ideaId.isBlank()
+                ? listIdeaAssetsInternal(ideaId)
+                : List.of();
         for (Map<String, Object> a : assets) {
             if (a.get("extractedText") != null && !String.valueOf(a.get("extractedText")).isBlank()) {
                 ctx.append("[참고문서 ").append(a.get("originalName")).append("] ")
@@ -767,7 +851,153 @@ class KkumzAssetSupport {
         if (ctx.isEmpty()) {
             return question;
         }
-        return question + "\n\n(참고 브랜드 자료:\n" + ctx.toString().trim() + ")";
+        String trimmedCtx = ctx.toString().trim();
+        if (trimmedCtx.length() > 4800) {
+            trimmedCtx = trimmedCtx.substring(0, 4800) + "...";
+        }
+        return question + "\n\n[실시간 브랜드·상품·운영 정보]\n" + trimmedCtx;
+    }
+
+    private static String mapStr(Map<?, ?> map, String key) {
+        if (map == null || key == null) {
+            return "";
+        }
+        Object v = map.get(key);
+        return v != null ? String.valueOf(v).trim() : "";
+    }
+
+    private static String mapStr(Map<?, ?> map, String primaryKey, String fallbackKey) {
+        String primary = mapStr(map, primaryKey);
+        return !primary.isEmpty() ? primary : mapStr(map, fallbackKey);
+    }
+
+    static void appendConciergeRuntimeContext(StringBuilder ctx, Map<String, Object> runtime) {
+        Object rawProducts = runtime.get("products");
+        if (rawProducts instanceof List<?> products && !products.isEmpty()) {
+            ctx.append("## 판매 상품 및 가격 목록 (총 ").append(products.size()).append("종)\n");
+            int limit = Math.min(products.size(), 12);
+            for (int i = 0; i < limit; i++) {
+                if (!(products.get(i) instanceof Map<?, ?> p)) {
+                    continue;
+                }
+                String name = mapStr(p, "name");
+                if (name.isEmpty()) {
+                    continue;
+                }
+                Object price = p.get("price");
+                Object promo = p.get("promotionPrice");
+                Object stock = p.get("stock");
+                String cat = mapStr(p, "productCategoryName");
+                String sub = mapStr(p, "subTitle");
+                ctx.append("- ").append(name);
+                if (!cat.isEmpty()) {
+                    ctx.append(" [").append(cat).append("]");
+                }
+                if (promo instanceof Number pn && pn.longValue() > 0 && price instanceof Number pr && pr.longValue() > pn.longValue()) {
+                    ctx.append(": 할인가 ").append(String.format("%,d", pn.longValue()))
+                            .append("원 (정가 ").append(String.format("%,d", pr.longValue())).append("원)");
+                } else if (price instanceof Number pr && pr.longValue() > 0) {
+                    ctx.append(": ").append(String.format("%,d", pr.longValue())).append("원");
+                }
+                if (stock instanceof Number st) {
+                    ctx.append(", 재고 ").append(st.longValue()).append("개");
+                }
+                if (!sub.isEmpty()) {
+                    ctx.append(" — ").append(sub.length() > 100 ? sub.substring(0, 100) : sub);
+                }
+                ctx.append("\n");
+            }
+        }
+
+        Object rawArticles = runtime.get("articles");
+        if (rawArticles instanceof List<?> articles && !articles.isEmpty()) {
+            ctx.append("## 브랜드 저널 및 안내 콘텐츠\n");
+            int limit = Math.min(articles.size(), 6);
+            for (int i = 0; i < limit; i++) {
+                if (!(articles.get(i) instanceof Map<?, ?> art)) {
+                    continue;
+                }
+                String title = mapStr(art, "title");
+                String summary = mapStr(art, "summary", "description");
+                if (!title.isEmpty()) {
+                    ctx.append("- ").append(title);
+                    if (!summary.isEmpty()) {
+                        ctx.append(": ").append(summary.length() > 120 ? summary.substring(0, 120) : summary);
+                    }
+                    ctx.append("\n");
+                }
+            }
+        }
+
+        if (runtime.get("featureBlocks") instanceof Map<?, ?> fb) {
+            if (fb.get("sessionTimetable") instanceof List<?> sessions && !sessions.isEmpty()) {
+                ctx.append("## 정규 세션·일정 안내\n");
+                for (Object o : sessions) {
+                    if (o instanceof Map<?, ?> s) {
+                        ctx.append("- ").append(mapStr(s, "day"))
+                                .append(" ").append(mapStr(s, "time"))
+                                .append(" ").append(mapStr(s, "title"))
+                                .append(" (장소: ").append(mapStr(s, "location"))
+                                .append(", 그룹: ").append(mapStr(s, "pace")).append(")\n");
+                    }
+                }
+            }
+            if (fb.get("subscriptionTiers") instanceof List<?> tiers && !tiers.isEmpty()) {
+                ctx.append("## 정기 구독 요금제\n");
+                for (Object o : tiers) {
+                    if (o instanceof Map<?, ?> t) {
+                        ctx.append("- ").append(mapStr(t, "name"))
+                                .append(": ").append(mapStr(t, "price"))
+                                .append(" (").append(mapStr(t, "cadence")).append(")\n");
+                    }
+                }
+            }
+            if (fb.get("pricingMatrix") instanceof Map<?, ?> pm && pm.get("rows") instanceof List<?> rows && !rows.isEmpty()) {
+                ctx.append("## 요금표 안내\n");
+                for (Object o : rows) {
+                    if (o instanceof Map<?, ?> r) {
+                        ctx.append("- ").append(mapStr(r, "item", "name"))
+                                .append(": ").append(mapStr(r, "weekday", "price"))
+                                .append(" / 주말 ").append(mapStr(r, "weekend")).append("\n");
+                    }
+                }
+            }
+            if (fb.get("faqItems") instanceof List<?> faqs && !faqs.isEmpty()) {
+                ctx.append("## 자주 묻는 질문(FAQ)\n");
+                int limit = Math.min(faqs.size(), 8);
+                for (int i = 0; i < limit; i++) {
+                    if (faqs.get(i) instanceof Map<?, ?> f) {
+                        String q = mapStr(f, "q", "question");
+                        String a = mapStr(f, "a", "answer");
+                        if (!q.isEmpty()) {
+                            ctx.append("- Q: ").append(q).append(" / A: ").append(a).append("\n");
+                        }
+                    }
+                }
+            }
+            if (fb.get("locationGuide") instanceof Map<?, ?> loc && !loc.isEmpty()) {
+                ctx.append("## 오시는 길 및 위치 안내\n");
+                if (loc.get("address") != null) {
+                    ctx.append("- 주소: ").append(loc.get("address")).append("\n");
+                }
+                if (loc.get("publicTransit") != null) {
+                    ctx.append("- 대중교통: ").append(loc.get("publicTransit")).append("\n");
+                }
+                if (loc.get("parking") != null) {
+                    ctx.append("- 주차: ").append(loc.get("parking")).append("\n");
+                }
+            }
+            if (fb.get("policyRules") instanceof List<?> policies && !policies.isEmpty()) {
+                ctx.append("## 배송·환불·이용 정책\n");
+                for (Object o : policies) {
+                    if (o instanceof Map<?, ?> p) {
+                        ctx.append("- ").append(mapStr(p, "title")).append(": ").append(mapStr(p, "desc")).append("\n");
+                    } else if (o != null && !String.valueOf(o).isBlank()) {
+                        ctx.append("- ").append(o).append("\n");
+                    }
+                }
+            }
+        }
     }
 
     private static final java.util.Set<String> VALID_AI_IMAGE_ASSET_TYPES = java.util.Set.of(

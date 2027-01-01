@@ -927,6 +927,18 @@ INSERT INTO kkumz_site_release (
       "showCmsArticles":true,
       "showCmsForm":true,
       "showPhotoGallery":true,
+      "customCmsForm":{
+        "formId":"form-seoul-run-guest",
+        "title":"게스트 런 & 정규 크루 참가 신청",
+        "description":"원하시는 정규 세션과 페이스 그룹을 선택해 주세요. 신청 완료 시 집결지 안내와 페이스 그룹 배정 알림을 발송해 드립니다.",
+        "submitText":"게스트 런 참가 신청하기",
+        "fields":[
+          {"key":"sessionDay","label":"희망 세션","type":"select","options":["화요일 20:00 반포 잠수교 7.5K 템포런","목요일 20:00 성수 서울숲 5K 리커버리런","토요일 07:00 여의도 12K 마라톤 LSD"]},
+          {"key":"paceGroup","label":"희망 페이스 그룹","type":"select","options":["530 그룹 (분당 5분 30초)","600 그룹 (분당 6분 00초)","630 입문 그룹 (분당 6분 30초)","700 리커버리 그룹"]},
+          {"key":"joinCategory","label":"참여 유형","type":"select","options":["첫 게스트 런 체험","재방문 게스트","정규 크루원 지원"]},
+          {"key":"bagDrop","label":"짐보관 이용 여부","type":"select","options":["짐보관 이용","짐보관 불필요"]}
+        ]
+      },
       "customBadge":"매주 화·목 20:00 정규 세션 · 게스트 오픈 런",
       "sectionOrder":["SESSION_TIMETABLE","EDITORIAL_FEED","SPACE_TOUR_GALLERY","REVIEWS_POLL","DYNAMIC_FORM","FAQ_LOCATION"],
       "copyOverrides":{

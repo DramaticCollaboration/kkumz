@@ -93,11 +93,18 @@
                 <span class="type-tag">{{ formatSiteTypeLabel(idea.siteType) }}</span>
                 <span class="owner-tag whitespace-nowrap shrink-0">{{ idea.isOwner ? '소유자' : '협업 팀원' }}</span>
                 <span
-                  v-if="isIdeaPublished(idea)"
+                  v-if="resolvePublishState(idea) === 'PUBLIC'"
                   class="publish-badge published"
                   data-testid="ws-badge-published"
                 >
                   배포 완료 · 전체 공개
+                </span>
+                <span
+                  v-else-if="resolvePublishState(idea) === 'UNLISTED'"
+                  class="publish-badge unlisted"
+                  data-testid="ws-badge-unlisted"
+                >
+                  배포 완료 · 일부 공개
                 </span>
                 <span
                   v-else
@@ -170,10 +177,19 @@
                 v-if="resolveIdeaSiteSlug(idea)"
                 type="button"
                 class="btn-live"
+                data-testid="ws-btn-copy-link"
+                @click="copyLiveSiteUrl(resolveIdeaSiteSlug(idea))"
+              >
+                {{ copiedSlug === resolveIdeaSiteSlug(idea) ? '링크 복사됨' : '링크 복사' }}
+              </button>
+              <button
+                v-if="resolveIdeaSiteSlug(idea)"
+                type="button"
+                class="btn-live"
                 data-testid="ws-btn-form-inbox"
                 @click="openFormSubmissions(resolveIdeaSiteSlug(idea), String(idea.selectedBrandName || idea.title || ''))"
               >
-                문의 접수함
+                문의 접수함{{ Number(resolveSiteMetric(idea)?.monthlyFormCount || 0) > 0 ? ` (${resolveSiteMetric(idea)?.monthlyFormCount})` : '' }}
               </button>
               <button
                 v-if="resolveIdeaSiteSlug(idea)"
@@ -198,7 +214,7 @@
             <div class="applicant-info">
               <div class="applicant-head">
                 <strong>{{ app.displayName || app.username }}</strong>
-                <span class="role-pill">{{ app.positionRole || app.memberRole || '협업 멤버' }}</span>
+                <span class="role-pill">{{ formatPositionRoleLabel(app.positionRole || app.memberRole) }}</span>
                 <span class="site-pill">{{ app.siteName }}</span>
               </div>
               <p class="applicant-pitch">{{ app.applicationMessage || '프로젝트 합류를 신청했습니다.' }}</p>
@@ -303,6 +319,7 @@ import {
   isAuthenticated,
   openAuthModal,
   formatSiteTypeLabel,
+  formatPositionRoleLabel,
 } from '@/api/kkumzApi';
 
 const router = useRouter();
@@ -315,6 +332,7 @@ const processingApplicantId = ref('');
 const workspaceNotice = ref('');
 const workspaceNoticeType = ref<'success' | 'error'>('success');
 const openingSsoSlug = ref('');
+const copiedSlug = ref('');
 const ssoErrorMessage = ref('');
 const inboxModalOpen = ref(false);
 const inboxSiteTitle = ref('');
@@ -373,6 +391,24 @@ function openLiveSiteInNewTab(slug: string) {
   window.open(url, '_blank', 'noopener,noreferrer');
 }
 
+async function copyLiveSiteUrl(slug: string) {
+  if (!slug) return;
+  const rel = router.resolve({ name: 'LiveSiteRendererView', params: { siteSlug: slug } }).href;
+  const fullUrl = `${window.location.origin}${rel}`;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(fullUrl);
+    }
+    copiedSlug.value = slug;
+    setTimeout(() => {
+      if (copiedSlug.value === slug) copiedSlug.value = '';
+    }, 2000);
+  } catch {
+    workspaceNoticeType.value = 'success';
+    workspaceNotice.value = `공유 링크: ${fullUrl}`;
+  }
+}
+
 function resolveIdeaSite(idea: KkumzEntity): KkumzEntity | null {
   if (!idea) return null;
   if (idea.site && idea.site.siteSlug) return idea.site;
@@ -387,24 +423,29 @@ function resolveIdeaSiteSlug(idea: KkumzEntity): string {
   return site?.siteSlug || idea?.selectedSiteSlug || '';
 }
 
-function isIdeaPublished(idea: KkumzEntity): boolean {
+function resolvePublishState(idea: KkumzEntity): 'PUBLIC' | 'UNLISTED' | 'DRAFT' {
   const site = resolveIdeaSite(idea);
-  if (site) {
-    if (typeof site.isPublished === 'boolean') {
-      return site.isPublished;
-    }
-    return (
-      String(site.status || '').toUpperCase() === 'ACTIVE' &&
-      String(site.visibility || '').toUpperCase() === 'PUBLIC' &&
-      site.publishedVersion !== null &&
-      site.publishedVersion !== undefined &&
-      Number(site.publishedVersion) > 0
-    );
+  const vis = String(site?.visibility || idea?.visibility || '').toUpperCase();
+  const hasPublishedVer =
+    site &&
+    String(site.status || '').toUpperCase() === 'ACTIVE' &&
+    site.publishedVersion !== null &&
+    site.publishedVersion !== undefined &&
+    Number(site.publishedVersion) > 0;
+  if (hasPublishedVer || Boolean(site?.isPublished)) {
+    if (vis === 'UNLISTED') return 'UNLISTED';
+    if (vis === 'PRIVATE') return 'DRAFT';
+    return 'PUBLIC';
   }
-  return (
-    String(idea?.status || '').toUpperCase() === 'PUBLISHED' &&
-    String(idea?.visibility || '').toUpperCase() === 'PUBLIC'
-  );
+  if (String(idea?.status || '').toUpperCase() === 'PUBLISHED') {
+    if (vis === 'UNLISTED') return 'UNLISTED';
+    if (vis === 'PUBLIC') return 'PUBLIC';
+  }
+  return 'DRAFT';
+}
+
+function isIdeaPublished(idea: KkumzEntity): boolean {
+  return resolvePublishState(idea) !== 'DRAFT';
 }
 
 const publishedSitesCount = computed(
@@ -770,6 +811,10 @@ onMounted(() => {
 .publish-badge.published {
   background: #dcfce7;
   color: #166534;
+}
+.publish-badge.unlisted {
+  background: #e0e7ff;
+  color: #3730a3;
 }
 .kpi-sub {
   font-size: 13px;

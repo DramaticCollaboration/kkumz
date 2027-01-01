@@ -1,5 +1,5 @@
 <template>
-  <div class="px-3 flex items-center cursor-pointer" @click="togglePopover">
+  <div v-if="canViewBuilds" class="px-3 flex items-center cursor-pointer" @click="togglePopover">
     <a-popover v-model:open="visible" :title="t('appUi.k3f192e3b')" trigger="click" placement="bottomRight">
       <template #content>
         <div class="w-80 p-2">
@@ -33,10 +33,26 @@
 </template>
 
 <script setup lang="ts">
-  import { ref, computed, onMounted, onUnmounted } from 'vue';
+  import { ref, computed } from 'vue';
   import { Icon } from '/@/components/Icon';
   import { usePolling } from '/@/hooks/web/usePolling';
-  // import { getBackgroundTasks } from '/@/api/sys/task'; // 가정된 API
+  import { usePermissionStore } from '/@/store/modules/permission';
+  import { defHttp } from '/@/utils/http/axios';
+  import { useI18n } from '/@/hooks/web/useI18n';
+
+  const { t } = useI18n();
+  const permissionStore = usePermissionStore();
+
+  const canViewBuilds = computed(() => {
+    const menus = permissionStore.getBackMenuList || [];
+    const checkList = (items: any[]): boolean =>
+      items.some(
+        (m) =>
+          String(m?.path || '').includes('/deployment/builds') ||
+          (Array.isArray(m?.children) && checkList(m.children)),
+      );
+    return checkList(menus);
+  });
 
   const visible = ref(false);
   const tasks = ref<any[]>([]);
@@ -49,12 +65,12 @@
     visible.value = !visible.value;
   };
 
-  import { defHttp } from '/@/utils/http/axios';
-  import { useI18n } from '/@/hooks/web/useI18n';
-  const { t } = useI18n();
-
   // 백그라운드 활성 태스크 주기적 갱신
   const fetchTasks = async () => {
+    if (!canViewBuilds.value) {
+      tasks.value = [];
+      return;
+    }
     try {
       const res = await defHttp.get<any>({ url: '/api/v1/kkumz/admin/builds' }, { isPolling: true, errorMessageMode: 'none' });
       const records = Array.isArray(res) ? res : (res?.records || []);

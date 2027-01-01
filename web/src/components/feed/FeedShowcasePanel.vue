@@ -190,7 +190,10 @@
       <article v-for="item in feedItems" :key="item.id" class="showcase-card">
         <div
           class="card-banner cursor-pointer"
-          :class="{ 'is-dark-banner': isDarkColor(item.designTokens?.surface) }"
+          :class="{
+            'is-dark-banner': isDarkColor(item.designTokens?.surface) || Boolean(item.heroBannerImage),
+            'has-hero-thumb': Boolean(item.heroBannerImage),
+          }"
           :style="{
             background: item.designTokens?.surface || '#f8fafc',
             borderBottomColor: isDarkColor(item.designTokens?.surface)
@@ -200,6 +203,14 @@
           title="라이브 사이트 열기"
           @click="openLiveSite(item)"
         >
+          <img
+            v-if="item.heroBannerImage"
+            :src="item.heroBannerImage"
+            :alt="item.siteName"
+            class="banner-hero-bg"
+            loading="eager"
+          />
+          <div v-if="item.heroBannerImage" class="banner-hero-scrim"></div>
           <div class="banner-top">
             <div class="badge-row">
               <span class="type-pill" :class="item.siteType?.toLowerCase()">
@@ -215,9 +226,15 @@
                 추천 쇼케이스
               </span>
             </div>
-            <span class="deploy-pill">
-              {{ formatDeployModeLabel(item.deployMode) }}
-            </span>
+            <div class="capability-pills">
+              <span
+                v-for="cap in resolveVisitorCapabilities(item)"
+                :key="cap"
+                class="deploy-pill"
+              >
+                {{ cap }}
+              </span>
+            </div>
           </div>
           <div
             class="logo-preview rounded-xl px-3 py-1.5 inline-flex items-center border"
@@ -344,9 +361,26 @@ import {
   isAuthenticated,
   openAuthModal,
   formatSiteTypeLabel,
-  formatDeployModeLabel,
   formatPositionRoleLabel,
 } from '@/api/kkumzApi';
+
+const featureLabelMap = ref<Record<string, string>>({});
+
+function resolveVisitorCapabilities(item: KkumzEntity): string[] {
+  const features = Array.isArray(item?.enabledFeatures) ? item.enabledFeatures : [];
+  const labels: string[] = [];
+  for (const code of features) {
+    const label = featureLabelMap.value[String(code)];
+    if (label && !labels.includes(label)) {
+      labels.push(label);
+    }
+    if (labels.length >= 2) break;
+  }
+  if (labels.length === 0) {
+    return [formatSiteTypeLabel(item?.siteType)];
+  }
+  return labels;
+}
 
 const router = useRouter();
 
@@ -386,6 +420,16 @@ async function loadStudioPresets() {
   try {
     const meta = await kkumzApi.getStudioMetadata();
     presetKeywords.value = meta?.starterPresets || [];
+    const catalog = Array.isArray(meta?.featureCatalog) ? meta.featureCatalog : [];
+    const nextMap: Record<string, string> = {};
+    for (const entry of catalog) {
+      const code = String(entry?.featureCode || '').trim();
+      const name = String(entry?.title || entry?.featureName || '').trim();
+      if (code && name) {
+        nextMap[code] = name;
+      }
+    }
+    featureLabelMap.value = nextMap;
   } catch {
     presetKeywords.value = [];
   }
@@ -1152,14 +1196,47 @@ onMounted(() => {
   padding: 20px 24px;
   border-bottom: 1px solid #e2e8f0;
   position: relative;
+  overflow: hidden;
+}
+.card-banner.has-hero-thumb {
+  min-height: 156px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.banner-hero-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 0;
+  transition: transform 0.35s ease;
+}
+.showcase-card:hover .banner-hero-bg {
+  transform: scale(1.03);
+}
+.banner-hero-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: linear-gradient(180deg, rgba(15, 23, 42, 0.52) 0%, rgba(15, 23, 42, 0.18) 52%, rgba(15, 23, 42, 0.58) 100%);
 }
 .banner-top {
+  position: relative;
+  z-index: 2;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 14px;
+}
+.capability-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
 }
 .badge-row {
   display: flex;
@@ -1224,9 +1301,12 @@ onMounted(() => {
   border-color: rgba(255, 255, 255, 0.24);
 }
 .logo-preview {
+  position: relative;
+  z-index: 2;
   height: 44px;
-  display: flex;
+  display: inline-flex;
   align-items: center;
+  align-self: flex-start;
 }
 .logo-preview :deep(svg) {
   height: 42px;

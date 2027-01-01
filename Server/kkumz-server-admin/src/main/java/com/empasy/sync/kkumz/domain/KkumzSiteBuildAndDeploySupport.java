@@ -635,6 +635,29 @@ class KkumzSiteBuildAndDeploySupport {
         return getWebIdeFiles(siteSlug);
     }
 
+    private static final String BUILD_FIX_SCRIPT_OPEN_TOKEN = "[[KKUMZ_SCRIPT_OPEN]]";
+    private static final String BUILD_FIX_SCRIPT_CLOSE_TOKEN = "[[KKUMZ_SCRIPT_CLOSE]]";
+    private static final java.util.regex.Pattern SCRIPT_OPEN_TAG_PATTERN =
+            java.util.regex.Pattern.compile("(?i)<\\s*script\\b");
+    private static final java.util.regex.Pattern SCRIPT_CLOSE_TAG_PATTERN =
+            java.util.regex.Pattern.compile("(?i)</\\s*script\\s*>");
+
+    static String maskScriptTagsForBuildFix(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return raw;
+        }
+        String masked = SCRIPT_OPEN_TAG_PATTERN.matcher(raw).replaceAll(BUILD_FIX_SCRIPT_OPEN_TOKEN);
+        return SCRIPT_CLOSE_TAG_PATTERN.matcher(masked).replaceAll(BUILD_FIX_SCRIPT_CLOSE_TOKEN);
+    }
+
+    static String restoreScriptTagsFromBuildFix(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return raw;
+        }
+        return raw.replace(BUILD_FIX_SCRIPT_OPEN_TOKEN, "<script")
+                .replace(BUILD_FIX_SCRIPT_CLOSE_TOKEN, "</script>");
+    }
+
     Map<String, Object> aiFixBuildError(String siteIdOrSlug, FixBuildRequest req) {
         root.accessMeta().assertSiteEditable(siteIdOrSlug);
         long startNs = System.nanoTime();
@@ -663,13 +686,18 @@ class KkumzSiteBuildAndDeploySupport {
                 : String.valueOf(latestRel.getOrDefault("buildLog", ""));
 
         String repairedJson = root.ensureAiGateway().executeStagePrompt("BUILD_FIX", Map.of(
-                "buildLog", prevBuildLog,
-                "filesJson", currentFilesJson
+                "buildLog", maskScriptTagsForBuildFix(prevBuildLog),
+                "filesJson", maskScriptTagsForBuildFix(currentFilesJson)
         ));
 
         List<Map<String, Object>> repairedFiles = parseAiJsonArray(repairedJson, "BUILD_FIX");
         if (repairedFiles.isEmpty()) {
             throw new IllegalStateException("AI 빌드 오류 패치 결과 파일 목록이 비어 있습니다.");
+        }
+        for (Map<String, Object> file : repairedFiles) {
+            if (file.get("content") instanceof String rawContent) {
+                file.put("content", restoreScriptTagsFromBuildFix(rawContent));
+            }
         }
 
         String prevDeployMode = latestRel.get("deployMode") != null
@@ -1676,6 +1704,13 @@ class KkumzSiteBuildAndDeploySupport {
     private static final java.util.regex.Pattern VALID_DOMAIN_PATTERN =
             java.util.regex.Pattern.compile("^(?=.{4,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+[a-zA-Z]{2,63}$");
 
+    private static final java.util.regex.Pattern MANAGED_WILDCARD_DOMAIN_PATTERN =
+            java.util.regex.Pattern.compile("^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.kkumz\\.io$");
+
+    static boolean isManagedWildcardDomain(String domain) {
+        return domain != null && MANAGED_WILDCARD_DOMAIN_PATTERN.matcher(domain.trim().toLowerCase(Locale.ROOT)).matches();
+    }
+
     Map<String, Object> verifyCustomDomain(String siteIdOrSlug, VerifyCustomDomainRequest req) {
         root.accessMeta().assertSiteEditable(siteIdOrSlug);
         Map<String, Object> site = root.accessMeta().findSiteByIdOrSlug(siteIdOrSlug);
@@ -1703,7 +1738,7 @@ class KkumzSiteBuildAndDeploySupport {
         String resolvedAddress = "";
         String verifyMessage;
 
-        if (rawDomain.endsWith(".kkumz.io") || rawDomain.endsWith(".empasy.io")) {
+        if (isManagedWildcardDomain(rawDomain)) {
             verified = true;
             resolvedAddress = cnameTarget;
             verifyMessage = "관리형 서브도메인 DNS 및 와일드카드 SSL 인증서가 정상 확인되었습니다.";

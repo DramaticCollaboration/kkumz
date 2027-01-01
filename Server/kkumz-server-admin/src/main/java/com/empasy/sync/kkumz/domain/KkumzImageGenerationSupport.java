@@ -69,8 +69,13 @@ class KkumzImageGenerationSupport {
         Path uploadRoot = root.assets().resolveUploadDir();
         try {
             Files.createDirectories(uploadRoot);
-            Path targetPath = CanonicalPathValidator.resolveSafePath(uploadRoot, storedName);
-            Files.write(targetPath, generated.getBytes());
+            KkumzObjectStorageAdapter storage = root.objectStorage();
+            if (storage != null) {
+                storage.store(uploadRoot, storedName, generated.getBytes(), generated.getMimeType());
+            } else {
+                Path targetPath = CanonicalPathValidator.resolveSafePath(uploadRoot, storedName);
+                Files.write(targetPath, generated.getBytes());
+            }
         } catch (IOException e) {
             throw new IllegalStateException("AI 생성 이미지 파일 저장 실패: " + e.getMessage(), e);
         }

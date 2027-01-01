@@ -320,10 +320,17 @@ class KkumzKpiAndExtensibilityTest {
         when(jdbcTemplate.queryForList(contains("ORDER BY CASE WHEN member_role = 'OWNER'"), eq("site-rbac-1")))
                 .thenReturn(List.of(existingMember));
 
-        service.updateTeamMemberStatus(
+        SecurityException ownerEscalation = assertThrows(SecurityException.class, () -> service.updateTeamMemberStatus(
                 "site-rbac-1",
                 "tmem-1",
                 UpdateMemberStatusRequest.builder().status("ACTIVE").memberRole("OWNER").build()
+        ));
+        assertTrue(ownerEscalation.getMessage().startsWith("[403]"));
+
+        service.updateTeamMemberStatus(
+                "site-rbac-1",
+                "tmem-1",
+                UpdateMemberStatusRequest.builder().status("ACTIVE").memberRole("EDITOR").build()
         );
         verify(jdbcTemplate).update(contains("UPDATE kkumz_team_member SET status = ?, member_role = ?"),
                 eq("ACTIVE"), eq("EDITOR"), eq("tmem-1"));

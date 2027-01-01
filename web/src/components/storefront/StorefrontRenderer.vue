@@ -217,6 +217,7 @@
             <DynamicFormSection
               :cms-form="cmsForm"
               :recruits="recruits"
+              :site-slug="String(runtime.siteSlug || '')"
               :prefill-message="formPrefillMessage"
               :submitting="Boolean(submittingForm)"
               :form-submit-result="formSubmitResult"
@@ -571,7 +572,21 @@ const cmsForm = computed<Record<string, any> | null>(() => {
   if (layoutSchema.value?.customCmsForm) return layoutSchema.value.customCmsForm;
   if (props.runtime?.cmsForm) return props.runtime.cmsForm;
   const forms = props.runtime?.cms?.forms;
-  return Array.isArray(forms) && forms.length > 0 ? forms[0] : null;
+  if (Array.isArray(forms) && forms.length > 0) return forms[0];
+  const rawOrder = Array.isArray(layoutSchema.value?.sectionOrder) ? layoutSchema.value.sectionOrder : [];
+  const wantsForm =
+    showCmsForm.value &&
+    (rawOrder.includes('DYNAMIC_FORM') || Boolean(layoutSchema.value?.showCmsForm));
+  if (wantsForm) {
+    return {
+      formId: 'native-inquiry',
+      title: copyOverrides.value.navFormLabel || `${brandName.value} 온라인 문의·예약`,
+      description: `${brandName.value} 이용 안내, 예약, 제휴 문의를 남겨주시면 빠르게 확인 후 연락드립니다.`,
+      submitText: '온라인 신청서 제출하기',
+      fields: [],
+    };
+  }
+  return null;
 });
 
 const recruits = computed<Array<Record<string, any>>>(() => {
@@ -636,7 +651,7 @@ const faqItems = computed<Array<Record<string, any>>>(() =>
 const locationGuide = computed<Record<string, any> | null>(
   () => featureBlocks.value?.locationGuide || null,
 );
-const policyRules = computed<string[]>(() =>
+const policyRules = computed<Array<string | Record<string, any>>>(() =>
   Array.isArray(featureBlocks.value?.policyRules) ? featureBlocks.value.policyRules : [],
 );
 

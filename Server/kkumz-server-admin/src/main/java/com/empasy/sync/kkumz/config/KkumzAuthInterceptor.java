@@ -54,6 +54,11 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
             "/api/v1/kkumz/admin/"
     );
 
+    private static final Set<String> MODERATOR_READ_EXACT_PATHS = Set.of(
+            "/api/v1/kkumz/admin/dashboard/summary",
+            "/api/v1/kkumz/admin/projects"
+    );
+
     private static final Set<String> SELF_AUTH_SYS_PATHS = Set.of(
             "/api/v1/kkumz/sys/user/getUserInfo",
             "/api/v1/kkumz/sys/user/locale",
@@ -94,8 +99,8 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
             return false;
         }
 
-        // [SECURITY_BOUNDARY_ALLOWLIST] Deterministic RBAC boundary permitting ROLE_MODERATOR or ADMIN on moderation endpoints
-        if (uri != null && uri.startsWith("/api/v1/kkumz/admin/moderation/")) {
+        // [SECURITY_BOUNDARY_ALLOWLIST] Deterministic RBAC boundary permitting ROLE_MODERATOR or ADMIN on moderation and assigned read views
+        if (isModeratorAccessibleEndpoint(uri, method)) {
             if (!systemService.isModeratorOrAdminUser(verifiedUser)) {
                 log.warn("심사자/관리자 권한 없는 접근 차단 (403): user={}, method={}, uri={}", verifiedUser, method, uri);
                 writeError(response, HttpServletResponse.SC_FORBIDDEN, 403, "심사자 또는 관리자 권한이 필요한 요청입니다.");
@@ -168,6 +173,16 @@ public class KkumzAuthInterceptor implements HandlerInterceptor {
             return true;
         }
         return false;
+    }
+
+    private boolean isModeratorAccessibleEndpoint(String uri, String method) {
+        if (uri == null) {
+            return false;
+        }
+        if (uri.startsWith("/api/v1/kkumz/admin/moderation/")) {
+            return true;
+        }
+        return isReadMethod(method) && MODERATOR_READ_EXACT_PATHS.contains(uri);
     }
 
     private boolean requiresAdminRole(String uri) {

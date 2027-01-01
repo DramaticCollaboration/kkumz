@@ -162,9 +162,9 @@
               :stroke-color="item.met ? '#10b981' : '#f59e0b'"
               size="small"
             />
-            <div class="text-[11px] text-slate-500 flex items-center justify-between gap-2">
+            <div class="text-[11px] text-slate-500 flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 min-w-0">
               <span class="whitespace-nowrap">목표 {{ item.targetLabel }}</span>
-              <span class="text-slate-400 whitespace-nowrap">{{ item.subText }}</span>
+              <span class="text-slate-400 truncate max-w-full" :title="item.subText">{{ item.subText }}</span>
             </div>
           </div>
         </div>

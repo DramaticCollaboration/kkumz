@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import static com.empasy.sync.kkumz.domain.KkumzJsonAndTextUtils.*;
 
 /**
@@ -681,8 +682,14 @@ class KkumzStorefrontRuntimeSupport {
                 applicant + "님이 참가/예약 신청서를 제출했습니다.",
                 "/s/" + resolvedSlug
         );
+        Integer totalSubmissions = root.jdbcTemplate().queryForObject(
+                "SELECT COUNT(*) FROM kkumz_form_submission WHERE site_id = ?",
+                Integer.class,
+                siteId
+        );
         apiResult.put("applicantName", applicant);
         apiResult.put("submittedData", payload);
+        apiResult.putIfAbsent("totalSubmissions", totalSubmissions != null ? totalSubmissions : 1);
         apiResult.putIfAbsent("status", "RECEIVED");
         apiResult.putIfAbsent("submittedAt", Timestamp.from(Instant.now()));
         return apiResult;
@@ -732,27 +739,33 @@ class KkumzStorefrontRuntimeSupport {
                 "SELECT COUNT(*) FROM kkumz_poll_vote WHERE site_id = ? AND poll_key = ? AND voter_fingerprint = ?",
                 Integer.class, siteId, pollKey, voterHash
         );
-        if (existingVote == null || existingVote == 0) {
+        boolean alreadyVoted = existingVote != null && existingVote > 0;
+        if (!alreadyVoted) {
             String voteId = "pvote-" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 14);
             String resolvedSlug = String.valueOf(site.get("siteSlug"));
-            root.jdbcTemplate().update("""
-                    INSERT INTO kkumz_poll_vote (id, site_id, site_slug, poll_key, option_index, option_label, voter_fingerprint, voted_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-                    """,
-                    voteId,
-                    siteId,
-                    resolvedSlug,
-                    pollKey,
-                    req.getOptionIndex(),
-                    req.getOptionLabel() != null ? req.getOptionLabel().trim() : ("옵션 " + (req.getOptionIndex() + 1)),
-                    voterHash
-            );
+            try {
+                root.jdbcTemplate().update("""
+                        INSERT INTO kkumz_poll_vote (id, site_id, site_slug, poll_key, option_index, option_label, voter_fingerprint, voted_at)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+                        """,
+                        voteId,
+                        siteId,
+                        resolvedSlug,
+                        pollKey,
+                        req.getOptionIndex(),
+                        req.getOptionLabel() != null ? req.getOptionLabel().trim() : ("옵션 " + (req.getOptionIndex() + 1)),
+                        voterHash
+                );
+            } catch (DataIntegrityViolationException dupEx) {
+                log.debug("[KkumzRuntime] 동시 중복 투표 감지(멱등 처리): siteId={}, pollKey={}", siteId, pollKey);
+                alreadyVoted = true;
+            }
         }
         Map<String, Object> tallies = loadPollResults(siteId);
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("siteSlug", site.get("siteSlug"));
         res.put("pollKey", pollKey);
-        res.put("alreadyVoted", existingVote != null && existingVote > 0);
+        res.put("alreadyVoted", alreadyVoted);
         res.put("results", tallies.getOrDefault(pollKey, Map.of("totalVotes", 0, "counts", Map.of())));
         return res;
     }

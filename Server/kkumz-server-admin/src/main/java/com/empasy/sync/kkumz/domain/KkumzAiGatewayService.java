@@ -772,7 +772,7 @@ public class KkumzAiGatewayService {
                 }
                 throw new LlmGatewayException("LLM 게이트웨이 응답에 유효한 choices가 없습니다.");
             }
-            throw new LlmGatewayException("LLM 게이트웨이 호출 실패 (HTTP " + response.statusCode() + "): " + response.body());
+            throw new LlmGatewayException(response.statusCode(), "LLM 게이트웨이 호출 실패 (HTTP " + response.statusCode() + "): " + response.body());
         } catch (IllegalStateException | IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
@@ -784,6 +784,8 @@ public class KkumzAiGatewayService {
     public String dispatchMessages(List<Msg> messages, String modelName, double temperature) {
         return dispatchMessages(messages, modelName, temperature, resolveDefaultTimeout(), null);
     }
+
+    private static final Pattern HTTP_400_STATUS_PATTERN = Pattern.compile("\\bHTTP\\s+400\\b");
 
     public String dispatchMessages(
             List<Msg> messages,
@@ -806,8 +808,17 @@ public class KkumzAiGatewayService {
             if (safeModel != null && !safeModel.isBlank()) {
                 optBuilder.additionalBodyParams(Map.of("model", safeModel));
             }
-            ChatResponse response = registeredModel.stream(messages, List.of(), optBuilder.build())
-                    .blockLast(effectiveTimeout);
+            ChatResponse response;
+            try {
+                response = registeredModel.stream(messages, List.of(), optBuilder.build())
+                        .blockLast(effectiveTimeout);
+            } catch (Exception modelEx) {
+                String errMsg = modelEx.getMessage() != null ? modelEx.getMessage() : "";
+                if (HTTP_400_STATUS_PATTERN.matcher(errMsg).find()) {
+                    throw new LlmGatewayException(400, errMsg, modelEx);
+                }
+                throw new LlmGatewayException(errMsg.isBlank() ? "AgentScope LLM 모델 호출 실패" : errMsg, modelEx);
+            }
             if (response != null && response.getContent() != null) {
                 StringBuilder sb = new StringBuilder();
                 for (ContentBlock block : response.getContent()) {
@@ -888,7 +899,7 @@ public class KkumzAiGatewayService {
                 }
                 throw new LlmGatewayException("LLM 게이트웨이 응답에 유효한 choices 콘텐츠가 없습니다.");
             }
-            throw new LlmGatewayException("LLM 게이트웨이 호출 실패 (HTTP " + response.statusCode() + "): " + response.body());
+            throw new LlmGatewayException(response.statusCode(), "LLM 게이트웨이 호출 실패 (HTTP " + response.statusCode() + "): " + response.body());
         } catch (IllegalStateException | IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {

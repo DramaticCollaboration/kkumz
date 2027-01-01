@@ -17,7 +17,7 @@
       :alt="alt || brandName || ''"
       :loading="eager ? 'eager' : 'lazy'"
       :fetchpriority="eager ? 'high' : 'auto'"
-      decoding="async"
+      decoding="sync"
       class="relative z-10 w-full h-full object-cover"
       :class="[imgClass]"
       @load="onLoad"
@@ -75,7 +75,7 @@ const props = withDefaults(
     primaryColor: '#14532d',
     secondaryColor: '#0f172a',
     isDark: false,
-    eager: false,
+    eager: true,
     containerClass: '',
     imgClass: '',
   },
@@ -88,14 +88,9 @@ const loaded = ref(false);
 function syncLoadedState() {
   const el = imgRef.value;
   if (!el || !props.src) return;
-  if (el.complete) {
-    if (el.naturalWidth > 0) {
-      loaded.value = true;
-      hasError.value = false;
-    } else {
-      hasError.value = true;
-      loaded.value = true;
-    }
+  if (el.complete && el.naturalWidth > 0) {
+    loaded.value = true;
+    hasError.value = false;
   }
 }
 

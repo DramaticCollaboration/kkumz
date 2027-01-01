@@ -130,14 +130,61 @@ class KkumzCommunityAndAdminSupport {
             Map<String, List<Map<String, Object>>> recruitsBySite = batchLoadRecruitsBySiteIds(publishedSiteIds);
             Map<String, List<Map<String, Object>>> membersBySite = batchLoadTeamMembersBySiteIds(publishedSiteIds);
             Map<String, List<Map<String, Object>>> commentsBySite = batchLoadCommentsBySiteIds(publishedSiteIds);
+            Map<String, Map<String, Object>> previewBySite = batchLoadReleasePreviewBySiteIds(publishedSiteIds);
             for (Map<String, Object> item : sites) {
                 String sId = String.valueOf(item.get("id"));
                 item.put("openRecruits", recruitsBySite.getOrDefault(sId, List.of()));
                 item.put("teamMembers", membersBySite.getOrDefault(sId, List.of()));
                 item.put("recentComments", commentsBySite.getOrDefault(sId, List.of()));
+                Map<String, Object> preview = previewBySite.get(sId);
+                if (preview != null) {
+                    item.put("heroBannerImage", preview.getOrDefault("heroBannerImage", ""));
+                    item.put("enabledFeatures", preview.getOrDefault("enabledFeatures", List.of()));
+                } else {
+                    item.put("heroBannerImage", "");
+                    item.put("enabledFeatures", List.of());
+                }
             }
         }
         return sites;
+    }
+
+    private Map<String, Map<String, Object>> batchLoadReleasePreviewBySiteIds(List<String> siteIds) {
+        String placeholders = String.join(",", Collections.nCopies(siteIds.size(), "?"));
+        List<Map<String, Object>> rows = root.jdbcTemplate().queryForList("""
+                SELECT r.site_id AS "siteId",
+                       r.layout_schema_json::text AS "layoutSchemaJson",
+                       i.enabled_features_json::text AS "ideaFeaturesJson"
+                FROM kkumz_site s
+                JOIN kkumz_idea i ON i.id = s.idea_id
+                JOIN kkumz_site_release r
+                  ON r.site_id = s.id
+                 AND r.version_no = COALESCE(s.published_version, s.active_version)
+                WHERE s.id IN (""" + placeholders + """
+                )
+                """, siteIds.toArray());
+        Map<String, Map<String, Object>> result = new LinkedHashMap<>();
+        for (Map<String, Object> row : rows) {
+            String siteId = String.valueOf(row.get("siteId"));
+            Map<String, Object> layout = parseJsonObject(String.valueOf(row.get("layoutSchemaJson")));
+            String heroImg = layout.get("heroBannerImage") != null ? String.valueOf(layout.get("heroBannerImage")).trim() : "";
+            List<String> features = new ArrayList<>();
+            if (layout.get("enabledFeatures") instanceof List<?> lf) {
+                for (Object f : lf) {
+                    if (f != null && !String.valueOf(f).isBlank()) {
+                        features.add(String.valueOf(f).trim());
+                    }
+                }
+            }
+            if (features.isEmpty()) {
+                features.addAll(parseJsonStringList(String.valueOf(row.get("ideaFeaturesJson"))));
+            }
+            Map<String, Object> preview = new LinkedHashMap<>();
+            preview.put("heroBannerImage", heroImg);
+            preview.put("enabledFeatures", features);
+            result.put(siteId, preview);
+        }
+        return result;
     }
 
     private Map<String, List<Map<String, Object>>> batchLoadRecruitsBySiteIds(List<String> siteIds) {
@@ -517,7 +564,13 @@ class KkumzCommunityAndAdminSupport {
         String requestedInviteRole = (req.getMemberRole() != null && !req.getMemberRole().isBlank())
                 ? req.getMemberRole().trim().toUpperCase(Locale.ROOT)
                 : "EDITOR";
-        String memberRole = ASSIGNABLE_MEMBER_ROLES.contains(requestedInviteRole) ? requestedInviteRole : "EDITOR";
+        if ("OWNER".equals(requestedInviteRole)) {
+            throw new SecurityException("[403] 프로젝트 소유자 권한은 팀원 초대 API로 부여할 수 없습니다.");
+        }
+        if (!ASSIGNABLE_MEMBER_ROLES.contains(requestedInviteRole)) {
+            throw new IllegalArgumentException("허용되지 않는 팀원 역할입니다: " + requestedInviteRole);
+        }
+        String memberRole = requestedInviteRole;
 
         root.jdbcTemplate().update("""
                 INSERT INTO kkumz_team_member (
@@ -566,7 +619,13 @@ class KkumzCommunityAndAdminSupport {
         String requestedRole = (req.getMemberRole() != null && !req.getMemberRole().isBlank())
                 ? req.getMemberRole().trim().toUpperCase(Locale.ROOT)
                 : existingRole;
-        String memberRole = ASSIGNABLE_MEMBER_ROLES.contains(requestedRole) ? requestedRole : "EDITOR";
+        if ("OWNER".equals(requestedRole)) {
+            throw new SecurityException("[403] 프로젝트 소유자 권한은 팀원 상태 API로 부여할 수 없습니다.");
+        }
+        if (!ASSIGNABLE_MEMBER_ROLES.contains(requestedRole)) {
+            throw new IllegalArgumentException("허용되지 않는 팀원 역할입니다: " + requestedRole);
+        }
+        String memberRole = requestedRole;
 
         root.jdbcTemplate().update("UPDATE kkumz_team_member SET status = ?, member_role = ? WHERE id = ?",
                 status, memberRole, memberId);

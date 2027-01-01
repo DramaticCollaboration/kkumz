@@ -159,20 +159,20 @@
             />
             <span
               v-if="prod.note || prod.badge"
-              class="absolute top-3 left-3 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm"
+              class="absolute top-3 left-3 z-20 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm"
               :style="{ backgroundColor: theme.primaryColor, borderRadius: theme.radius }"
             >
               {{ prod.note || prod.badge }}
             </span>
             <span
               v-if="isProductSoldOut(prod)"
-              class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] font-bold shadow-sm"
+              class="absolute top-3 right-3 z-20 px-2.5 py-1 rounded-full bg-rose-600 text-white text-[11px] font-bold shadow-sm"
             >
               품절
             </span>
             <span
               v-else-if="prod.stock !== undefined && prod.stock !== null"
-              class="absolute top-3 right-3 px-2.5 py-1 rounded-full bg-black/70 text-white text-[11px] font-semibold backdrop-blur-sm"
+              class="absolute top-3 right-3 z-20 px-2.5 py-1 rounded-full bg-black/70 text-white text-[11px] font-semibold backdrop-blur-sm"
             >
               잔여 {{ prod.stock }}{{ prod.unit || '개' }}
             </span>

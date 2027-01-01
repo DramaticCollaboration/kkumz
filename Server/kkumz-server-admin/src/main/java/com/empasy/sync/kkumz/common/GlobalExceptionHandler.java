@@ -144,6 +144,16 @@ public class GlobalExceptionHandler {
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(Result.error(504, timeoutMsg));
         }
+        if (e.getHttpStatus() == HttpStatus.BAD_REQUEST.value()) {
+            log.warn("AI 보안 정책 가드레일 차단 (400): {}", e.getMessage());
+            String blockedMsg = resolveMessageWithFallback(
+                    "kkumz.ai.policy.blocked",
+                    "요청 내용에 보안 정책상 허용되지 않는 표현이 포함되어 처리할 수 없습니다. 정상적인 질문으로 다시 시도해 주세요."
+            );
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .body(Result.error(400, blockedMsg));
+        }
         log.error("LLM 게이트웨이 연동 오류 (502): {}", e.getMessage(), e);
         String gatewayMsg = resolveMessageWithFallback(
                 "kkumz.ai.gateway.error",

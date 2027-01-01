@@ -488,6 +488,13 @@ class KkumzBrandKitSupport {
             throw new IllegalArgumentException("예약된 시스템 주소는 사용할 수 없습니다: " + finalSlug);
         }
         finalSlug = ensureNonReservedSlug(finalSlug);
+        Integer slugConflict = root.jdbcTemplate().queryForObject(
+                "SELECT COUNT(*) FROM kkumz_site WHERE site_slug = ? AND idea_id <> ?",
+                Integer.class, finalSlug, ideaId
+        );
+        if (customSiteSlug != null && !customSiteSlug.isBlank() && slugConflict != null && slugConflict > 0) {
+            throw new IllegalArgumentException("이미 사용 중인 사이트 주소입니다: " + finalSlug);
+        }
         String rawSvg = (logoSvg != null && !logoSvg.isBlank())
                 ? logoSvg
                 : String.valueOf(idea.getOrDefault("selectedLogoSvg", ""));
@@ -523,10 +530,6 @@ class KkumzBrandKitSupport {
                 finalBrand, finalSlug, finalSvg, finalTokensJson, ideaId
         );
 
-        Integer slugConflict = root.jdbcTemplate().queryForObject(
-                "SELECT COUNT(*) FROM kkumz_site WHERE site_slug = ? AND idea_id <> ?",
-                Integer.class, finalSlug, ideaId
-        );
         if (slugConflict == null || slugConflict == 0) {
             root.jdbcTemplate().update("""
                     UPDATE kkumz_site
