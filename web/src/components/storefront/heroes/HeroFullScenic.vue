@@ -16,7 +16,7 @@
       <div
         class="absolute inset-0"
         :style="{
-          background: `linear-gradient(180deg, rgba(9,9,11,0.45) 0%, rgba(9,9,11,0.58) 52%, rgba(9,9,11,0.88) 100%)`,
+          background: `linear-gradient(180deg, rgba(9,9,11,0.56) 0%, rgba(9,9,11,0.68) 52%, rgba(9,9,11,0.92) 100%)`,
         }"
       ></div>
     </div>

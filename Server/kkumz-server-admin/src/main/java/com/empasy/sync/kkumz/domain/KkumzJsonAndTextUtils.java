@@ -403,7 +403,9 @@ final class KkumzJsonAndTextUtils {
             case "EDITORIAL_BOTANICAL" -> "EDITORIAL_STORY";
             case "MAGAZINE_HYBRID" -> "SPLIT_VISUAL";
             case "COMMUNITY_KINETIC" -> "KINETIC_POSTER";
-            case "CORPORATE_MINIMAL", "PLAYFUL_POP" -> "CENTERED_SPOTLIGHT";
+            case "CORPORATE_MINIMAL" -> "CENTERED_SPOTLIGHT";
+            case "PLAYFUL_POP" -> "BENTO_COLLAGE";
+            case "LUXURY_ATELIER" -> "ASYMMETRIC_GALLERY";
             default -> "FULL_SCENIC";
         };
     }
@@ -451,6 +453,103 @@ final class KkumzJsonAndTextUtils {
             if (lum < 0 || lum < 0.78) {
                 tokens.put("surface", "#F8F5EF");
             }
+        }
+    }
+
+    static void reconcilePrimaryTokenWithSurface(Map<String, Object> tokens, String surfaceMode, String archetype) {
+        if (tokens == null || surfaceMode == null) {
+            return;
+        }
+        String rawPrimary = tokens.get("primary") != null ? String.valueOf(tokens.get("primary")).trim() : "";
+        String rawAccent = tokens.get("accent") != null ? String.valueOf(tokens.get("accent")).trim() : "";
+        String rawSecondary = tokens.get("secondary") != null ? String.valueOf(tokens.get("secondary")).trim() : "";
+        double primaryLum = computeHexRelativeLuminance(rawPrimary);
+        double accentLum = computeHexRelativeLuminance(rawAccent);
+        double secondaryLum = computeHexRelativeLuminance(rawSecondary);
+
+        if ("DARK".equals(surfaceMode)) {
+            if (primaryLum < 0 || primaryLum < 0.14) {
+                if (accentLum >= 0.16 && accentLum <= 0.88) {
+                    tokens.put("primary", rawAccent);
+                } else if (secondaryLum >= 0.16 && secondaryLum <= 0.88) {
+                    tokens.put("primary", rawSecondary);
+                } else {
+                    tokens.put("primary", defaultVividPrimaryForArchetype(archetype, true));
+                }
+            }
+            return;
+        }
+
+        if (primaryLum < 0 || primaryLum > 0.84) {
+            if (accentLum >= 0.04 && accentLum <= 0.72) {
+                tokens.put("primary", rawAccent);
+            } else if (secondaryLum >= 0.04 && secondaryLum <= 0.72) {
+                tokens.put("primary", rawSecondary);
+            } else {
+                tokens.put("primary", defaultVividPrimaryForArchetype(archetype, false));
+            }
+            return;
+        }
+
+        // 키네틱·팝 아키타입에서 무채색 근접 검정(#12100E 등)이 primary로 내려온 경우 선명한 유채색으로 승격
+        if (("COMMUNITY_KINETIC".equals(archetype) || "PLAYFUL_POP".equals(archetype))
+                && primaryLum < 0.035
+                && computeHexChroma(rawPrimary) < 0.12) {
+            if (secondaryLum >= 0.05 && secondaryLum <= 0.72 && computeHexChroma(rawSecondary) >= 0.25) {
+                tokens.put("primary", rawSecondary);
+            } else if (accentLum >= 0.05 && accentLum <= 0.72 && computeHexChroma(rawAccent) >= 0.25) {
+                tokens.put("primary", rawAccent);
+            } else {
+                tokens.put("primary", defaultVividPrimaryForArchetype(archetype, false));
+            }
+        }
+    }
+
+    private static String defaultVividPrimaryForArchetype(String archetype, boolean isDark) {
+        if (isDark) {
+            return switch (archetype != null ? archetype : "") {
+                case "DARK_TECH_SHOWCASE" -> "#38BDF8";
+                case "MAGAZINE_HYBRID" -> "#F97316";
+                case "COMMUNITY_KINETIC" -> "#A855F7";
+                case "LUXURY_ATELIER" -> "#D4AF37";
+                default -> "#38BDF8";
+            };
+        }
+        return switch (archetype != null ? archetype : "") {
+            case "EDITORIAL_BOTANICAL" -> "#B45309";
+            case "MAGAZINE_HYBRID" -> "#991B1B";
+            case "COMMUNITY_KINETIC" -> "#EA580C";
+            case "SCENIC_HOSPITALITY" -> "#15803D";
+            case "CORPORATE_MINIMAL" -> "#1D4ED8";
+            case "PLAYFUL_POP" -> "#DB2777";
+            case "LUXURY_ATELIER" -> "#6D28D9";
+            default -> "#1D4ED8";
+        };
+    }
+
+    private static double computeHexChroma(String hex) {
+        if (hex == null) {
+            return 0.0;
+        }
+        String cleaned = hex.trim();
+        if (cleaned.startsWith("#")) {
+            cleaned = cleaned.substring(1);
+        }
+        if (cleaned.length() == 3) {
+            cleaned = "" + cleaned.charAt(0) + cleaned.charAt(0)
+                    + cleaned.charAt(1) + cleaned.charAt(1)
+                    + cleaned.charAt(2) + cleaned.charAt(2);
+        }
+        if (cleaned.length() != 6) {
+            return 0.0;
+        }
+        try {
+            double r = Integer.parseInt(cleaned.substring(0, 2), 16) / 255.0;
+            double g = Integer.parseInt(cleaned.substring(2, 4), 16) / 255.0;
+            double b = Integer.parseInt(cleaned.substring(4, 6), 16) / 255.0;
+            return Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+        } catch (NumberFormatException e) {
+            return 0.0;
         }
     }
 
@@ -580,7 +679,47 @@ final class KkumzJsonAndTextUtils {
             idx++;
         }
         matcher.appendTail(sb);
-        return sb.toString();
+        return ensureSvgViewBoxFitsBrandName(sb.toString(), targetBrandName.trim());
+    }
+
+    static String ensureSvgViewBoxFitsBrandName(String svg, String brandName) {
+        if (svg == null || svg.isBlank() || brandName == null || brandName.isBlank()) {
+            return svg;
+        }
+        java.util.regex.Matcher vbMatcher = java.util.regex.Pattern
+                .compile("(viewBox\\s*=\\s*[\"'])\\s*([0-9.-]+)\\s+([0-9.-]+)\\s+([0-9.]+)\\s+([0-9.]+)\\s*([\"'])",
+                        java.util.regex.Pattern.CASE_INSENSITIVE)
+                .matcher(svg);
+        if (!vbMatcher.find()) {
+            return svg;
+        }
+        try {
+            double currentWidth = Double.parseDouble(vbMatcher.group(4));
+            double currentHeight = Double.parseDouble(vbMatcher.group(5));
+            double scale = currentHeight > 0 ? (currentHeight / 40.0) : 1.0;
+            double estimatedUnits = 0.0;
+            for (int i = 0; i < brandName.length(); i++) {
+                char c = brandName.charAt(i);
+                if (c == ' ') {
+                    estimatedUnits += 6.0;
+                } else if (c > 127) {
+                    estimatedUnits += 16.5;
+                } else {
+                    estimatedUnits += 9.5;
+                }
+            }
+            int requiredWidth = (int) Math.ceil((54.0 + estimatedUnits + 18.0) * Math.max(1.0, scale));
+            if (requiredWidth <= currentWidth) {
+                return svg;
+            }
+            String replacement = vbMatcher.group(1)
+                    + vbMatcher.group(2) + " " + vbMatcher.group(3) + " "
+                    + requiredWidth + " " + vbMatcher.group(5)
+                    + vbMatcher.group(6);
+            return svg.substring(0, vbMatcher.start()) + replacement + svg.substring(vbMatcher.end());
+        } catch (NumberFormatException ignored) {
+            return svg;
+        }
     }
 
     static List<Map<String, Object>> parseScreenMapList(String json) {

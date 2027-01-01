@@ -12,8 +12,8 @@
       }"
     ></div>
 
-    <div class="max-w-7xl mx-auto px-6 md:px-10 pt-14 md:pt-20 pb-14 md:pb-20 relative z-10 space-y-12">
-      <div class="max-w-3xl mx-auto text-center space-y-6">
+    <div class="max-w-7xl mx-auto px-6 md:px-10 pt-8 md:pt-11 pb-10 md:pb-14 relative z-10 space-y-8">
+      <div class="max-w-3xl mx-auto text-center space-y-4">
         <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full border text-xs font-bold"
           :style="{
             backgroundColor: 'var(--sf-card)',
@@ -26,20 +26,20 @@
         </div>
 
         <h1
-          class="sf-heading text-3xl sm:text-5xl lg:text-[3.35rem] font-extrabold tracking-tight"
-          :style="{ color: 'var(--sf-ink)', lineHeight: '1.2' }"
+          class="sf-heading text-3xl sm:text-5xl lg:text-[3.1rem] font-extrabold tracking-tight"
+          :style="{ color: 'var(--sf-ink)', lineHeight: '1.18' }"
         >
           {{ heroTitle }}
         </h1>
 
         <p
-          class="text-sm sm:text-base lg:text-lg leading-[1.8] max-w-2xl mx-auto"
+          class="text-sm sm:text-base leading-[1.72] max-w-2xl mx-auto"
           :style="{ color: 'var(--sf-ink-soft)' }"
         >
           {{ heroSubtitle }}
         </p>
 
-        <div class="pt-2 flex flex-wrap items-center justify-center gap-3.5">
+        <div class="pt-1 flex flex-wrap items-center justify-center gap-3.5">
           <a
             :href="primaryCtaHref"
             class="px-8 py-3.5 text-xs sm:text-sm font-bold sf-btn-primary inline-flex items-center gap-2 shadow-md"

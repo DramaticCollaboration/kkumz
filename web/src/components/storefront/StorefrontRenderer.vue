@@ -464,6 +464,8 @@ import HeroSplitVisual from './heroes/HeroSplitVisual.vue';
 import HeroFullScenic from './heroes/HeroFullScenic.vue';
 import HeroCenteredSpotlight from './heroes/HeroCenteredSpotlight.vue';
 import HeroKineticPoster from './heroes/HeroKineticPoster.vue';
+import HeroBentoPop from './heroes/HeroBentoPop.vue';
+import HeroAsymmetricGallery from './heroes/HeroAsymmetricGallery.vue';
 import CatalogGridSection from './sections/CatalogGridSection.vue';
 import BrandStorySection from './sections/BrandStorySection.vue';
 import SpecComparisonSection from './sections/SpecComparisonSection.vue';
@@ -549,6 +551,8 @@ const heroComponent = computed(() => {
   if (style === 'FULL_SCENIC') return HeroFullScenic;
   if (style === 'CENTERED_SPOTLIGHT') return HeroCenteredSpotlight;
   if (style === 'KINETIC_POSTER') return HeroKineticPoster;
+  if (style === 'BENTO_COLLAGE') return HeroBentoPop;
+  if (style === 'ASYMMETRIC_GALLERY') return HeroAsymmetricGallery;
   return HeroEditorialStory;
 });
 
@@ -558,6 +562,7 @@ function sectionBandClass(index: number): string {
     'SCENIC_HOSPITALITY',
     'PLAYFUL_POP',
     'DARK_TECH_SHOWCASE',
+    'LUXURY_ATELIER',
   ]);
   if (alternatingArchetypes.has(theme.value.archetype) && index % 2 === 1) {
     return 'sf-band-alt border-y';

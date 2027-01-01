@@ -289,16 +289,54 @@ class KkumzUatSecurityAndUtilityTest {
     }
 
     @Test
-    @DisplayName("7대 아키타입은 각각 고유한 기본 히어로·표면모드·타이포 프리셋으로 매핑된다")
+    @DisplayName("8대 아키타입은 각각 고유한 기본 히어로·표면모드·타이포 프리셋으로 매핑된다")
     void sevenArchetypesMapToDistinctHeroSurfaceAndFontDefaults() {
         assertEquals("CORPORATE_MINIMAL", KkumzJsonAndTextUtils.resolveThemeArchetype(
                 null, "HYBRID", "B2B", List.of("SHOP_SUBSCRIPTION_TIERS")));
         assertEquals("CENTERED_SPOTLIGHT", KkumzJsonAndTextUtils.resolveDefaultHeroStyleForArchetype("CORPORATE_MINIMAL", "HYBRID"));
         assertEquals("KINETIC_POSTER", KkumzJsonAndTextUtils.resolveDefaultHeroStyleForArchetype("COMMUNITY_KINETIC", "CMS_SITE"));
         assertEquals("PROMO_COMMERCE", KkumzJsonAndTextUtils.resolveDefaultHeroStyleForArchetype("DARK_TECH_SHOWCASE", "COMMERCE"));
+        assertEquals("BENTO_COLLAGE", KkumzJsonAndTextUtils.resolveDefaultHeroStyleForArchetype("PLAYFUL_POP", "COMMERCE"));
+        assertEquals("ASYMMETRIC_GALLERY", KkumzJsonAndTextUtils.resolveDefaultHeroStyleForArchetype("LUXURY_ATELIER", "HYBRID"));
         assertEquals("LIGHT", KkumzJsonAndTextUtils.resolveSurfaceMode(Map.of(), "CORPORATE_MINIMAL"));
         assertEquals("LIGHT", KkumzJsonAndTextUtils.resolveSurfaceMode(Map.of(), "PLAYFUL_POP"));
+        assertEquals("WARM", KkumzJsonAndTextUtils.resolveSurfaceMode(Map.of(), "LUXURY_ATELIER"));
         assertEquals("MODERN_SANS", KkumzJsonAndTextUtils.resolveFontPreset(Map.of(), "CORPORATE_MINIMAL"));
+    }
+
+    @Test
+    @DisplayName("DARK 모드 근접 검정 primary는 선명한 accent로 자동 승격되고 긴 한글 브랜드 SVG viewBox는 자동 확장된다")
+    void reconcilePrimaryPromotesVividAccentAndSvgViewBoxExpandsForLongKoreanBrand() {
+        Map<String, Object> darkTokens = new java.util.LinkedHashMap<>();
+        darkTokens.put("primary", "#0E0F11");
+        darkTokens.put("accent", "#D946EF");
+        KkumzJsonAndTextUtils.reconcilePrimaryTokenWithSurface(darkTokens, "DARK", "DARK_TECH_SHOWCASE");
+        assertEquals("#D946EF", darkTokens.get("primary"));
+
+        Map<String, Object> kineticTokens = new java.util.LinkedHashMap<>();
+        kineticTokens.put("primary", "#12100E");
+        kineticTokens.put("secondary", "#FF3B2F");
+        KkumzJsonAndTextUtils.reconcilePrimaryTokenWithSurface(kineticTokens, "LIGHT", "COMMUNITY_KINETIC");
+        assertEquals("#FF3B2F", kineticTokens.get("primary"));
+
+        String tightSvg = "<svg viewBox=\"0 0 185 40\" xmlns=\"http://www.w3.org/2000/svg\"><text x=\"46\" y=\"25\">기존</text></svg>";
+        String expanded = KkumzJsonAndTextUtils.replaceBrandTextInSvg(tightSvg, "민수와 지은의 가을 정원", List.of("기존"));
+        assertTrue(expanded.contains("민수와 지은의 가을 정원"));
+        assertFalse(expanded.contains("viewBox=\"0 0 185 40\""));
+    }
+
+    @Test
+    @DisplayName("명시적 Hex/HTML/CSS 명세가 없는 일반 분위기 프롬프트는 BESPOKE 트랙 자격에서 제외된다")
+    void bespokeTrackEligibilityRequiresExplicitSpecOrAssets() {
+        Map<String, Object> detailPlan = Map.of("inputCategory", "DETAILED_DESIGN_SPEC");
+        assertFalse(KkumzIntakeAgentSupport.isBespokeTrackEligible(
+                detailPlan, List.of(), "청결하고 신뢰감 있는 메디컬 화이트 스타일로 클리닉 사이트를 만들어주세요."));
+        assertTrue(KkumzIntakeAgentSupport.isBespokeTrackEligible(
+                detailPlan, List.of(), "배경 #FAF7F2, 포인트 #4A5D4E 맞춤 HTML/CSS 디자인으로 제작해 주세요."));
+        assertTrue(KkumzIntakeAgentSupport.isBespokeTrackEligible(
+                Map.of("inputCategory", "NEW_BRAND_IDEA"),
+                List.of(Map.of("assetType", "HTML_TEMPLATE")),
+                "업로드 파일 그대로 반영해 주세요."));
     }
 
     private static byte[] buildZipBytes(Map<String, String> entries) throws Exception {

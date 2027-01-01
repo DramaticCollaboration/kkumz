@@ -341,16 +341,24 @@ const announcementText = computed(() => Boolean(props.customBadge || props.prima
 const headerClass = computed(() => {
   if (props.theme.headerVariant === 'KINETIC_BOLD') return 'border-b-2';
   if (props.theme.headerVariant === 'CORPORATE_STRUCTURED') return 'border-t-[3px] border-b';
+  if (props.theme.headerVariant === 'LUXURY_MONOLITH') return 'border-t border-b';
   return 'border-b';
 });
 
 const headerStyle = computed<Record<string, string>>(() => {
   const base: Record<string, string> = {
     backgroundColor: 'var(--sf-header-bg)',
-    borderColor: props.theme.headerVariant === 'KINETIC_BOLD' ? 'var(--sf-ink)' : 'var(--sf-border)',
+    borderColor:
+      props.theme.headerVariant === 'KINETIC_BOLD'
+        ? 'var(--sf-ink)'
+        : props.theme.headerVariant === 'LUXURY_MONOLITH'
+          ? 'var(--sf-border-strong)'
+          : 'var(--sf-border)',
   };
   if (props.theme.headerVariant === 'CORPORATE_STRUCTURED') {
     base.borderTopColor = props.theme.primaryColor;
+  } else if (props.theme.headerVariant === 'LUXURY_MONOLITH') {
+    base.borderTopColor = props.theme.accentColor;
   }
   return base;
 });
@@ -364,7 +372,7 @@ const headerStyle = computed<Record<string, string>>(() => {
 @media (min-width: 640px) {
   .sf-header-logo {
     height: 38px;
-    max-width: 215px;
+    max-width: 260px;
   }
 }
 .sf-header-logo :deep(svg) {

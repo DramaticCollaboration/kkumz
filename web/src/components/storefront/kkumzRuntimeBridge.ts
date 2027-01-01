@@ -297,6 +297,9 @@ export function assembleSandboxedHtmlDocument(
   let html = htmlFile?.content ? absolutizeKkumzAssetUrls(stripExternalCdnTags(htmlFile.content, origin), origin) : '';
   // AI 게이트웨이 응답 필터가 외부 script 태그를 마스킹한 잔여 토큰이 화면 상단에 노출되지 않도록 정리
   html = html.replace(/\[REDACTED_SCRIPT\]/gi, '');
+  // Bespoke 샌드박스 내 로컬 MinIO 이미지가 스크롤 전 빈 박스로 남거나 빈 src=""로 self-URL 404/깨짐 판정되는 현상 차단
+  html = html.replace(/(<img\b[^>]*?)\bloading\s*=\s*["']lazy["']/gi, '$1loading="eager"');
+  html = html.replace(/(<img\b[^>]*?)\bsrc\s*=\s*["']\s*["']/gi, '$1data-empty-src="true"');
   if (!html.trim()) {
     return `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8" />${bridgeScript}</head><body><main style="padding:32px;font-family:sans-serif;">맞춤형 HTML 진입 파일이 아직 준비되지 않았습니다.</main></body></html>`;
   }

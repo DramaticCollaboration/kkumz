@@ -36,6 +36,10 @@ class KkumzIntakeAgentSupport {
             "REFERENCE_URL_BENCHMARK",
             "MULTI_URL_BENCHMARK"
     );
+    private static final java.util.regex.Pattern EXPLICIT_DESIGN_SPEC_PATTERN = java.util.regex.Pattern.compile(
+            "(#[0-9a-fA-F]{6}\\b|\\b(?:html|css|100vh|wireframe|figma)\\b|맞춤\\s*html|맞춤\\s*디자인\\s*명세)",
+            java.util.regex.Pattern.CASE_INSENSITIVE
+    );
 
     private final KkumzService root;
     private final KkumzReferenceUrlFetcher urlFetcher;
@@ -90,10 +94,14 @@ class KkumzIntakeAgentSupport {
             throw new IllegalStateException("AI 입력 오케스트레이터가 유효한 JSON 실행 계획을 반환하지 않았습니다: " + rawResponse);
         }
 
-        return normalizeAndValidatePlan(parsed, catalog, assets);
+        return normalizeAndValidatePlan(parsed, catalog, assets, promptText);
     }
 
     static boolean isBespokeTrackEligible(Map<String, Object> plan, List<Map<String, Object>> assets) {
+        return isBespokeTrackEligible(plan, assets, null);
+    }
+
+    static boolean isBespokeTrackEligible(Map<String, Object> plan, List<Map<String, Object>> assets, String promptText) {
         if (plan == null) {
             return false;
         }
@@ -109,10 +117,13 @@ class KkumzIntakeAgentSupport {
             }
         }
         String inputCategory = String.valueOf(plan.getOrDefault("inputCategory", "")).trim().toUpperCase(Locale.ROOT);
-        if (BESPOKE_INPUT_CATEGORIES.contains(inputCategory)) {
-            return true;
+        if (!BESPOKE_INPUT_CATEGORIES.contains(inputCategory)) {
+            return false;
         }
-        return false;
+        if ("DETAILED_DESIGN_SPEC".equals(inputCategory) && promptText != null && !promptText.isBlank()) {
+            return EXPLICIT_DESIGN_SPEC_PATTERN.matcher(promptText).find();
+        }
+        return true;
     }
 
     /**
@@ -121,7 +132,8 @@ class KkumzIntakeAgentSupport {
     private Map<String, Object> normalizeAndValidatePlan(
             Map<String, Object> rawPlan,
             List<Map<String, Object>> catalog,
-            List<Map<String, Object>> assets
+            List<Map<String, Object>> assets,
+            String promptText
     ) {
         Map<String, Object> plan = new LinkedHashMap<>(rawPlan);
 
@@ -133,8 +145,9 @@ class KkumzIntakeAgentSupport {
         plan.put("action", rawAction);
 
         String renderTrack = normalizeEnum(plan.get("renderTrack"), VALID_RENDER_TRACKS, "DYNAMIC_SDUI");
-        if (KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(renderTrack) && !isBespokeTrackEligible(plan, assets)) {
-            log.info("[KkumzIntake] 일반 창업 아이디어(inputCategory={})는 즉시 구성 가능한 DYNAMIC_SDUI 트랙으로 정규화합니다.",
+        if (KkumzBespokeSiteSupport.DEPLOY_MODE_BESPOKE.equals(renderTrack)
+                && !isBespokeTrackEligible(plan, assets, promptText)) {
+            log.info("[KkumzIntake] 명시적 Hex/HTML/CSS 디자인 명세 없는 일반 아이디어(inputCategory={})는 DYNAMIC_SDUI 트랙으로 정규화합니다.",
                     plan.get("inputCategory"));
             renderTrack = "DYNAMIC_SDUI";
         }

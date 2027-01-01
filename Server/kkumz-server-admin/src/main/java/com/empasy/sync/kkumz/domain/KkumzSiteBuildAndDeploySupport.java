@@ -414,7 +414,10 @@ class KkumzSiteBuildAndDeploySupport {
         }
 
         if (tokens.get("surfaceMode") != null && !String.valueOf(tokens.get("surfaceMode")).isBlank()) {
-            reconcileSurfaceTokenWithMode(tokens, String.valueOf(tokens.get("surfaceMode")).trim().toUpperCase(Locale.ROOT));
+            String resolvedMode = String.valueOf(tokens.get("surfaceMode")).trim().toUpperCase(Locale.ROOT);
+            reconcileSurfaceTokenWithMode(tokens, resolvedMode);
+            String resolvedArch = layout.get("themeArchetype") != null ? String.valueOf(layout.get("themeArchetype")).trim() : null;
+            reconcilePrimaryTokenWithSurface(tokens, resolvedMode, resolvedArch);
         }
 
         if (layout.get("heroSubtitle") != null && !String.valueOf(layout.get("heroSubtitle")).isBlank()
@@ -1260,6 +1263,8 @@ class KkumzSiteBuildAndDeploySupport {
             String resolvedSm = String.valueOf(aiContent.get("surfaceMode")).trim().toUpperCase(Locale.ROOT);
             tokens.put("surfaceMode", resolvedSm);
             reconcileSurfaceTokenWithMode(tokens, resolvedSm);
+            String resolvedArch = layoutSchema.get("themeArchetype") != null ? String.valueOf(layoutSchema.get("themeArchetype")).trim() : null;
+            reconcilePrimaryTokenWithSurface(tokens, resolvedSm, resolvedArch);
         }
         if (tokens != null && aiContent.get("fontPreset") != null && !String.valueOf(aiContent.get("fontPreset")).isBlank()) {
             tokens.put("fontPreset", String.valueOf(aiContent.get("fontPreset")).trim());

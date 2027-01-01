@@ -155,6 +155,14 @@
             <span :style="{ color: theme.primaryColor }">{{ prod.badge || prod.note || 'SERIES' }}</span>
           </div>
           <div
+            v-else-if="theme.cardVariant === 'LUXURY_FRAME'"
+            class="px-4 py-2 border-b flex items-center justify-between text-[10px] uppercase tracking-[0.2em]"
+            :style="{ borderColor: 'var(--sf-border-strong)', color: 'var(--sf-ink-muted)' }"
+          >
+            <span>NO. 0{{ pIdx + 1 }}</span>
+            <span :style="{ color: theme.accentColor }">{{ prod.productCategoryName || 'ATELIER' }}</span>
+          </div>
+          <div
             class="relative overflow-hidden cursor-pointer"
             :class="cardImageAspectClass(pIdx)"
             @click="emit('inspect-product', prod)"
@@ -323,7 +331,7 @@ function cardImageAspectClass(index: number): string {
   if (props.theme.cardVariant === 'MAGAZINE_LEAD' && index === 0 && filteredProducts.value.length >= 3) {
     return 'aspect-[16/9]';
   }
-  if (props.theme.cardVariant === 'GALLERY_TALL') {
+  if (props.theme.cardVariant === 'GALLERY_TALL' || props.theme.cardVariant === 'LUXURY_FRAME') {
     return 'aspect-[4/5]';
   }
   if (props.theme.cardVariant === 'POP_BUBBLE') {
@@ -405,7 +413,11 @@ function discountPercent(prod: Record<string, any>): number {
 }
 
 const maxCols = computed<3 | 4>(() =>
-  props.theme.archetype === 'EDITORIAL_BOTANICAL' || props.theme.archetype === 'SCENIC_HOSPITALITY' ? 3 : 4,
+  props.theme.archetype === 'EDITORIAL_BOTANICAL' ||
+  props.theme.archetype === 'SCENIC_HOSPITALITY' ||
+  props.theme.archetype === 'LUXURY_ATELIER'
+    ? 3
+    : 4,
 );
 
 const gridClass = computed(() => resolveGridColumnsClass(filteredProducts.value.length, maxCols.value));

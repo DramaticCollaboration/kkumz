@@ -12,7 +12,8 @@ export type ThemeArchetype =
   | 'COMMUNITY_KINETIC'
   | 'SCENIC_HOSPITALITY'
   | 'CORPORATE_MINIMAL'
-  | 'PLAYFUL_POP';
+  | 'PLAYFUL_POP'
+  | 'LUXURY_ATELIER';
 
 export type SurfaceMode = 'LIGHT' | 'WARM' | 'DARK';
 export type FontPreset = 'MODERN_SANS' | 'SERIF_EDITORIAL' | 'TECH_MONO' | 'BOLD_SANS';
@@ -22,7 +23,9 @@ export type HeroStyle =
   | 'SPLIT_VISUAL'
   | 'FULL_SCENIC'
   | 'CENTERED_SPOTLIGHT'
-  | 'KINETIC_POSTER';
+  | 'KINETIC_POSTER'
+  | 'BENTO_COLLAGE'
+  | 'ASYMMETRIC_GALLERY';
 
 export type HeaderVariant =
   | 'CENTERED_EDITORIAL'
@@ -30,7 +33,8 @@ export type HeaderVariant =
   | 'KINETIC_BOLD'
   | 'SCENIC_CLEAN'
   | 'CORPORATE_STRUCTURED'
-  | 'PILL_FLOATING';
+  | 'PILL_FLOATING'
+  | 'LUXURY_MONOLITH';
 
 export type CardVariant =
   | 'GALLERY_TALL'
@@ -39,7 +43,8 @@ export type CardVariant =
   | 'KINETIC_BRUTAL'
   | 'SCENIC_ROUND'
   | 'CORPORATE_CLEAN'
-  | 'POP_BUBBLE';
+  | 'POP_BUBBLE'
+  | 'LUXURY_FRAME';
 
 export type FooterVariant =
   | 'EDITORIAL_MINIMAL'
@@ -47,7 +52,8 @@ export type FooterVariant =
   | 'KINETIC_BOLD'
   | 'HOSPITALITY_AIRY'
   | 'CORPORATE_COLUMNS'
-  | 'POP_PLAYFUL';
+  | 'POP_PLAYFUL'
+  | 'LUXURY_MONOLITH';
 
 export type SectionKey =
   | 'CATALOG_GRID'
@@ -147,6 +153,7 @@ const ARCHETYPE_SET = new Set<string>([
   'SCENIC_HOSPITALITY',
   'CORPORATE_MINIMAL',
   'PLAYFUL_POP',
+  'LUXURY_ATELIER',
 ]);
 
 const HERO_STYLE_SET = new Set<string>([
@@ -156,6 +163,8 @@ const HERO_STYLE_SET = new Set<string>([
   'FULL_SCENIC',
   'CENTERED_SPOTLIGHT',
   'KINETIC_POSTER',
+  'BENTO_COLLAGE',
+  'ASYMMETRIC_GALLERY',
 ]);
 
 const DEFAULT_PALETTE_BY_ARCHETYPE: Record<
@@ -224,6 +233,15 @@ const DEFAULT_PALETTE_BY_ARCHETYPE: Record<
     surfaceWarm: '#FFFBF5',
     surfaceLight: '#FFFDF9',
     radius: '22px',
+  },
+  LUXURY_ATELIER: {
+    primary: '#6D28D9',
+    secondary: '#1F2937',
+    accent: '#B8924A',
+    surfaceDark: '#0D0C0B',
+    surfaceWarm: '#F8F6F1',
+    surfaceLight: '#FAF9F7',
+    radius: '2px',
   },
 };
 
@@ -383,6 +401,8 @@ function resolveHeaderVariant(archetype: ThemeArchetype): HeaderVariant {
       return 'CORPORATE_STRUCTURED';
     case 'PLAYFUL_POP':
       return 'PILL_FLOATING';
+    case 'LUXURY_ATELIER':
+      return 'LUXURY_MONOLITH';
     default:
       return 'SCENIC_CLEAN';
   }
@@ -402,6 +422,8 @@ function resolveCardVariant(archetype: ThemeArchetype): CardVariant {
       return 'CORPORATE_CLEAN';
     case 'PLAYFUL_POP':
       return 'POP_BUBBLE';
+    case 'LUXURY_ATELIER':
+      return 'LUXURY_FRAME';
     default:
       return 'SCENIC_ROUND';
   }
@@ -420,6 +442,8 @@ function resolveFooterVariant(archetype: ThemeArchetype): FooterVariant {
       return 'CORPORATE_COLUMNS';
     case 'PLAYFUL_POP':
       return 'POP_PLAYFUL';
+    case 'LUXURY_ATELIER':
+      return 'LUXURY_MONOLITH';
     default:
       return 'HOSPITALITY_AIRY';
   }
@@ -446,8 +470,11 @@ function defaultHeroForArchetype(archetype: ThemeArchetype): HeroStyle {
     case 'COMMUNITY_KINETIC':
       return 'KINETIC_POSTER';
     case 'CORPORATE_MINIMAL':
-    case 'PLAYFUL_POP':
       return 'CENTERED_SPOTLIGHT';
+    case 'PLAYFUL_POP':
+      return 'BENTO_COLLAGE';
+    case 'LUXURY_ATELIER':
+      return 'ASYMMETRIC_GALLERY';
     default:
       return 'FULL_SCENIC';
   }
@@ -552,6 +579,15 @@ const DEFAULT_SECTION_ORDER_BY_ARCHETYPE: Record<ThemeArchetype, SectionKey[]> =
     'STEP_GUIDE',
     'DYNAMIC_FORM',
     'FAQ_LOCATION',
+  ],
+  LUXURY_ATELIER: [
+    'BRAND_STORY',
+    'CATALOG_GRID',
+    'SPACE_TOUR_GALLERY',
+    'PRICING_MATRIX',
+    'EDITORIAL_FEED',
+    'FAQ_LOCATION',
+    'DYNAMIC_FORM',
   ],
 };
 

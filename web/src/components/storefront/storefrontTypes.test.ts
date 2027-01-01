@@ -38,7 +38,7 @@ describe('storefrontTypes contrast guard & 7-archetype differentiation', () => {
     assert.equal(spec.primaryInkColor, '#0f172a');
   });
 
-  it('assigns distinct headerVariant, cardVariant, and footerVariant across all 7 archetypes', () => {
+  it('assigns distinct headerVariant, cardVariant, and footerVariant across all 8 archetypes', () => {
     const archetypes: ThemeArchetype[] = [
       'EDITORIAL_BOTANICAL',
       'DARK_TECH_SHOWCASE',
@@ -47,11 +47,16 @@ describe('storefrontTypes contrast guard & 7-archetype differentiation', () => {
       'SCENIC_HOSPITALITY',
       'CORPORATE_MINIMAL',
       'PLAYFUL_POP',
+      'LUXURY_ATELIER',
     ];
     const specs = archetypes.map((a) => resolveThemeSpec({ themeArchetype: a }));
-    assert.equal(new Set(specs.map((s) => s.cardVariant)).size, 7);
-    assert.ok(new Set(specs.map((s) => s.headerVariant)).size >= 6);
-    assert.ok(new Set(specs.map((s) => s.heroStyle)).size >= 5);
-    assert.ok(new Set(specs.map((s) => s.footerVariant)).size >= 6);
+    assert.equal(new Set(specs.map((s) => s.cardVariant)).size, 8);
+    assert.equal(new Set(specs.map((s) => s.headerVariant)).size, 7);
+    assert.equal(new Set(specs.map((s) => s.heroStyle)).size, 8);
+    assert.equal(new Set(specs.map((s) => s.footerVariant)).size, 7);
+    const playful = specs.find((s) => s.archetype === 'PLAYFUL_POP');
+    const luxury = specs.find((s) => s.archetype === 'LUXURY_ATELIER');
+    assert.equal(playful?.heroStyle, 'BENTO_COLLAGE');
+    assert.equal(luxury?.heroStyle, 'ASYMMETRIC_GALLERY');
   });
 });
