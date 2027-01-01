@@ -5,9 +5,10 @@
     data-hero-archetype="CENTERED_SPOTLIGHT"
   >
     <div
-      class="pointer-events-none absolute inset-x-0 top-0 h-72 opacity-12"
+      class="pointer-events-none absolute inset-x-0 top-0 h-56"
       :style="{
-        background: `radial-gradient(ellipse 70% 100% at 50% 0%, ${theme.primaryColor}, transparent 75%)`,
+        opacity: theme.isDark ? '0.2' : '0.07',
+        background: `radial-gradient(ellipse 68% 90% at 50% 0%, ${theme.primaryColor}, transparent 74%)`,
       }"
     ></div>
 

@@ -123,7 +123,7 @@
         <div class="max-w-7xl mx-auto px-3 sm:px-5 md:px-10 min-h-[60px] md:min-h-[76px] py-2 flex items-center justify-between gap-2 md:gap-4">
           <a
             href="#top"
-            class="flex items-center gap-2 sm:gap-3 shrink min-w-0 max-w-[160px] sm:max-w-none group"
+            class="flex items-center gap-2 sm:gap-3 shrink-0 min-w-0 max-w-[176px] sm:max-w-[220px] group"
             @click="handleLogoClick"
           >
             <div
@@ -144,14 +144,14 @@
           <!-- Floating pill track for PLAYFUL_POP -->
           <nav
             v-if="theme.headerVariant === 'PILL_FLOATING'"
-            class="hidden lg:flex items-center gap-1 px-2 py-1.5 rounded-full border min-w-0"
+            class="hidden lg:flex items-center justify-center gap-1 px-2 py-1.5 rounded-full border min-w-0 overflow-hidden"
             :style="{ backgroundColor: 'var(--sf-card-alt)', borderColor: 'var(--sf-border-strong)' }"
           >
             <a
-              v-for="link in navLinks"
+              v-for="link in desktopSingleRowNavLinks"
               :key="link.href"
               :href="link.href"
-              class="px-3.5 py-1.5 text-xs font-bold rounded-full transition whitespace-nowrap shrink-0 hover:bg-black/5"
+              class="px-3 py-1.5 text-xs font-bold rounded-full transition whitespace-nowrap shrink-0 hover:bg-black/5"
               :style="{ color: 'var(--sf-ink)' }"
             >
               {{ link.label }}
@@ -161,15 +161,15 @@
           <!-- Indexed monospace nav for DARK_TECH -->
           <nav
             v-else-if="theme.headerVariant === 'DARK_TECH'"
-            class="hidden lg:flex items-center gap-1 xl:gap-2 min-w-0"
+            class="hidden lg:flex flex-1 items-center justify-center gap-0.5 xl:gap-1.5 min-w-0 overflow-hidden px-2"
           >
             <a
-              v-for="(link, idx) in navLinks"
+              v-for="(link, idx) in desktopSingleRowNavLinks"
               :key="link.href"
               :href="link.href"
-              class="px-3 py-2 text-xs sf-mono uppercase tracking-wider text-zinc-300 hover:text-white hover:bg-white/10 rounded transition whitespace-nowrap shrink-0"
+              class="px-2 xl:px-2.5 py-1.5 text-[11px] xl:text-xs sf-mono uppercase tracking-wide text-zinc-300 hover:text-white hover:bg-white/10 rounded transition whitespace-nowrap shrink-0"
             >
-              <span class="opacity-55 mr-1" :style="{ color: theme.primaryColor }">0{{ idx + 1 }}</span>
+              <span class="opacity-65 mr-1" :style="{ color: theme.primaryColor }">0{{ idx + 1 }}</span>
               {{ link.label }}
             </a>
           </nav>
@@ -177,13 +177,13 @@
           <!-- Bold athletic pills for KINETIC_BOLD -->
           <nav
             v-else-if="theme.headerVariant === 'KINETIC_BOLD'"
-            class="hidden lg:flex items-center gap-1.5 min-w-0"
+            class="hidden lg:flex flex-1 items-center justify-center gap-1 min-w-0 overflow-hidden px-2"
           >
             <a
-              v-for="link in navLinks"
+              v-for="link in desktopSingleRowNavLinks"
               :key="link.href"
               :href="link.href"
-              class="px-3 py-1.5 text-xs font-black tracking-tight border border-transparent hover:border-current transition rounded whitespace-nowrap shrink-0"
+              class="px-2.5 py-1.5 text-xs font-black tracking-tight border border-transparent hover:border-current transition rounded whitespace-nowrap shrink-0"
               :style="{ color: 'var(--sf-ink)' }"
             >
               {{ link.label }}
@@ -191,12 +191,12 @@
           </nav>
 
           <!-- Structured corporate or airy scenic nav -->
-          <nav v-else class="hidden lg:flex items-center gap-1 xl:gap-2 min-w-0">
+          <nav v-else class="hidden lg:flex flex-1 items-center justify-center gap-1 xl:gap-2 min-w-0 overflow-hidden px-2">
             <a
-              v-for="link in navLinks"
+              v-for="link in desktopSingleRowNavLinks"
               :key="link.href"
               :href="link.href"
-              class="px-3 py-2 text-xs xl:text-sm font-semibold transition rounded-lg whitespace-nowrap shrink-0 hover:opacity-75"
+              class="px-2.5 py-2 text-xs xl:text-sm font-semibold transition rounded-lg whitespace-nowrap shrink-0 hover:opacity-75"
               :style="{ color: 'var(--sf-ink-soft)' }"
             >
               {{ link.label }}
@@ -314,6 +314,11 @@ const emit = defineEmits<{
 const sanitizedLogoSvg = computed(() => sanitizeSvg(props.logoSvg));
 const svgHasLightText = computed(() => detectSvgTextIsLight(props.logoSvg));
 
+const desktopSingleRowNavLinks = computed<StorefrontNavLink[]>(() => {
+  const maxItems = props.hasCommerce && props.theme.headerVariant === 'DARK_TECH' ? 5 : props.hasCommerce ? 5 : 6;
+  return props.navLinks.slice(0, maxItems);
+});
+
 const logoContrastClass = computed(() => {
   if (props.theme.isDark && !svgHasLightText.value) {
     return 'sf-logo-dark-invert';
@@ -353,13 +358,13 @@ const headerStyle = computed<Record<string, string>>(() => {
 
 <style scoped>
 .sf-header-logo {
-  height: 36px;
-  max-width: 156px;
+  height: 34px;
+  max-width: 172px;
 }
 @media (min-width: 640px) {
   .sf-header-logo {
     height: 38px;
-    max-width: 210px;
+    max-width: 215px;
   }
 }
 .sf-header-logo :deep(svg) {

@@ -819,6 +819,7 @@
                 <button
                   v-if="!isBespokePreview"
                   type="button"
+                  data-testid="step4-tab-visual-theme"
                   :class="{ active: step4Tab === 'VISUAL_THEME' }"
                   @click="step4Tab = 'VISUAL_THEME'"
                 >

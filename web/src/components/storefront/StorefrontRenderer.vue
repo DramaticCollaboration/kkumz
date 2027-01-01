@@ -858,23 +858,56 @@ const primaryCtaHref = computed(() => {
 });
 
 const secondaryCtaMeta = computed<{ text: string; href: string }>(() => {
-  if (sectionAvailability.value.DYNAMIC_FORM && primaryCtaHref.value !== '#section-form') {
-    return {
-      text: String(cmsForm.value?.title || copyOverrides.value.navFormLabel || '온라인 신청'),
+  const normPrimary = primaryCtaText.value.replace(/\s+/g, '').toLowerCase();
+  const candidates: Array<{ enabled: boolean; href: string; text: string }> = [
+    {
+      enabled: sectionAvailability.value.DYNAMIC_FORM,
       href: '#section-form',
-    };
-  }
-  if (sectionAvailability.value.EDITORIAL_FEED && primaryCtaHref.value !== '#section-articles') {
-    return {
-      text: copyOverrides.value.navEditorialLabel || '브랜드 저널 읽기',
-      href: '#section-articles',
-    };
-  }
-  if (sectionAvailability.value.SPEC_COMPARISON && primaryCtaHref.value !== '#section-spec') {
-    return {
-      text: copyOverrides.value.navSpecLabel || '스펙 비교 보기',
+      text: String(cmsForm.value?.title || copyOverrides.value.navFormLabel || '온라인 문의 · 예약'),
+    },
+    {
+      enabled: sectionAvailability.value.SUBSCRIPTION_TIERS,
+      href: '#section-subscription',
+      text: copyOverrides.value.navSubscriptionLabel || '구독 · 자문 플랜 보기',
+    },
+    {
+      enabled: sectionAvailability.value.SESSION_TIMETABLE,
+      href: '#section-timetable',
+      text: copyOverrides.value.navTimetableLabel || '정규 세션 시간표 보기',
+    },
+    {
+      enabled: sectionAvailability.value.PRICING_MATRIX,
+      href: '#section-pricing',
+      text: copyOverrides.value.navPricingLabel || '요금 안내 보기',
+    },
+    {
+      enabled: sectionAvailability.value.SPEC_COMPARISON,
       href: '#section-spec',
-    };
+      text: copyOverrides.value.navSpecLabel || '스펙 비교 보기',
+    },
+    {
+      enabled: sectionAvailability.value.EDITORIAL_FEED,
+      href: '#section-articles',
+      text: copyOverrides.value.navEditorialLabel || '브랜드 저널 읽기',
+    },
+    {
+      enabled: sectionAvailability.value.CATALOG_GRID,
+      href: '#section-commerce',
+      text: copyOverrides.value.navCatalogLabel || '대표 라인업 보기',
+    },
+    {
+      enabled: sectionAvailability.value.BRAND_STORY,
+      href: '#section-story',
+      text: copyOverrides.value.navBrandStoryLabel || '브랜드 스토리',
+    },
+  ];
+  for (const item of candidates) {
+    if (!item.enabled || item.href === primaryCtaHref.value) continue;
+    const normCand = item.text.replace(/\s+/g, '').toLowerCase();
+    if (!normCand || normCand === normPrimary || normPrimary.includes(normCand) || normCand.includes(normPrimary)) {
+      continue;
+    }
+    return { text: item.text, href: item.href };
   }
   return { text: '', href: '' };
 });
