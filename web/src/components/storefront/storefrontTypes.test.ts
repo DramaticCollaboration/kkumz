@@ -59,4 +59,23 @@ describe('storefrontTypes contrast guard & 7-archetype differentiation', () => {
     assert.equal(playful?.heroStyle, 'BENTO_COLLAGE');
     assert.equal(luxury?.heroStyle, 'ASYMMETRIC_GALLERY');
   });
+
+  it('preserves brand hue family when adjusting light orange primary (#F97316) for WCAG contrast on light canvas', () => {
+    const spec = resolveThemeSpec({
+      themeArchetype: 'PLAYFUL_POP',
+      surfaceMode: 'LIGHT',
+      designTokens: {
+        primary: '#F97316',
+        surface: '#FFFDF7',
+        accent: '#FFC93C',
+      },
+    });
+    assert.notEqual(spec.primaryColor.toLowerCase(), '#db2777');
+    assert.ok(getContrastRatio(spec.primaryColor, spec.surfaceColor) >= 3.2);
+    const hex = spec.primaryColor.replace('#', '');
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    assert.ok(r > g && g > b, `expected orange hue preserved (r>g>b), got ${spec.primaryColor}`);
+  });
 });

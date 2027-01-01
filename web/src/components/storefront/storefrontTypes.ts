@@ -275,6 +275,35 @@ function resolveCoherentSurfaceColor(
   return lum >= 0.85 ? candidate : fallback;
 }
 
+function adjustHuePreservingContrast(
+  hex: string,
+  surfaceColor: string,
+  isDarkSurface: boolean,
+  minRatio = 3.4,
+): string | null {
+  const rgb = parseHexColor(hex);
+  if (!rgb) return null;
+  const maxC = Math.max(rgb.r, rgb.g, rgb.b);
+  const minC = Math.min(rgb.r, rgb.g, rgb.b);
+  const chroma = (maxC - minC) / 255;
+  if (chroma < 0.15) return null;
+
+  const toHex = (r: number, g: number, b: number) =>
+    `#${[r, g, b].map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, '0')).join('')}`;
+
+  for (let step = 1; step <= 14; step++) {
+    const t = step * 0.06;
+    const nr = isDarkSurface ? rgb.r + (255 - rgb.r) * t : rgb.r * (1 - t);
+    const ng = isDarkSurface ? rgb.g + (255 - rgb.g) * t : rgb.g * (1 - t);
+    const nb = isDarkSurface ? rgb.b + (255 - rgb.b) * t : rgb.b * (1 - t);
+    const candidate = toHex(nr, ng, nb);
+    if (getContrastRatio(candidate, surfaceColor) >= minRatio) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 function resolveAccessiblePrimaryColor(
   rawPrimary: string,
   accentCandidate: string,
@@ -284,6 +313,10 @@ function resolveAccessiblePrimaryColor(
 ): string {
   if (getContrastRatio(rawPrimary, surfaceColor) >= 3.0) {
     return rawPrimary;
+  }
+  const adjustedHue = adjustHuePreservingContrast(rawPrimary, surfaceColor, surfaceMode === 'DARK', 3.4);
+  if (adjustedHue) {
+    return adjustedHue;
   }
   if (getContrastRatio(accentCandidate, surfaceColor) >= 3.2) {
     return accentCandidate;
