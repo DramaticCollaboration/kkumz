@@ -1,18 +1,21 @@
 /* ============================================================================
- * Kkumz Multi-Site SDUI Theme Archetype System (5 Distinct Visual Languages)
+ * Kkumz Multi-Site SDUI Theme Archetype System (7 Distinct Visual Languages)
  * - EDITORIAL_BOTANICAL : Warm paper surface, serif display, hairline borders
  * - DARK_TECH_SHOWCASE  : Obsidian dark canvas, monospace specs, luminous rim
- * - MAGAZINE_HYBRID     : Archival newsprint cream, editorial rules, journal-first
- * - COMMUNITY_KINETIC   : High-contrast bold athletic typography & kinetic energy
+ * - MAGAZINE_HYBRID     : Archival newsprint cream, masthead rules, journal-first
+ * - COMMUNITY_KINETIC   : Crisp bold athletic typography, 2px brutalist frames
  * - SCENIC_HOSPITALITY  : Serene natural mist, generous framing, soft corners
+ * - CORPORATE_MINIMAL   : Crisp Swiss white grid, structured navy accent bars
+ * - PLAYFUL_POP         : Joyful pill navigation, rounded color-block cards
  * ============================================================================ */
 
 .sf-root {
   --sf-primary: #14532d;
+  --sf-primary-ink: #ffffff;
   --sf-secondary: #15803d;
   --sf-accent: #b45309;
   --sf-bg: #ffffff;
-  --sf-surface: #f8fafc;
+  --sf-surface: #f4f6fa;
   --sf-card: #ffffff;
   --sf-card-alt: #f8fafc;
   --sf-ink: #0f172a;
@@ -22,10 +25,10 @@
   --sf-border-strong: rgba(15, 23, 42, 0.18);
   --sf-radius: 12px;
   --sf-radius-lg: 20px;
-  --sf-font-heading: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
-  --sf-font-body: 'Pretendard', -apple-system, BlinkMacSystemFont, sans-serif;
-  --sf-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-  --sf-header-bg: rgba(255, 255, 255, 0.92);
+  --sf-font-heading: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+  --sf-font-body: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', sans-serif;
+  --sf-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --sf-header-bg: rgba(255, 255, 255, 0.94);
   --sf-footer-bg: #0f172a;
   --sf-footer-ink: #cbd5e1;
 
@@ -39,7 +42,7 @@
 
 .sf-surface-warm {
   --sf-bg: #f8f5ef;
-  --sf-surface: #f1ece2;
+  --sf-surface: #f0ebe1;
   --sf-card: #fdfcf9;
   --sf-card-alt: #f4efe6;
   --sf-ink: #1c1917;
@@ -47,28 +50,28 @@
   --sf-ink-muted: #78716c;
   --sf-border: rgba(28, 25, 23, 0.11);
   --sf-border-strong: rgba(28, 25, 23, 0.24);
-  --sf-header-bg: rgba(248, 245, 239, 0.92);
+  --sf-header-bg: rgba(251, 248, 242, 0.94);
   --sf-footer-bg: #1c1917;
   --sf-footer-ink: #d6d3d1;
 }
 
 .sf-surface-dark {
-  --sf-bg: #09090b;
-  --sf-surface: #111116;
-  --sf-card: #14141a;
-  --sf-card-alt: #1b1b24;
+  --sf-bg: #090b10;
+  --sf-surface: #10131b;
+  --sf-card: #131722;
+  --sf-card-alt: #1a1f2e;
   --sf-ink: #f4f4f5;
   --sf-ink-soft: #d4d4d8;
   --sf-ink-muted: #a1a1aa;
-  --sf-border: rgba(255, 255, 255, 0.1);
-  --sf-border-strong: rgba(255, 255, 255, 0.2);
-  --sf-header-bg: rgba(9, 9, 11, 0.86);
-  --sf-footer-bg: #050507;
+  --sf-border: rgba(255, 255, 255, 0.11);
+  --sf-border-strong: rgba(255, 255, 255, 0.22);
+  --sf-header-bg: rgba(9, 11, 16, 0.9);
+  --sf-footer-bg: #050608;
   --sf-footer-ink: #a1a1aa;
 }
 
 .sf-font-serif_editorial {
-  --sf-font-heading: 'Noto Serif KR', 'Cormorant Garamond', Georgia, serif;
+  --sf-font-heading: 'Noto Serif KR', 'Batang', 'AppleMyungjo', Georgia, serif;
 }
 
 .sf-font-tech_mono {
@@ -81,7 +84,7 @@
 
 .sf-heading {
   font-family: var(--sf-font-heading);
-  line-height: 1.36;
+  line-height: 1.32;
   word-break: keep-all;
   overflow-wrap: break-word;
 }
@@ -105,13 +108,13 @@
 
 .sf-btn-primary {
   background-color: var(--sf-primary);
-  color: #ffffff;
+  color: var(--sf-primary-ink);
   border-radius: var(--sf-radius);
   transition: transform 0.16s ease, opacity 0.16s ease, box-shadow 0.16s ease;
 }
 
 .sf-btn-primary:hover {
-  opacity: 0.93;
+  opacity: 0.92;
   transform: translateY(-1px);
 }
 
@@ -131,36 +134,97 @@
   border-bottom: 1px solid var(--sf-border);
 }
 
+/* --- Archetype 1: EDITORIAL_BOTANICAL --- */
+.sf-theme-editorial_botanical .sf-heading {
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.sf-theme-editorial_botanical .sf-section-divider {
+  border-bottom: 1px solid var(--sf-border-strong);
+}
+
+/* --- Archetype 2: DARK_TECH_SHOWCASE --- */
+.sf-theme-dark_tech_showcase .sf-card {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.05) inset, 0 12px 32px -12px rgba(0, 0, 0, 0.55);
+}
+.sf-theme-dark_tech_showcase .sf-kicker {
+  font-family: var(--sf-font-mono);
+  letter-spacing: 0.16em;
+}
+.sf-theme-dark_tech_showcase .sf-section-divider {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+/* --- Archetype 3: MAGAZINE_HYBRID --- */
 .sf-theme-magazine_hybrid .sf-section-divider {
   border-top: 2px solid var(--sf-ink);
   border-bottom: 1px solid var(--sf-border-strong);
   padding-top: 1.25rem;
 }
-
-.sf-theme-editorial_botanical .sf-section-divider {
-  border-bottom: 1px solid var(--sf-border-strong);
+.sf-theme-magazine_hybrid .sf-card {
+  box-shadow: none;
+  border-color: var(--sf-border-strong);
 }
 
-.sf-theme-dark_tech_showcase .sf-card {
-  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.04) inset;
-}
-
-.sf-theme-dark_tech_showcase .sf-kicker {
-  font-family: var(--sf-font-mono);
-  letter-spacing: 0.14em;
-}
-
+/* --- Archetype 4: COMMUNITY_KINETIC --- */
 .sf-theme-community_kinetic .sf-heading {
-  letter-spacing: -0.03em;
+  font-weight: 900;
+  letter-spacing: -0.035em;
 }
-
 .sf-theme-community_kinetic .sf-section-divider {
   border-bottom: 3px solid var(--sf-ink);
 }
+.sf-theme-community_kinetic .sf-card {
+  border: 2px solid var(--sf-ink);
+  box-shadow: 4px 4px 0 var(--sf-ink);
+}
+.sf-theme-community_kinetic .sf-card:hover {
+  transform: translate(-2px, -2px);
+  box-shadow: 6px 6px 0 var(--sf-primary);
+}
+.sf-theme-community_kinetic .sf-btn-primary {
+  border: 2px solid var(--sf-ink);
+  box-shadow: 3px 3px 0 var(--sf-ink);
+}
 
-.sf-theme-editorial_botanical .sf-heading {
-  font-weight: 700;
+/* --- Archetype 5: SCENIC_HOSPITALITY --- */
+.sf-theme-scenic_hospitality .sf-card {
+  box-shadow: 0 12px 28px -14px rgba(28, 25, 23, 0.12);
+}
+
+/* --- Archetype 6: CORPORATE_MINIMAL --- */
+.sf-theme-corporate_minimal .sf-section-divider {
+  border-left: 4px solid var(--sf-primary);
+  border-bottom: 1px solid var(--sf-border);
+  padding-left: 1rem;
+}
+.sf-theme-corporate_minimal .sf-card {
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+  border-top: 2px solid var(--sf-border-strong);
+}
+.sf-theme-corporate_minimal .sf-heading {
+  letter-spacing: -0.025em;
+}
+
+/* --- Archetype 7: PLAYFUL_POP --- */
+.sf-theme-playful_pop .sf-heading {
+  font-weight: 900;
   letter-spacing: -0.02em;
+}
+.sf-theme-playful_pop .sf-card {
+  border-width: 1.5px;
+  box-shadow: 0 10px 24px -10px rgba(219, 39, 119, 0.12);
+}
+.sf-theme-playful_pop .sf-btn-primary {
+  border-radius: 9999px;
+  box-shadow: 0 8px 20px -6px rgba(15, 23, 42, 0.25);
+}
+.sf-theme-playful_pop .sf-btn-outline {
+  border-radius: 9999px;
+}
+
+.sf-band-alt {
+  background-color: var(--sf-surface);
 }
 
 .sf-prose p {

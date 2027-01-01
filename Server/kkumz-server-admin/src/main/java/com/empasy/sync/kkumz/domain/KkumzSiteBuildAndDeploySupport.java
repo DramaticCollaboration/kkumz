@@ -413,6 +413,10 @@ class KkumzSiteBuildAndDeploySupport {
             }
         }
 
+        if (tokens.get("surfaceMode") != null && !String.valueOf(tokens.get("surfaceMode")).isBlank()) {
+            reconcileSurfaceTokenWithMode(tokens, String.valueOf(tokens.get("surfaceMode")).trim().toUpperCase(Locale.ROOT));
+        }
+
         if (layout.get("heroSubtitle") != null && !String.valueOf(layout.get("heroSubtitle")).isBlank()
                 && (req.getBrandSlogan() == null || req.getBrandSlogan().isBlank())) {
             newBrandSlogan = String.valueOf(layout.get("heroSubtitle")).trim();
@@ -1186,17 +1190,20 @@ class KkumzSiteBuildAndDeploySupport {
                 String rawProvisionJson = aiGateway.executeStagePrompt(
                         "SITE_CONTENT_PROVISION",
                         promptVars,
-                        aiGateway.resolveStageTimeout(90L),
-                        4096
+                        aiGateway.resolveStageTimeout(120L),
+                        12000
                 );
                 Map<String, Object> parsedFirst = parseJsonObject(rawProvisionJson);
                 if (parsedFirst.isEmpty()) {
-                    log.warn("SITE_CONTENT_PROVISION 1차 응답 JSON 파싱 비어 있음 -> 1회 재시도 실행");
+                    log.warn("SITE_CONTENT_PROVISION 1차 응답 JSON 파싱 비어 있음 -> 간결 포맷 1회 재시도 실행");
+                    Map<String, String> compactVars = new LinkedHashMap<>(promptVars);
+                    compactVars.put("promptText", promptText
+                            + "\n[간결 출력 안내] 모든 설명은 1~2문장으로 간결하게 작성하고, products 3종·articles 2건과 enabledFeatures에 해당하는 featureBlocks만 포함해 닫히는 '}'까지 완전한 순수 JSON 객체로 응답하십시오.");
                     String retryRaw = aiGateway.executeStagePrompt(
                             "SITE_CONTENT_PROVISION",
-                            promptVars,
-                            aiGateway.resolveStageTimeout(90L),
-                            4096
+                            compactVars,
+                            aiGateway.resolveStageTimeout(120L),
+                            10000
                     );
                     parsedFirst = parseJsonObject(retryRaw);
                 }
@@ -1232,8 +1239,27 @@ class KkumzSiteBuildAndDeploySupport {
         if (aiContent.get("themeArchetype") != null && !String.valueOf(aiContent.get("themeArchetype")).isBlank()) {
             layoutSchema.put("themeArchetype", String.valueOf(aiContent.get("themeArchetype")).trim());
         }
+        if (tokens != null && aiContent.get("designTokens") instanceof Map<?, ?> aiTokens) {
+            boolean hasExplicitDesignSpec = idea.get("aiIntentAnalysis") instanceof Map<?, ?> intentMap
+                    && intentMap.get("designSystemSpec") instanceof Map<?, ?> dss
+                    && dss.get("sourceType") != null
+                    && !"AI_DEFAULT".equalsIgnoreCase(String.valueOf(dss.get("sourceType")));
+            if (!hasExplicitDesignSpec) {
+                for (String tkKey : List.of("primary", "secondary", "accent", "surface", "radius")) {
+                    Object val = aiTokens.get(tkKey);
+                    if (val != null) {
+                        String sVal = String.valueOf(val).trim();
+                        if (!sVal.isBlank() && ("radius".equals(tkKey) || sVal.startsWith("#"))) {
+                            tokens.put(tkKey, sVal);
+                        }
+                    }
+                }
+            }
+        }
         if (tokens != null && aiContent.get("surfaceMode") != null && !String.valueOf(aiContent.get("surfaceMode")).isBlank()) {
-            tokens.put("surfaceMode", String.valueOf(aiContent.get("surfaceMode")).trim());
+            String resolvedSm = String.valueOf(aiContent.get("surfaceMode")).trim().toUpperCase(Locale.ROOT);
+            tokens.put("surfaceMode", resolvedSm);
+            reconcileSurfaceTokenWithMode(tokens, resolvedSm);
         }
         if (tokens != null && aiContent.get("fontPreset") != null && !String.valueOf(aiContent.get("fontPreset")).isBlank()) {
             tokens.put("fontPreset", String.valueOf(aiContent.get("fontPreset")).trim());

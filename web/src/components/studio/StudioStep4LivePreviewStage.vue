@@ -41,6 +41,15 @@
         <button
           type="button"
           class="preview-open-tab-btn"
+          data-testid="step4-copy-link-btn"
+          title="내 사이트 공개 주소 복사"
+          @click="copyPreviewSiteUrl"
+        >
+          {{ copiedPreviewLink ? '링크 복사됨' : '링크 복사' }}
+        </button>
+        <button
+          type="button"
+          class="preview-open-tab-btn"
           data-testid="step4-open-new-tab-btn"
           title="새 브라우저 탭에서 전체 화면으로 열기"
           @click="emit('open-live-site', siteRuntime.siteSlug || '')"
@@ -149,6 +158,25 @@ const previewIframeRef = ref<HTMLIFrameElement | null>(null);
 const iframeMountTarget = ref<HTMLElement | null>(null);
 const hostWidth = ref(0);
 const hostHeight = ref(720);
+const copiedPreviewLink = ref(false);
+
+async function copyPreviewSiteUrl() {
+  if (typeof window === 'undefined') return;
+  const slug = String(props.siteRuntime?.siteSlug || '');
+  if (!slug) return;
+  const url = `${window.location.origin}/s/${slug}`;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(url);
+    }
+    copiedPreviewLink.value = true;
+    setTimeout(() => {
+      copiedPreviewLink.value = false;
+    }, 2000);
+  } catch {
+    copiedPreviewLink.value = false;
+  }
+}
 
 let resizeObserver: ResizeObserver | null = null;
 let headObserver: MutationObserver | null = null;

@@ -45,8 +45,8 @@
         <div class="pt-2 flex flex-wrap gap-3">
           <a
             :href="primaryCtaHref"
-            class="px-7 py-3.5 text-xs sm:text-sm font-extrabold text-white shadow-xl transition hover:opacity-95 inline-flex items-center gap-2"
-            :style="{ backgroundColor: theme.primaryColor, borderRadius: theme.radius }"
+            class="px-7 py-3.5 text-xs sm:text-sm font-extrabold shadow-xl transition hover:opacity-95 inline-flex items-center gap-2"
+            :style="{ backgroundColor: theme.primaryColor, color: theme.primaryInkColor, borderRadius: theme.radius }"
           >
             <span>{{ primaryCtaText }}</span>
             <svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">

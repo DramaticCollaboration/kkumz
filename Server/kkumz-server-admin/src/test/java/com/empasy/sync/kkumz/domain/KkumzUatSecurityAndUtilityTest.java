@@ -248,6 +248,55 @@ class KkumzUatSecurityAndUtilityTest {
         org.mockito.Mockito.verify(storage).store(eq(tmpDir), anyString(), eq(new byte[]{1, 2, 3, 4}), eq("image/png"));
     }
 
+    @Test
+    @DisplayName("Bespoke Air-Gap 새니타이저는 외부 CDN 스타일/스크립트/@import를 제거하고 내부 자산 경로는 보존한다")
+    void bespokeSanitizerStripsExternalCdnReferences() {
+        String rawHtml = "<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">"
+                + "<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Noto+Serif+KR\">"
+                + "<script src=\"https://unpkg.com/gsap@3/dist/gsap.min.js\"></script>"
+                + "<img src=\"/api/v1/kkumz/assets/files/hero.png\">"
+                + "@import url('https://cdn.jsdelivr.net/font.css'); body{color:#111;}";
+
+        String cleaned = KkumzBespokeSiteSupport.stripExternalCdnReferences(rawHtml);
+        assertFalse(cleaned.contains("fonts.googleapis.com"));
+        assertFalse(cleaned.contains("unpkg.com"));
+        assertFalse(cleaned.contains("cdn.jsdelivr.net"));
+        assertTrue(cleaned.contains("/api/v1/kkumz/assets/files/hero.png"));
+        assertTrue(cleaned.contains("body{color:#111;}"));
+    }
+
+    @Test
+    @DisplayName("surfaceMode와 배경 색상의 명도가 충돌하면 자동으로 안전한 표면 색상으로 보정한다")
+    void reconcileSurfaceTokenPreventsDarkTextOnDarkBackground() {
+        Map<String, Object> warmTokens = new java.util.LinkedHashMap<>();
+        warmTokens.put("surface", "#14181F");
+        KkumzJsonAndTextUtils.reconcileSurfaceTokenWithMode(warmTokens, "WARM");
+        assertEquals("#F8F5EF", warmTokens.get("surface"));
+
+        Map<String, Object> darkTokens = new java.util.LinkedHashMap<>();
+        darkTokens.put("surface", "#FFFFFF");
+        KkumzJsonAndTextUtils.reconcileSurfaceTokenWithMode(darkTokens, "DARK");
+        assertEquals("#090B10", darkTokens.get("surface"));
+
+        Map<String, Object> validDark = new java.util.LinkedHashMap<>();
+        validDark.put("surface", "#12151C");
+        KkumzJsonAndTextUtils.reconcileSurfaceTokenWithMode(validDark, "DARK");
+        assertEquals("#12151C", validDark.get("surface"));
+    }
+
+    @Test
+    @DisplayName("7대 아키타입은 각각 고유한 기본 히어로·표면모드·타이포 프리셋으로 매핑된다")
+    void sevenArchetypesMapToDistinctHeroSurfaceAndFontDefaults() {
+        assertEquals("CORPORATE_MINIMAL", KkumzJsonAndTextUtils.resolveThemeArchetype(
+                null, "HYBRID", "B2B", List.of("SHOP_SUBSCRIPTION_TIERS")));
+        assertEquals("CENTERED_SPOTLIGHT", KkumzJsonAndTextUtils.resolveDefaultHeroStyleForArchetype("CORPORATE_MINIMAL", "HYBRID"));
+        assertEquals("KINETIC_POSTER", KkumzJsonAndTextUtils.resolveDefaultHeroStyleForArchetype("COMMUNITY_KINETIC", "CMS_SITE"));
+        assertEquals("PROMO_COMMERCE", KkumzJsonAndTextUtils.resolveDefaultHeroStyleForArchetype("DARK_TECH_SHOWCASE", "COMMERCE"));
+        assertEquals("LIGHT", KkumzJsonAndTextUtils.resolveSurfaceMode(Map.of(), "CORPORATE_MINIMAL"));
+        assertEquals("LIGHT", KkumzJsonAndTextUtils.resolveSurfaceMode(Map.of(), "PLAYFUL_POP"));
+        assertEquals("MODERN_SANS", KkumzJsonAndTextUtils.resolveFontPreset(Map.of(), "CORPORATE_MINIMAL"));
+    }
+
     private static byte[] buildZipBytes(Map<String, String> entries) throws Exception {
         ByteArrayOutputStream baos = new ByteArrayOutputStream();
         try (ZipOutputStream zos = new ZipOutputStream(baos, StandardCharsets.UTF_8)) {

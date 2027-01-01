@@ -14,11 +14,38 @@
       </div>
 
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
+        <div class="lg:col-span-7 flex flex-col">
+          <div
+            class="flex-1 overflow-hidden border"
+            :style="{ borderColor: 'var(--sf-border-strong)', borderRadius: 'var(--sf-radius)' }"
+          >
+            <div class="aspect-[16/10] w-full h-full min-h-[280px] overflow-hidden">
+              <BrandImage
+                :src="heroBannerImage"
+                :alt="heroBannerCaption?.title || brandName"
+                :brand-name="brandName"
+                :primary-color="theme.primaryColor"
+                :secondary-color="theme.secondaryColor"
+                :is-dark="theme.isDark"
+                eager
+              />
+            </div>
+          </div>
+          <div
+            v-if="heroBannerCaption"
+            class="pt-3 flex items-center justify-between text-xs"
+            :style="{ color: 'var(--sf-ink-muted)' }"
+          >
+            <span class="font-semibold" :style="{ color: 'var(--sf-ink)' }">{{ heroBannerCaption.title }}</span>
+            <span>{{ heroBannerCaption.sub }}</span>
+          </div>
+        </div>
+
         <div class="lg:col-span-5 flex flex-col justify-between space-y-8">
           <div class="space-y-5">
             <span
-              class="inline-block px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white"
-              :style="{ backgroundColor: theme.primaryColor, borderRadius: '4px' }"
+              class="inline-block px-3 py-1 text-[11px] font-bold uppercase tracking-wider"
+              :style="{ backgroundColor: theme.primaryColor, color: theme.primaryInkColor, borderRadius: '4px' }"
             >
               {{ heroBannerCaption?.title || customBadge || 'FEATURED ARCHIVE' }}
             </span>
@@ -57,33 +84,6 @@
                 {{ secondaryCtaText }}
               </a>
             </div>
-          </div>
-        </div>
-
-        <div class="lg:col-span-7 flex flex-col">
-          <div
-            class="flex-1 overflow-hidden border"
-            :style="{ borderColor: 'var(--sf-border-strong)', borderRadius: 'var(--sf-radius)' }"
-          >
-            <div class="aspect-[16/10] w-full h-full min-h-[280px] overflow-hidden">
-              <BrandImage
-                :src="heroBannerImage"
-                :alt="heroBannerCaption?.title || brandName"
-                :brand-name="brandName"
-                :primary-color="theme.primaryColor"
-                :secondary-color="theme.secondaryColor"
-                :is-dark="theme.isDark"
-                eager
-              />
-            </div>
-          </div>
-          <div
-            v-if="heroBannerCaption"
-            class="pt-3 flex items-center justify-between text-xs"
-            :style="{ color: 'var(--sf-ink-muted)' }"
-          >
-            <span class="font-semibold" :style="{ color: 'var(--sf-ink)' }">{{ heroBannerCaption.title }}</span>
-            <span>{{ heroBannerCaption.sub }}</span>
           </div>
         </div>
       </div>

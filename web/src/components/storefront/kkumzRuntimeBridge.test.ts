@@ -151,4 +151,30 @@ describe('kkumzRuntimeBridge', () => {
     assert.ok(html.includes('h1,h2,h3,h4,p{word-break:keep-all;overflow-wrap:break-word;}'));
     assert.ok(html.includes('(function () {\n/* app.js */\nconst localOnly = 42;'));
   });
+
+  it('strips external CDN links, scripts, and CSS @import rules for strict air-gap isolation', () => {
+    const html = assembleSandboxedHtmlDocument(
+      { siteSlug: 'yeobaek', siteName: '아틀리에 여백', deployMode: 'BESPOKE_CODE_RUNTIME' },
+      [
+        {
+          path: 'index.html',
+          language: 'html',
+          content:
+            '<!DOCTYPE html><html><head><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond"><script src="https://cdn.jsdelivr.net/npm/demo.js"></script><link rel="stylesheet" href="styles.css"></head><body><img src="/api/v1/kkumz/assets/files/hero.png"></body></html>',
+        },
+        {
+          path: 'styles.css',
+          language: 'css',
+          content: '@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR");\nbody{background:#F5F3EF;}',
+        },
+      ],
+      'https://kkumz.empasy.io',
+      'nonce-fixed-006',
+    );
+
+    assert.equal(html.includes('fonts.googleapis.com'), false);
+    assert.equal(html.includes('cdn.jsdelivr.net'), false);
+    assert.ok(html.includes('https://kkumz.empasy.io/api/v1/kkumz/assets/files/hero.png'));
+    assert.ok(html.includes('body{background:#F5F3EF;}'));
+  });
 });

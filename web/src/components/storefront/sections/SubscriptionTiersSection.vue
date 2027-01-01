@@ -29,16 +29,16 @@
           <div class="flex items-center justify-between gap-2">
             <span
               class="sf-mono text-[11px] font-bold uppercase tracking-wider"
-              :style="{ color: plan.highlighted ? '#ffffff' : 'var(--sf-ink-muted)' }"
+              :style="{ color: plan.highlighted ? theme.primaryInkColor : 'var(--sf-ink-muted)' }"
             >
-              {{ plan.tier }}
+              {{ plan.tier || plan.name }}
             </span>
             <span
               v-if="plan.badge"
               class="px-2.5 py-0.5 text-[11px] font-bold rounded-full"
               :style="{
-                backgroundColor: plan.highlighted ? 'rgba(255,255,255,0.2)' : 'var(--sf-card-alt)',
-                color: plan.highlighted ? '#ffffff' : theme.primaryColor,
+                backgroundColor: plan.highlighted ? 'rgba(255,255,255,0.22)' : 'var(--sf-card-alt)',
+                color: plan.highlighted ? theme.primaryInkColor : theme.primaryColor,
               }"
             >
               {{ plan.badge }}
@@ -49,22 +49,22 @@
             <div class="flex items-baseline gap-1.5">
               <strong
                 class="sf-heading text-3xl font-extrabold"
-                :style="{ color: plan.highlighted ? '#ffffff' : 'var(--sf-ink)' }"
+                :style="{ color: plan.highlighted ? theme.primaryInkColor : 'var(--sf-ink)' }"
               >
                 {{ plan.price }}
               </strong>
               <span
                 class="text-xs"
-                :style="{ color: plan.highlighted ? 'rgba(255,255,255,0.78)' : 'var(--sf-ink-muted)' }"
+                :style="{ color: plan.highlighted ? theme.primaryInkColor : 'var(--sf-ink-muted)', opacity: plan.highlighted ? '0.8' : '1' }"
               >
                 {{ plan.period }}
               </span>
             </div>
             <p
               class="text-xs leading-relaxed mt-3"
-              :style="{ color: plan.highlighted ? 'rgba(255,255,255,0.88)' : 'var(--sf-ink-soft)' }"
+              :style="{ color: plan.highlighted ? theme.primaryInkColor : 'var(--sf-ink-soft)', opacity: plan.highlighted ? '0.9' : '1' }"
             >
-              {{ plan.desc }}
+              {{ plan.desc || plan.summary }}
             </p>
           </div>
 
@@ -89,7 +89,7 @@
           :style="planButtonStyle(Boolean(plan.highlighted))"
           @click="emit('select-plan', plan)"
         >
-          {{ plan.tier }} 상담 · 구독 신청하기
+          {{ plan.tier || plan.name }} 상담 · 구독 신청하기
         </button>
       </div>
     </div>

@@ -55,8 +55,13 @@
     </div>
 
     <main class="flex-1 w-full">
-      <div class="max-w-7xl mx-auto px-5 md:px-10 py-14 md:py-20 space-y-20 md:space-y-24">
-        <template v-for="sectionKey in orderedSections" :key="sectionKey">
+      <template v-for="(sectionKey, sIdx) in orderedSections" :key="sectionKey">
+        <div
+          class="w-full"
+          :class="sectionBandClass(sIdx)"
+          :style="sectionBandStyle(sIdx)"
+        >
+          <div class="max-w-7xl mx-auto px-5 md:px-10 py-14 md:py-20">
           <div
             v-if="sectionKey === 'CATALOG_GRID'"
             :class="previewMode ? 'cursor-pointer' : ''"
@@ -226,10 +231,12 @@
               @submit-form="(payload) => emit('submit-form', payload)"
             />
           </div>
-        </template>
+          </div>
+        </div>
+      </template>
 
+      <div v-if="showAiConcierge && previewMode" class="max-w-7xl mx-auto px-5 md:px-10 pb-14">
         <FloatingConciergeWidget
-          v-if="showAiConcierge && previewMode"
           :open="true"
           :preview-mode="true"
           :brand-name="brandName"
@@ -245,16 +252,18 @@
     </main>
 
     <footer
-      class="w-full border-t py-12 px-5 md:px-10"
+      class="w-full py-12 px-5 md:px-10"
+      :class="theme.footerVariant === 'KINETIC_BOLD' ? 'border-t-4' : 'border-t'"
       :style="{
         backgroundColor: 'var(--sf-footer-bg)',
-        borderColor: 'rgba(255,255,255,0.1)',
+        borderColor: theme.footerVariant === 'KINETIC_BOLD' ? theme.primaryColor : 'rgba(255,255,255,0.12)',
         color: 'var(--sf-footer-ink)',
       }"
+      :data-footer-variant="theme.footerVariant"
     >
-      <div class="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-        <div class="space-y-2">
-          <div class="flex items-center gap-3">
+      <div class="max-w-7xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-8 items-start">
+        <div class="md:col-span-6 space-y-2.5">
+          <div class="flex items-center gap-3 flex-wrap">
             <strong class="sf-heading text-lg font-bold text-white">{{ brandName }}</strong>
             <span class="px-2.5 py-0.5 rounded bg-white/15 text-[11px] font-semibold tracking-wide text-white/90">
               {{ categoryLabel }}
@@ -282,11 +291,41 @@
           </div>
         </div>
 
-        <div class="text-left md:text-right space-y-1 text-xs opacity-75">
-          <div class="sf-mono text-[11px] text-white/90">
+        <div v-if="navLinks.length > 0" class="md:col-span-3 space-y-2">
+          <div class="text-[11px] font-bold uppercase tracking-wider text-white/60">바로가기</div>
+          <div class="flex flex-col gap-1.5 text-xs">
+            <a
+              v-for="link in navLinks.slice(0, 6)"
+              :key="`ft-${link.href}`"
+              :href="link.href"
+              class="opacity-80 hover:opacity-100 transition"
+            >
+              {{ link.label }}
+            </a>
+          </div>
+        </div>
+
+        <div class="md:col-span-3 md:text-right space-y-3 text-xs">
+          <div class="flex flex-wrap md:justify-end gap-2">
+            <button
+              type="button"
+              class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold transition"
+              data-testid="sf-footer-share-btn"
+              @click="copyLiveShareUrl"
+            >
+              {{ shareCopied ? '링크 복사됨' : '사이트 링크 공유' }}
+            </button>
+            <a
+              href="#top"
+              class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold transition"
+            >
+              맨 위로 ↑
+            </a>
+          </div>
+          <div class="sf-mono text-[11px] text-white/85">
             {{ runtime.customDomain || `/s/${runtime.siteSlug || ''}` }}
           </div>
-          <div>© {{ currentYear }} {{ businessInfo.companyName || brandName }}. All rights reserved.</div>
+          <div class="opacity-70">© {{ currentYear }} {{ businessInfo.companyName || brandName }}. All rights reserved.</div>
         </div>
       </div>
     </footer>
@@ -423,6 +462,8 @@ import HeroEditorialStory from './heroes/HeroEditorialStory.vue';
 import HeroPromoCommerce from './heroes/HeroPromoCommerce.vue';
 import HeroSplitVisual from './heroes/HeroSplitVisual.vue';
 import HeroFullScenic from './heroes/HeroFullScenic.vue';
+import HeroCenteredSpotlight from './heroes/HeroCenteredSpotlight.vue';
+import HeroKineticPoster from './heroes/HeroKineticPoster.vue';
 import CatalogGridSection from './sections/CatalogGridSection.vue';
 import BrandStorySection from './sections/BrandStorySection.vue';
 import SpecComparisonSection from './sections/SpecComparisonSection.vue';
@@ -480,6 +521,24 @@ const emit = defineEmits<{
 }>();
 
 const currentYear = new Date().getFullYear();
+const shareCopied = ref(false);
+
+async function copyLiveShareUrl() {
+  if (typeof window === 'undefined') return;
+  const slug = String(props.runtime?.siteSlug || '');
+  const shareUrl = slug ? `${window.location.origin}/s/${slug}` : window.location.href;
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(shareUrl);
+    }
+    shareCopied.value = true;
+    setTimeout(() => {
+      shareCopied.value = false;
+    }, 2400);
+  } catch {
+    shareCopied.value = false;
+  }
+}
 
 const theme = computed(() => resolveThemeSpec(props.runtime));
 
@@ -488,8 +547,30 @@ const heroComponent = computed(() => {
   if (style === 'PROMO_COMMERCE') return HeroPromoCommerce;
   if (style === 'SPLIT_VISUAL') return HeroSplitVisual;
   if (style === 'FULL_SCENIC') return HeroFullScenic;
+  if (style === 'CENTERED_SPOTLIGHT') return HeroCenteredSpotlight;
+  if (style === 'KINETIC_POSTER') return HeroKineticPoster;
   return HeroEditorialStory;
 });
+
+function sectionBandClass(index: number): string {
+  const alternatingArchetypes = new Set([
+    'CORPORATE_MINIMAL',
+    'SCENIC_HOSPITALITY',
+    'PLAYFUL_POP',
+    'DARK_TECH_SHOWCASE',
+  ]);
+  if (alternatingArchetypes.has(theme.value.archetype) && index % 2 === 1) {
+    return 'sf-band-alt border-y';
+  }
+  return '';
+}
+
+function sectionBandStyle(index: number): Record<string, string> {
+  if (sectionBandClass(index)) {
+    return { borderColor: 'var(--sf-border)' };
+  }
+  return {};
+}
 
 const sanitizedCustomCss = computed(() => {
   const raw = String(props.runtime?.customCss || '').trim();

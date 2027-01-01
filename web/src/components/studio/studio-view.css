@@ -3967,6 +3967,8 @@
 .studio-mode-switch {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
+  white-space: nowrap;
   background: rgba(15, 23, 42, 0.72);
   border: 1px solid #334155;
   border-radius: 999px;
@@ -3983,7 +3985,120 @@
   padding: 6px 14px;
   border-radius: 999px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.18s ease;
+}
+
+.visual-remix-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.visual-remix-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 9px 10px;
+  border-radius: 10px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.visual-remix-card:hover {
+  border-color: #94a3b8;
+  transform: translateY(-1px);
+}
+
+.visual-remix-card.active {
+  border-color: #4f46e5;
+  background: #eef2ff;
+  box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.18);
+}
+
+.remix-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.remix-card-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+.remix-surface-tag {
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 999px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.remix-surface-tag.dark {
+  background: #0f172a;
+  color: #f8fafc;
+}
+
+.remix-surface-tag.warm {
+  background: #fef3c7;
+  color: #78350f;
+}
+
+.remix-surface-tag.light {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.remix-swatches {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.remix-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(15, 23, 42, 0.18);
+  flex-shrink: 0;
+}
+
+.hero-pill-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.hero-pill-btn {
+  padding: 7px 9px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.hero-pill-btn:hover {
+  border-color: #64748b;
+}
+
+.hero-pill-btn.active {
+  border-color: #4f46e5;
+  background: #4f46e5;
+  color: #ffffff;
 }
 
 .mode-switch-btn:hover {

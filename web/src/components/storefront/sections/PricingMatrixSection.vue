@@ -19,10 +19,10 @@
 
     <div class="overflow-x-auto sf-card shadow-sm">
       <table class="w-full text-left border-collapse text-xs md:text-sm">
-        <thead v-if="Array.isArray(pricingMatrix.columns) && pricingMatrix.columns.length">
-          <tr :style="{ backgroundColor: theme.primaryColor, color: '#ffffff' }">
+        <thead v-if="resolvedColumns.length">
+          <tr :style="{ backgroundColor: theme.primaryColor, color: theme.primaryInkColor }">
             <th
-              v-for="col in pricingMatrix.columns"
+              v-for="col in resolvedColumns"
               :key="col"
               class="py-4 px-5 font-bold whitespace-nowrap"
             >
@@ -32,28 +32,19 @@
         </thead>
         <tbody>
           <tr
-            v-for="(row, rIdx) in pricingMatrix.rows || []"
+            v-for="(row, rIdx) in normalizedRows"
             :key="rIdx"
             class="border-t transition"
             :style="{ borderColor: 'var(--sf-border)' }"
           >
-            <td class="py-4 px-5 font-bold whitespace-nowrap" :style="{ color: 'var(--sf-ink)' }">
-              {{ row.tier }}
-            </td>
-            <td class="py-4 px-5 whitespace-nowrap" :style="{ color: 'var(--sf-ink-soft)' }">
-              {{ row.capacity || row.target }}
-            </td>
-            <td class="py-4 px-5 font-semibold whitespace-nowrap" :style="{ color: 'var(--sf-ink)' }">
-              {{ row.offPeakWeekday }}
-            </td>
-            <td class="py-4 px-5 font-bold whitespace-nowrap" :style="{ color: theme.secondaryColor }">
-              {{ row.offPeakWeekend }}
-            </td>
-            <td class="py-4 px-5 font-extrabold whitespace-nowrap" :style="{ color: theme.accentColor }">
-              {{ row.peakSeason }}
-            </td>
-            <td class="py-4 px-5" :style="{ color: 'var(--sf-ink-soft)' }">
-              {{ row.note || row.includes }}
+            <td
+              v-for="(cell, cIdx) in row"
+              :key="cIdx"
+              class="py-4 px-5"
+              :class="cIdx === 0 ? 'font-bold whitespace-nowrap' : 'whitespace-nowrap'"
+              :style="cellStyle(cIdx, row.length)"
+            >
+              {{ cell }}
             </td>
           </tr>
         </tbody>
@@ -63,11 +54,43 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import type { ResolvedThemeSpec, StorefrontCopyOverrides } from '../storefrontTypes';
 
-defineProps<{
+const props = defineProps<{
   pricingMatrix: Record<string, any>;
   copyOverrides: StorefrontCopyOverrides;
   theme: ResolvedThemeSpec;
 }>();
+
+const resolvedColumns = computed<string[]>(() => {
+  if (Array.isArray(props.pricingMatrix?.columns) && props.pricingMatrix.columns.length > 0) {
+    return props.pricingMatrix.columns.map((c: unknown) => String(c || ''));
+  }
+  return [];
+});
+
+const normalizedRows = computed<string[][]>(() => {
+  const rawRows = Array.isArray(props.pricingMatrix?.rows) ? props.pricingMatrix.rows : [];
+  return rawRows.map((row: Record<string, any>) => {
+    if (Array.isArray(row.values)) {
+      return [String(row.tier || row.name || row.label || ''), ...row.values.map((v: unknown) => String(v ?? ''))];
+    }
+    const cols = [
+      String(row.tier || row.name || ''),
+      String(row.capacity || row.target || '-'),
+      String(row.offPeakWeekday || row.weekday || '-'),
+      String(row.offPeakWeekend || row.weekend || '-'),
+      String(row.peakSeason || row.peak || '-'),
+      String(row.note || row.includes || ''),
+    ];
+    return resolvedColumns.value.length > 0 ? cols.slice(0, resolvedColumns.value.length) : cols;
+  });
+});
+
+function cellStyle(colIdx: number, totalCols: number): Record<string, string> {
+  if (colIdx === 0) return { color: 'var(--sf-ink)' };
+  if (colIdx === totalCols - 2) return { color: props.theme.accentColor, fontWeight: '800' };
+  return { color: 'var(--sf-ink-soft)' };
+}
 </script>

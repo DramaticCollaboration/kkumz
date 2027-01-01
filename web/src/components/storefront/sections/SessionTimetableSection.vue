@@ -26,13 +26,13 @@
         <div class="space-y-3.5">
           <div class="flex items-center justify-between gap-2">
             <span
-              class="px-3 py-1 text-xs font-extrabold text-white"
-              :style="{ backgroundColor: theme.primaryColor, borderRadius: theme.radius }"
+              class="px-3 py-1 text-xs font-extrabold"
+              :style="{ backgroundColor: theme.primaryColor, color: theme.primaryInkColor, borderRadius: theme.radius }"
             >
               {{ session.day }} · {{ session.time }}
             </span>
             <span
-              v-if="session.badge"
+              v-if="session.badge || session.level"
               class="px-2.5 py-0.5 text-[11px] font-bold border"
               :style="{
                 backgroundColor: 'var(--sf-card-alt)',
@@ -41,7 +41,7 @@
                 borderRadius: '999px',
               }"
             >
-              {{ session.badge }}
+              {{ session.badge || session.level }}
             </span>
           </div>
 
@@ -51,10 +51,10 @@
 
           <div class="space-y-1.5 text-xs" :style="{ color: 'var(--sf-ink-soft)' }">
             <div v-if="session.location">
-              <strong :style="{ color: 'var(--sf-ink)' }">집결지:</strong> {{ session.location }}
+              <strong :style="{ color: 'var(--sf-ink)' }">장소:</strong> {{ session.location }}
             </div>
-            <div v-if="session.pace">
-              <strong :style="{ color: 'var(--sf-ink)' }">페이스 그룹:</strong> {{ session.pace }}
+            <div v-if="session.pace || session.level">
+              <strong :style="{ color: 'var(--sf-ink)' }">난이도 · 그룹:</strong> {{ session.pace || session.level }}
             </div>
             <div v-if="session.capacity">
               <strong :style="{ color: 'var(--sf-ink)' }">모집 정원:</strong> {{ session.capacity }}

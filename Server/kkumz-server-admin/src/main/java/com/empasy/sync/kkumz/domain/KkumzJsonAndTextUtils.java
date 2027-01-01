@@ -379,11 +379,17 @@ final class KkumzJsonAndTextUtils {
         if ("TECH_HARDWARE".equals(cat) || (enabledFeatures != null && enabledFeatures.contains("SHOP_SPEC_COMPARISON"))) {
             return "DARK_TECH_SHOWCASE";
         }
+        if (enabledFeatures != null && enabledFeatures.contains("CMS_SESSION_TIMETABLE")) {
+            return "COMMUNITY_KINETIC";
+        }
         if ("COMMUNITY_MEDIA".equals(cat) || "CMS_SITE".equalsIgnoreCase(siteType)) {
             return "COMMUNITY_KINETIC";
         }
         if (enabledFeatures != null && enabledFeatures.contains("SHOP_PRICING_MATRIX")) {
             return "SCENIC_HOSPITALITY";
+        }
+        if (enabledFeatures != null && enabledFeatures.contains("SHOP_SUBSCRIPTION_TIERS")) {
+            return "CORPORATE_MINIMAL";
         }
         if ("FOOD_BEVERAGE".equals(cat) || "COMMERCE".equalsIgnoreCase(siteType)) {
             return "EDITORIAL_BOTANICAL";
@@ -392,16 +398,14 @@ final class KkumzJsonAndTextUtils {
     }
 
     static String resolveDefaultHeroStyleForArchetype(String archetype, String siteType) {
-        if ("DARK_TECH_SHOWCASE".equals(archetype)) {
-            return "PROMO_COMMERCE";
-        }
-        if ("EDITORIAL_BOTANICAL".equals(archetype)) {
-            return "EDITORIAL_STORY";
-        }
-        if ("MAGAZINE_HYBRID".equals(archetype)) {
-            return "SPLIT_VISUAL";
-        }
-        return "FULL_SCENIC";
+        return switch (archetype != null ? archetype : "") {
+            case "DARK_TECH_SHOWCASE" -> "PROMO_COMMERCE";
+            case "EDITORIAL_BOTANICAL" -> "EDITORIAL_STORY";
+            case "MAGAZINE_HYBRID" -> "SPLIT_VISUAL";
+            case "COMMUNITY_KINETIC" -> "KINETIC_POSTER";
+            case "CORPORATE_MINIMAL", "PLAYFUL_POP" -> "CENTERED_SPOTLIGHT";
+            default -> "FULL_SCENIC";
+        };
     }
 
     static String resolveSurfaceMode(Map<String, Object> designTokens, String archetype) {
@@ -409,13 +413,11 @@ final class KkumzJsonAndTextUtils {
                 && !String.valueOf(designTokens.get("surfaceMode")).isBlank()) {
             return String.valueOf(designTokens.get("surfaceMode")).trim().toUpperCase(Locale.ROOT);
         }
-        if ("DARK_TECH_SHOWCASE".equals(archetype)) {
-            return "DARK";
-        }
-        if ("COMMUNITY_KINETIC".equals(archetype)) {
-            return "LIGHT";
-        }
-        return "WARM";
+        return switch (archetype != null ? archetype : "") {
+            case "DARK_TECH_SHOWCASE" -> "DARK";
+            case "COMMUNITY_KINETIC", "CORPORATE_MINIMAL", "PLAYFUL_POP" -> "LIGHT";
+            default -> "WARM";
+        };
     }
 
     static String resolveFontPreset(Map<String, Object> designTokens, String archetype) {
@@ -423,13 +425,67 @@ final class KkumzJsonAndTextUtils {
                 && !String.valueOf(designTokens.get("fontPreset")).isBlank()) {
             return String.valueOf(designTokens.get("fontPreset")).trim().toUpperCase(Locale.ROOT);
         }
-        if ("DARK_TECH_SHOWCASE".equals(archetype)) {
-            return "TECH_MONO";
+        return switch (archetype != null ? archetype : "") {
+            case "DARK_TECH_SHOWCASE" -> "TECH_MONO";
+            case "COMMUNITY_KINETIC", "PLAYFUL_POP" -> "BOLD_SANS";
+            case "CORPORATE_MINIMAL" -> "MODERN_SANS";
+            default -> "SERIF_EDITORIAL";
+        };
+    }
+
+    static void reconcileSurfaceTokenWithMode(Map<String, Object> tokens, String surfaceMode) {
+        if (tokens == null || surfaceMode == null) {
+            return;
         }
-        if ("COMMUNITY_KINETIC".equals(archetype)) {
-            return "BOLD_SANS";
+        String rawSurface = tokens.get("surface") != null ? String.valueOf(tokens.get("surface")).trim() : "";
+        double lum = computeHexRelativeLuminance(rawSurface);
+        if ("DARK".equals(surfaceMode)) {
+            if (lum < 0 || lum > 0.16) {
+                tokens.put("surface", "#090B10");
+            }
+        } else if ("LIGHT".equals(surfaceMode)) {
+            if (lum < 0 || lum < 0.82) {
+                tokens.put("surface", "#FFFFFF");
+            }
+        } else if ("WARM".equals(surfaceMode)) {
+            if (lum < 0 || lum < 0.78) {
+                tokens.put("surface", "#F8F5EF");
+            }
         }
-        return "SERIF_EDITORIAL";
+    }
+
+    static double computeHexRelativeLuminance(String hex) {
+        if (hex == null) {
+            return -1.0;
+        }
+        String cleaned = hex.trim();
+        if (cleaned.startsWith("#")) {
+            cleaned = cleaned.substring(1);
+        }
+        if (cleaned.length() == 3) {
+            cleaned = "" + cleaned.charAt(0) + cleaned.charAt(0)
+                    + cleaned.charAt(1) + cleaned.charAt(1)
+                    + cleaned.charAt(2) + cleaned.charAt(2);
+        }
+        if (cleaned.length() != 6) {
+            return -1.0;
+        }
+        try {
+            int r = Integer.parseInt(cleaned.substring(0, 2), 16);
+            int g = Integer.parseInt(cleaned.substring(2, 4), 16);
+            int b = Integer.parseInt(cleaned.substring(4, 6), 16);
+            double lr = linearizeSrgbChannel(r);
+            double lg = linearizeSrgbChannel(g);
+            double lb = linearizeSrgbChannel(b);
+            return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb;
+        } catch (NumberFormatException e) {
+            return -1.0;
+        }
+    }
+
+    private static double linearizeSrgbChannel(int ch255) {
+        double s = ch255 / 255.0;
+        return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
     }
 
     static String extractSanitizedCustomCss(List<Map<String, Object>> webideFiles) {

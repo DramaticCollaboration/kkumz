@@ -1,13 +1,53 @@
+import {
+  getContrastRatio,
+  getContrastTextColor,
+  getRelativeLuminance,
+  parseHexColor,
+} from '../../utils/colorContrast.ts';
+
 export type ThemeArchetype =
   | 'EDITORIAL_BOTANICAL'
   | 'DARK_TECH_SHOWCASE'
   | 'MAGAZINE_HYBRID'
   | 'COMMUNITY_KINETIC'
-  | 'SCENIC_HOSPITALITY';
+  | 'SCENIC_HOSPITALITY'
+  | 'CORPORATE_MINIMAL'
+  | 'PLAYFUL_POP';
 
 export type SurfaceMode = 'LIGHT' | 'WARM' | 'DARK';
 export type FontPreset = 'MODERN_SANS' | 'SERIF_EDITORIAL' | 'TECH_MONO' | 'BOLD_SANS';
-export type HeroStyle = 'EDITORIAL_STORY' | 'PROMO_COMMERCE' | 'SPLIT_VISUAL' | 'FULL_SCENIC';
+export type HeroStyle =
+  | 'EDITORIAL_STORY'
+  | 'PROMO_COMMERCE'
+  | 'SPLIT_VISUAL'
+  | 'FULL_SCENIC'
+  | 'CENTERED_SPOTLIGHT'
+  | 'KINETIC_POSTER';
+
+export type HeaderVariant =
+  | 'CENTERED_EDITORIAL'
+  | 'DARK_TECH'
+  | 'KINETIC_BOLD'
+  | 'SCENIC_CLEAN'
+  | 'CORPORATE_STRUCTURED'
+  | 'PILL_FLOATING';
+
+export type CardVariant =
+  | 'GALLERY_TALL'
+  | 'TECH_SPEC'
+  | 'MAGAZINE_LEAD'
+  | 'KINETIC_BRUTAL'
+  | 'SCENIC_ROUND'
+  | 'CORPORATE_CLEAN'
+  | 'POP_BUBBLE';
+
+export type FooterVariant =
+  | 'EDITORIAL_MINIMAL'
+  | 'DARK_TERMINAL'
+  | 'KINETIC_BOLD'
+  | 'HOSPITALITY_AIRY'
+  | 'CORPORATE_COLUMNS'
+  | 'POP_PLAYFUL';
 
 export type SectionKey =
   | 'CATALOG_GRID'
@@ -86,8 +126,11 @@ export interface ResolvedThemeSpec {
   heroStyle: HeroStyle;
   isDark: boolean;
   isWarm: boolean;
-  headerVariant: 'CENTERED_EDITORIAL' | 'DARK_TECH' | 'KINETIC_BOLD' | 'SCENIC_CLEAN';
+  headerVariant: HeaderVariant;
+  cardVariant: CardVariant;
+  footerVariant: FooterVariant;
   primaryColor: string;
+  primaryInkColor: string;
   secondaryColor: string;
   accentColor: string;
   surfaceColor: string;
@@ -102,6 +145,8 @@ const ARCHETYPE_SET = new Set<string>([
   'MAGAZINE_HYBRID',
   'COMMUNITY_KINETIC',
   'SCENIC_HOSPITALITY',
+  'CORPORATE_MINIMAL',
+  'PLAYFUL_POP',
 ]);
 
 const HERO_STYLE_SET = new Set<string>([
@@ -109,7 +154,128 @@ const HERO_STYLE_SET = new Set<string>([
   'PROMO_COMMERCE',
   'SPLIT_VISUAL',
   'FULL_SCENIC',
+  'CENTERED_SPOTLIGHT',
+  'KINETIC_POSTER',
 ]);
+
+const DEFAULT_PALETTE_BY_ARCHETYPE: Record<
+  ThemeArchetype,
+  { primary: string; secondary: string; accent: string; surfaceDark: string; surfaceWarm: string; surfaceLight: string; radius: string }
+> = {
+  EDITORIAL_BOTANICAL: {
+    primary: '#8C4A27',
+    secondary: '#5C7457',
+    accent: '#C98A3A',
+    surfaceDark: '#12100E',
+    surfaceWarm: '#FBF8F2',
+    surfaceLight: '#FFFFFF',
+    radius: '6px',
+  },
+  DARK_TECH_SHOWCASE: {
+    primary: '#38BDF8',
+    secondary: '#6366F1',
+    accent: '#F59E0B',
+    surfaceDark: '#090B10',
+    surfaceWarm: '#F4F3F0',
+    surfaceLight: '#F8FAFC',
+    radius: '10px',
+  },
+  MAGAZINE_HYBRID: {
+    primary: '#7C2D12',
+    secondary: '#44403C',
+    accent: '#B45309',
+    surfaceDark: '#14110F',
+    surfaceWarm: '#F6F1E7',
+    surfaceLight: '#FFFFFF',
+    radius: '4px',
+  },
+  COMMUNITY_KINETIC: {
+    primary: '#E84A27',
+    secondary: '#111827',
+    accent: '#0EA5E9',
+    surfaceDark: '#0B0E14',
+    surfaceWarm: '#FBF9F5',
+    surfaceLight: '#FFFFFF',
+    radius: '12px',
+  },
+  SCENIC_HOSPITALITY: {
+    primary: '#2D5A43',
+    secondary: '#6B705C',
+    accent: '#B08D57',
+    surfaceDark: '#0F1512',
+    surfaceWarm: '#F6F3EC',
+    surfaceLight: '#FAFBF9',
+    radius: '16px',
+  },
+  CORPORATE_MINIMAL: {
+    primary: '#1D4ED8',
+    secondary: '#0F172A',
+    accent: '#0284C7',
+    surfaceDark: '#0A1020',
+    surfaceWarm: '#F8F7F4',
+    surfaceLight: '#FFFFFF',
+    radius: '8px',
+  },
+  PLAYFUL_POP: {
+    primary: '#DB2777',
+    secondary: '#7C3AED',
+    accent: '#F59E0B',
+    surfaceDark: '#140E1A',
+    surfaceWarm: '#FFFBF5',
+    surfaceLight: '#FFFDF9',
+    radius: '22px',
+  },
+};
+
+function sanitizeHex(raw: unknown, fallback: string): string {
+  const s = String(raw || '').trim();
+  return parseHexColor(s) ? (s.startsWith('#') ? s : `#${s}`) : fallback;
+}
+
+function resolveCoherentSurfaceColor(
+  rawSurface: unknown,
+  surfaceMode: SurfaceMode,
+  archetype: ThemeArchetype,
+): string {
+  const preset = DEFAULT_PALETTE_BY_ARCHETYPE[archetype];
+  const fallback =
+    surfaceMode === 'DARK'
+      ? preset.surfaceDark
+      : surfaceMode === 'WARM'
+        ? preset.surfaceWarm
+        : preset.surfaceLight;
+  const candidate = sanitizeHex(rawSurface, '');
+  if (!candidate) return fallback;
+  const lum = getRelativeLuminance(candidate);
+  if (lum === null) return fallback;
+  if (surfaceMode === 'DARK') {
+    return lum <= 0.14 ? candidate : fallback;
+  }
+  if (surfaceMode === 'WARM') {
+    return lum >= 0.78 ? candidate : fallback;
+  }
+  return lum >= 0.85 ? candidate : fallback;
+}
+
+function resolveAccessiblePrimaryColor(
+  rawPrimary: string,
+  accentCandidate: string,
+  surfaceColor: string,
+  surfaceMode: SurfaceMode,
+  archetype: ThemeArchetype,
+): string {
+  if (getContrastRatio(rawPrimary, surfaceColor) >= 3.0) {
+    return rawPrimary;
+  }
+  if (getContrastRatio(accentCandidate, surfaceColor) >= 3.2) {
+    return accentCandidate;
+  }
+  const archetypeFallback = DEFAULT_PALETTE_BY_ARCHETYPE[archetype].primary;
+  if (getContrastRatio(archetypeFallback, surfaceColor) >= 3.0) {
+    return archetypeFallback;
+  }
+  return surfaceMode === 'DARK' ? '#38BDF8' : '#1D4ED8';
+}
 
 export function resolveThemeSpec(runtime: Record<string, any> | null | undefined): ResolvedThemeSpec {
   const tokens = runtime?.designTokens || {};
@@ -138,36 +304,39 @@ export function resolveThemeSpec(runtime: Record<string, any> | null | undefined
 
   const isDark = surfaceMode === 'DARK';
   const isWarm = surfaceMode === 'WARM';
-  const primaryColor = String(tokens.primaryColor || tokens.primary || '#14532d');
-  const secondaryColor = String(tokens.secondaryColor || tokens.secondary || '#15803d');
-  const accentColor = String(tokens.accentColor || tokens.accent || '#d97706');
-  const surfaceColor = String(
-    tokens.surfaceColor ||
-      tokens.surface ||
-      (isDark ? '#09090b' : isWarm ? '#f8f5ef' : '#ffffff'),
-  );
-  const radius = String(
-    tokens.radius ||
-      (archetype === 'EDITORIAL_BOTANICAL'
-        ? '6px'
-        : archetype === 'SCENIC_HOSPITALITY'
-          ? '16px'
-          : '10px'),
-  );
-  const numericRadius = parseInt(radius, 10) || 10;
-  const radiusLg = `${Math.min(28, Math.max(8, numericRadius + 6))}px`;
+  const preset = DEFAULT_PALETTE_BY_ARCHETYPE[archetype];
 
-  const headerVariant =
-    archetype === 'EDITORIAL_BOTANICAL' || archetype === 'MAGAZINE_HYBRID'
-      ? 'CENTERED_EDITORIAL'
-      : archetype === 'DARK_TECH_SHOWCASE'
-        ? 'DARK_TECH'
-        : archetype === 'COMMUNITY_KINETIC'
-          ? 'KINETIC_BOLD'
-          : 'SCENIC_CLEAN';
+  const surfaceColor = resolveCoherentSurfaceColor(
+    tokens.surfaceColor || tokens.surface,
+    surfaceMode,
+    archetype,
+  );
+  const rawPrimary = sanitizeHex(tokens.primaryColor || tokens.primary, preset.primary);
+  const rawSecondary = sanitizeHex(tokens.secondaryColor || tokens.secondary, preset.secondary);
+  const accentColor = sanitizeHex(tokens.accentColor || tokens.accent, preset.accent);
+
+  const primaryColor = resolveAccessiblePrimaryColor(
+    rawPrimary,
+    accentColor,
+    surfaceColor,
+    surfaceMode,
+    archetype,
+  );
+  const secondaryColor =
+    getContrastRatio(rawSecondary, surfaceColor) >= 2.2 ? rawSecondary : preset.secondary;
+  const primaryInkColor = getContrastTextColor(primaryColor);
+
+  const radius = String(tokens.radius || preset.radius);
+  const numericRadius = parseInt(radius, 10) || 10;
+  const radiusLg = `${Math.min(28, Math.max(6, numericRadius + 6))}px`;
+
+  const headerVariant = resolveHeaderVariant(archetype);
+  const cardVariant = resolveCardVariant(archetype);
+  const footerVariant = resolveFooterVariant(archetype);
 
   const cssVars: Record<string, string> = {
     '--sf-primary': primaryColor,
+    '--sf-primary-ink': primaryInkColor,
     '--sf-secondary': secondaryColor,
     '--sf-accent': accentColor,
     '--sf-bg': surfaceColor,
@@ -183,7 +352,10 @@ export function resolveThemeSpec(runtime: Record<string, any> | null | undefined
     isDark,
     isWarm,
     headerVariant,
+    cardVariant,
+    footerVariant,
     primaryColor,
+    primaryInkColor,
     secondaryColor,
     accentColor,
     surfaceColor,
@@ -198,6 +370,61 @@ export function resolveThemeSpec(runtime: Record<string, any> | null | undefined
   };
 }
 
+function resolveHeaderVariant(archetype: ThemeArchetype): HeaderVariant {
+  switch (archetype) {
+    case 'EDITORIAL_BOTANICAL':
+    case 'MAGAZINE_HYBRID':
+      return 'CENTERED_EDITORIAL';
+    case 'DARK_TECH_SHOWCASE':
+      return 'DARK_TECH';
+    case 'COMMUNITY_KINETIC':
+      return 'KINETIC_BOLD';
+    case 'CORPORATE_MINIMAL':
+      return 'CORPORATE_STRUCTURED';
+    case 'PLAYFUL_POP':
+      return 'PILL_FLOATING';
+    default:
+      return 'SCENIC_CLEAN';
+  }
+}
+
+function resolveCardVariant(archetype: ThemeArchetype): CardVariant {
+  switch (archetype) {
+    case 'EDITORIAL_BOTANICAL':
+      return 'GALLERY_TALL';
+    case 'DARK_TECH_SHOWCASE':
+      return 'TECH_SPEC';
+    case 'MAGAZINE_HYBRID':
+      return 'MAGAZINE_LEAD';
+    case 'COMMUNITY_KINETIC':
+      return 'KINETIC_BRUTAL';
+    case 'CORPORATE_MINIMAL':
+      return 'CORPORATE_CLEAN';
+    case 'PLAYFUL_POP':
+      return 'POP_BUBBLE';
+    default:
+      return 'SCENIC_ROUND';
+  }
+}
+
+function resolveFooterVariant(archetype: ThemeArchetype): FooterVariant {
+  switch (archetype) {
+    case 'EDITORIAL_BOTANICAL':
+    case 'MAGAZINE_HYBRID':
+      return 'EDITORIAL_MINIMAL';
+    case 'DARK_TECH_SHOWCASE':
+      return 'DARK_TERMINAL';
+    case 'COMMUNITY_KINETIC':
+      return 'KINETIC_BOLD';
+    case 'CORPORATE_MINIMAL':
+      return 'CORPORATE_COLUMNS';
+    case 'PLAYFUL_POP':
+      return 'POP_PLAYFUL';
+    default:
+      return 'HOSPITALITY_AIRY';
+  }
+}
+
 const DEFAULT_ARCHETYPE_BY_SITE_TYPE: Record<string, ThemeArchetype> = {
   CMS_SITE: 'COMMUNITY_KINETIC',
   COMMERCE: 'EDITORIAL_BOTANICAL',
@@ -209,21 +436,35 @@ function inferArchetypeFromRuntime(runtime: Record<string, any> | null | undefin
 }
 
 function defaultHeroForArchetype(archetype: ThemeArchetype): HeroStyle {
-  if (archetype === 'DARK_TECH_SHOWCASE') return 'PROMO_COMMERCE';
-  if (archetype === 'EDITORIAL_BOTANICAL') return 'EDITORIAL_STORY';
-  if (archetype === 'MAGAZINE_HYBRID') return 'SPLIT_VISUAL';
-  return 'FULL_SCENIC';
+  switch (archetype) {
+    case 'DARK_TECH_SHOWCASE':
+      return 'PROMO_COMMERCE';
+    case 'EDITORIAL_BOTANICAL':
+      return 'EDITORIAL_STORY';
+    case 'MAGAZINE_HYBRID':
+      return 'SPLIT_VISUAL';
+    case 'COMMUNITY_KINETIC':
+      return 'KINETIC_POSTER';
+    case 'CORPORATE_MINIMAL':
+    case 'PLAYFUL_POP':
+      return 'CENTERED_SPOTLIGHT';
+    default:
+      return 'FULL_SCENIC';
+  }
 }
 
 function defaultSurfaceForArchetype(archetype: ThemeArchetype): SurfaceMode {
   if (archetype === 'DARK_TECH_SHOWCASE') return 'DARK';
-  if (archetype === 'COMMUNITY_KINETIC') return 'LIGHT';
+  if (archetype === 'COMMUNITY_KINETIC' || archetype === 'CORPORATE_MINIMAL' || archetype === 'PLAYFUL_POP') {
+    return 'LIGHT';
+  }
   return 'WARM';
 }
 
 function defaultFontForArchetype(archetype: ThemeArchetype): FontPreset {
   if (archetype === 'DARK_TECH_SHOWCASE') return 'TECH_MONO';
-  if (archetype === 'COMMUNITY_KINETIC') return 'BOLD_SANS';
+  if (archetype === 'COMMUNITY_KINETIC' || archetype === 'PLAYFUL_POP') return 'BOLD_SANS';
+  if (archetype === 'CORPORATE_MINIMAL') return 'MODERN_SANS';
   return 'SERIF_EDITORIAL';
 }
 
@@ -277,22 +518,40 @@ const DEFAULT_SECTION_ORDER_BY_ARCHETYPE: Record<ThemeArchetype, SectionKey[]> =
   ],
   COMMUNITY_KINETIC: [
     'SESSION_TIMETABLE',
-    'BRAND_STORY',
-    'EDITORIAL_FEED',
-    'SPACE_TOUR_GALLERY',
     'REVIEWS_POLL',
+    'SPACE_TOUR_GALLERY',
+    'BRAND_STORY',
+    'STEP_GUIDE',
     'DYNAMIC_FORM',
     'FAQ_LOCATION',
   ],
   SCENIC_HOSPITALITY: [
-    'CATALOG_GRID',
-    'BRAND_STORY',
     'PRICING_MATRIX',
     'SPACE_TOUR_GALLERY',
+    'BRAND_STORY',
     'STEP_GUIDE',
+    'CATALOG_GRID',
     'REVIEWS_POLL',
     'FAQ_LOCATION',
     'DYNAMIC_FORM',
+  ],
+  CORPORATE_MINIMAL: [
+    'BRAND_STORY',
+    'SUBSCRIPTION_TIERS',
+    'EDITORIAL_FEED',
+    'STEP_GUIDE',
+    'CATALOG_GRID',
+    'FAQ_LOCATION',
+    'DYNAMIC_FORM',
+  ],
+  PLAYFUL_POP: [
+    'CATALOG_GRID',
+    'REVIEWS_POLL',
+    'SPACE_TOUR_GALLERY',
+    'BRAND_STORY',
+    'STEP_GUIDE',
+    'DYNAMIC_FORM',
+    'FAQ_LOCATION',
   ],
 };
 

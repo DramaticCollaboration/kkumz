@@ -38,42 +38,22 @@
         </thead>
         <tbody>
           <tr
-            v-for="(row, rIdx) in specComparison.rows || []"
+            v-for="(row, rIdx) in normalizedRows"
             :key="rIdx"
             class="border-t transition"
             :style="{ borderColor: 'var(--sf-border)' }"
           >
             <td
-              class="py-4 px-5 font-bold whitespace-nowrap"
-              :style="{ color: 'var(--sf-ink)' }"
-            >
-              {{ row.tier || row.name }}
-            </td>
-            <td
-              v-if="hasSpec1"
+              v-for="(cell, cIdx) in row"
+              :key="cIdx"
               class="py-4 px-5"
-              :class="theme.isDark ? 'sf-mono text-xs text-zinc-300' : ''"
-              :style="theme.isDark ? {} : { color: 'var(--sf-ink-soft)' }"
+              :class="[
+                cIdx === 0 ? 'font-bold whitespace-nowrap' : '',
+                theme.isDark && cIdx > 0 ? 'sf-mono text-xs' : '',
+              ]"
+              :style="specCellStyle(cIdx)"
             >
-              {{ row.spec1 }}
-            </td>
-            <td
-              v-if="hasSpec2"
-              class="py-4 px-5 font-semibold whitespace-nowrap"
-              :class="theme.isDark ? 'sf-mono text-xs' : ''"
-              :style="{ color: theme.isDark ? theme.accentColor : theme.primaryColor }"
-            >
-              {{ row.spec2 }}
-            </td>
-            <td
-              v-if="hasSpec3"
-              class="py-4 px-5"
-              :style="{ color: 'var(--sf-ink-soft)' }"
-            >
-              {{ row.spec3 }}
-            </td>
-            <td class="py-4 px-5" :style="{ color: 'var(--sf-ink-muted)' }">
-              {{ row.note || row.includes }}
+              {{ cell }}
             </td>
           </tr>
         </tbody>
@@ -92,17 +72,18 @@ const props = defineProps<{
   theme: ResolvedThemeSpec;
 }>();
 
-const rows = computed<Array<Record<string, any>>>(() =>
+const rawRows = computed<Array<Record<string, any>>>(() =>
   Array.isArray(props.specComparison?.rows) ? props.specComparison.rows : [],
 );
 
-const hasSpec1 = computed(() => rows.value.some((r) => Boolean(r.spec1)));
-const hasSpec2 = computed(() => rows.value.some((r) => Boolean(r.spec2)));
-const hasSpec3 = computed(() => rows.value.some((r) => Boolean(r.spec3)));
+const hasArrayValues = computed(() => rawRows.value.some((r) => Array.isArray(r.values)));
+const hasSpec1 = computed(() => rawRows.value.some((r) => Boolean(r.spec1)));
+const hasSpec2 = computed(() => rawRows.value.some((r) => Boolean(r.spec2)));
+const hasSpec3 = computed(() => rawRows.value.some((r) => Boolean(r.spec3)));
 
 const resolvedColumns = computed<string[]>(() => {
   if (Array.isArray(props.specComparison?.columns) && props.specComparison.columns.length > 0) {
-    return props.specComparison.columns;
+    return props.specComparison.columns.map((c: unknown) => String(c || ''));
   }
   const cols = ['모델 / 항목'];
   if (hasSpec1.value) cols.push('핵심 사양');
@@ -111,4 +92,24 @@ const resolvedColumns = computed<string[]>(() => {
   cols.push('비고');
   return cols;
 });
+
+const normalizedRows = computed<string[][]>(() =>
+  rawRows.value.map((row) => {
+    if (hasArrayValues.value && Array.isArray(row.values)) {
+      return [String(row.tier || row.name || row.label || ''), ...row.values.map((v: unknown) => String(v ?? ''))];
+    }
+    const cells = [String(row.tier || row.name || row.label || '')];
+    if (hasSpec1.value) cells.push(String(row.spec1 || '-'));
+    if (hasSpec2.value) cells.push(String(row.spec2 || '-'));
+    if (hasSpec3.value) cells.push(String(row.spec3 || '-'));
+    cells.push(String(row.note || row.includes || ''));
+    return cells;
+  }),
+);
+
+function specCellStyle(colIdx: number): Record<string, string> {
+  if (colIdx === 0) return { color: 'var(--sf-ink)' };
+  if (colIdx === 2) return { color: props.theme.isDark ? props.theme.accentColor : props.theme.primaryColor, fontWeight: '600' };
+  return { color: 'var(--sf-ink-soft)' };
+}
 </script>

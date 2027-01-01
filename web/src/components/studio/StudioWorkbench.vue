@@ -983,20 +983,47 @@
               <!-- 탭 2: 배너·브랜드·컬러·노출 섹션 직접 편집 -->
               <div v-else-if="step4Tab === 'VISUAL_THEME'" class="tab-pane">
                 <div v-if="themeArchetypes.length" class="mini-field">
-                  <label>비주얼 테마 아키타입</label>
-                  <select v-model="visualForm.themeArchetype">
-                    <option v-for="arch in themeArchetypes" :key="arch.code" :value="arch.code">
-                      {{ arch.label }}
-                    </option>
-                  </select>
+                  <label>원클릭 비주얼 무드 · 아키타입 리믹스 ({{ themeArchetypes.length }}종)</label>
+                  <div class="visual-remix-grid" data-testid="visual-archetype-gallery">
+                    <button
+                      v-for="arch in themeArchetypes"
+                      :key="arch.code"
+                      type="button"
+                      class="visual-remix-card"
+                      :class="{ active: visualForm.themeArchetype === arch.code }"
+                      :title="arch.desc || arch.label"
+                      @click="applyVisualArchetypeRemix(arch)"
+                    >
+                      <div class="remix-card-top">
+                        <span class="remix-card-title">{{ arch.label }}</span>
+                        <span class="remix-surface-tag" :class="String(arch.surfaceMode || 'LIGHT').toLowerCase()">
+                          {{ arch.surfaceMode === 'DARK' ? '다크' : arch.surfaceMode === 'WARM' ? '웜' : '라이트' }}
+                        </span>
+                      </div>
+                      <div class="remix-swatches">
+                        <span class="remix-dot" :style="{ backgroundColor: arch.surface || '#ffffff' }"></span>
+                        <span class="remix-dot" :style="{ backgroundColor: arch.primary || '#14532d' }"></span>
+                        <span class="remix-dot" :style="{ backgroundColor: arch.secondary || '#475569' }"></span>
+                        <span class="remix-dot" :style="{ backgroundColor: arch.accent || '#d97706' }"></span>
+                      </div>
+                    </button>
+                  </div>
                 </div>
                 <div v-if="heroStyles.length" class="mini-field">
-                  <label>히어로 레이아웃 스타일</label>
-                  <select v-model="visualForm.heroStyle">
-                    <option v-for="hs in heroStyles" :key="hs.code" :value="hs.code">
+                  <label>첫 화면 히어로 구조 ({{ heroStyles.length }}종)</label>
+                  <div class="hero-pill-grid" data-testid="visual-hero-gallery">
+                    <button
+                      v-for="hs in heroStyles"
+                      :key="hs.code"
+                      type="button"
+                      class="hero-pill-btn"
+                      :class="{ active: visualForm.heroStyle === hs.code }"
+                      :title="hs.description || hs.desc || hs.label"
+                      @click="visualForm.heroStyle = hs.code"
+                    >
                       {{ hs.label }}
-                    </option>
-                  </select>
+                    </button>
+                  </div>
                 </div>
                 <div class="color-picker-row">
                   <div class="mini-field">
@@ -1992,6 +2019,29 @@ function handleForceMoveToStep2() {
   if (selectedIdeaId.value) {
     syncStepToRouteQuery(2);
   }
+}
+
+function applyVisualArchetypeRemix(arch: {
+  code: string;
+  label: string;
+  surfaceMode?: string;
+  fontPreset?: string;
+  heroStyle?: string;
+  radius?: string;
+  primary?: string;
+  secondary?: string;
+  accent?: string;
+  surface?: string;
+}) {
+  visualForm.value.themeArchetype = arch.code;
+  if (arch.heroStyle) visualForm.value.heroStyle = arch.heroStyle;
+  if (arch.surfaceMode) visualForm.value.surfaceMode = arch.surfaceMode;
+  if (arch.fontPreset) visualForm.value.fontPreset = arch.fontPreset;
+  if (arch.radius) visualForm.value.radius = arch.radius;
+  if (arch.primary) visualForm.value.primaryColor = arch.primary;
+  if (arch.secondary) visualForm.value.secondaryColor = arch.secondary;
+  if (arch.accent) visualForm.value.accentColor = arch.accent;
+  if (arch.surface) visualForm.value.surfaceColor = arch.surface;
 }
 
 function handleStep4PrimaryPublishClick() {

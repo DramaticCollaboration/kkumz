@@ -137,15 +137,26 @@
       </button>
     </div>
 
-    <div v-else class="grid gap-6" :class="gridClass">
+    <div v-else class="grid gap-6" :class="gridClass" :data-card-variant="theme.cardVariant">
       <article
-        v-for="prod in filteredProducts"
+        v-for="(prod, pIdx) in filteredProducts"
         :key="prod.id"
         class="group sf-card overflow-hidden flex flex-col justify-between transition duration-200 hover:-translate-y-1 hover:shadow-xl"
+        :class="theme.cardVariant === 'MAGAZINE_LEAD' && pIdx === 0 && filteredProducts.length >= 3 ? 'sm:col-span-2' : ''"
+        :style="theme.cardVariant === 'CORPORATE_CLEAN' ? { borderTop: `3px solid ${theme.primaryColor}` } : undefined"
       >
         <div>
           <div
-            class="aspect-[4/3] relative overflow-hidden cursor-pointer"
+            v-if="theme.cardVariant === 'TECH_SPEC'"
+            class="px-4 py-2 border-b flex items-center justify-between text-[10px] sf-mono uppercase tracking-widest"
+            :style="{ borderColor: 'var(--sf-border)', backgroundColor: 'var(--sf-card-alt)', color: 'var(--sf-ink-muted)' }"
+          >
+            <span>MODEL // 0{{ pIdx + 1 }}</span>
+            <span :style="{ color: theme.primaryColor }">{{ prod.badge || prod.note || 'SERIES' }}</span>
+          </div>
+          <div
+            class="relative overflow-hidden cursor-pointer"
+            :class="cardImageAspectClass(pIdx)"
             @click="emit('inspect-product', prod)"
           >
             <BrandImage
@@ -158,9 +169,9 @@
               img-class="group-hover:scale-105"
             />
             <span
-              v-if="prod.note || prod.badge"
-              class="absolute top-3 left-3 z-20 px-2.5 py-1 text-[11px] font-bold text-white shadow-sm"
-              :style="{ backgroundColor: theme.primaryColor, borderRadius: theme.radius }"
+              v-if="(prod.note || prod.badge) && theme.cardVariant !== 'TECH_SPEC'"
+              class="absolute top-3 left-3 z-20 px-2.5 py-1 text-[11px] font-bold shadow-sm"
+              :style="{ backgroundColor: theme.primaryColor, color: theme.primaryInkColor, borderRadius: theme.radius }"
             >
               {{ prod.note || prod.badge }}
             </span>
@@ -306,6 +317,19 @@ const inStockOnly = ref(false);
 function isProductSoldOut(prod: Record<string, any>): boolean {
   if (prod?.stock === undefined || prod?.stock === null) return false;
   return Number(prod.stock) <= 0;
+}
+
+function cardImageAspectClass(index: number): string {
+  if (props.theme.cardVariant === 'MAGAZINE_LEAD' && index === 0 && filteredProducts.value.length >= 3) {
+    return 'aspect-[16/9]';
+  }
+  if (props.theme.cardVariant === 'GALLERY_TALL') {
+    return 'aspect-[4/5]';
+  }
+  if (props.theme.cardVariant === 'POP_BUBBLE') {
+    return 'aspect-square';
+  }
+  return 'aspect-[4/3]';
 }
 
 function resetFilters() {

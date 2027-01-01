@@ -74,18 +74,19 @@
     <div
       v-if="pollWidget"
       :class="reviews.length ? 'lg:col-span-4' : 'lg:col-span-12'"
-      class="p-7 flex flex-col justify-between space-y-5 text-white"
+      class="p-7 flex flex-col justify-between space-y-5"
       :style="{
         backgroundColor: theme.isDark ? '#18181f' : theme.primaryColor,
+        color: theme.isDark ? '#ffffff' : theme.primaryInkColor,
         border: theme.isDark ? '1px solid rgba(255,255,255,0.12)' : 'none',
         borderRadius: 'var(--sf-radius-lg)',
       }"
     >
       <div class="space-y-2.5">
-        <span class="sf-mono inline-block px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-bold tracking-wider">
+        <span class="sf-mono inline-block px-2.5 py-1 rounded-full bg-black/15 text-[11px] font-bold tracking-wider">
           LIVE VISITOR POLL
         </span>
-        <h3 class="sf-heading text-lg font-bold leading-snug text-white">
+        <h3 class="sf-heading text-lg font-bold leading-snug">
           {{ pollWidget.question }}
         </h3>
       </div>
@@ -131,7 +132,9 @@ const emit = defineEmits<{
 
 const votedIdx = ref<number | null>(null);
 
-const pollKey = computed(() => String(props.pollWidget?.key || props.pollWidget?.id || 'default'));
+const pollKey = computed(() =>
+  String(props.pollWidget?.key || props.pollWidget?.pollKey || props.pollWidget?.id || 'default'),
+);
 
 function resolveVoteCount(optionIdx: number, baseVotes: number): number {
   const bucket = props.pollResults?.[pollKey.value] as Record<string, any> | undefined;
@@ -148,9 +151,15 @@ function handleVote(optionIdx: number, optionLabel: string) {
   emit('vote-poll', { pollKey: pollKey.value, optionIndex: optionIdx, optionLabel });
 }
 
-const pollOptions = computed<Array<Record<string, any>>>(() =>
-  Array.isArray(props.pollWidget?.options) ? props.pollWidget.options : [],
-);
+const pollOptions = computed<Array<Record<string, any>>>(() => {
+  const raw = Array.isArray(props.pollWidget?.options) ? props.pollWidget.options : [];
+  return raw.map((item: unknown) => {
+    if (typeof item === 'string') {
+      return { label: item, votes: 0 };
+    }
+    return (item && typeof item === 'object' ? item : { label: String(item || ''), votes: 0 }) as Record<string, any>;
+  });
+});
 
 const reviewsGridClass = computed(() => {
   const maxCols: 2 | 3 = props.pollWidget ? 2 : 3;
@@ -159,10 +168,11 @@ const reviewsGridClass = computed(() => {
 
 function pollOptionStyle(idx: number) {
   const active = votedIdx.value === idx;
+  const baseInk = props.theme.isDark ? '#ffffff' : props.theme.primaryInkColor;
   return {
-    backgroundColor: active ? '#ffffff' : 'rgba(255,255,255,0.1)',
-    borderColor: active ? '#ffffff' : 'rgba(255,255,255,0.2)',
-    color: active ? props.theme.primaryColor : '#ffffff',
+    backgroundColor: active ? baseInk : 'rgba(128,128,128,0.14)',
+    borderColor: active ? baseInk : 'rgba(128,128,128,0.32)',
+    color: active ? (props.theme.isDark ? '#0f172a' : props.theme.primaryColor) : baseInk,
     borderRadius: props.theme.radius,
   };
 }

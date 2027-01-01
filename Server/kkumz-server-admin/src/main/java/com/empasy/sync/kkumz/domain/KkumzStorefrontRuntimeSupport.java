@@ -124,6 +124,7 @@ class KkumzStorefrontRuntimeSupport {
         String fontPreset = resolveFontPreset(designTokens, themeArchetype);
         designTokens.putIfAbsent("surfaceMode", surfaceMode);
         designTokens.putIfAbsent("fontPreset", fontPreset);
+        reconcileSurfaceTokenWithMode(designTokens, surfaceMode);
         layoutSchema.putIfAbsent("themeArchetype", themeArchetype);
         layoutSchema.putIfAbsent("heroStyle", heroStyle);
 

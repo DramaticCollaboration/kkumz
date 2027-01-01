@@ -467,11 +467,27 @@ class KkumzBespokeSiteSupport {
         for (Map<String, Object> file : files) {
             Map<String, Object> copy = new LinkedHashMap<>(file);
             if (copy.get("content") != null) {
-                copy.put("content", String.valueOf(copy.get("content")).replaceAll("(?i)\\[REDACTED_SCRIPT\\]", ""));
+                String cleaned = String.valueOf(copy.get("content"))
+                        .replaceAll("(?i)\\[REDACTED_SCRIPT\\]", "");
+                cleaned = stripExternalCdnReferences(cleaned);
+                copy.put("content", cleaned);
             }
             cleanedList.add(copy);
         }
         return cleanedList;
+    }
+
+    /**
+     * 폐쇄망(Air-Gap) 자립성을 보장하기 위해 외부 CDN 스타일시트·preconnect·스크립트·@import 참조를 제거합니다.
+     */
+    static String stripExternalCdnReferences(String source) {
+        if (source == null || source.isBlank()) {
+            return source;
+        }
+        return source
+                .replaceAll("(?is)<link\\b[^>]*href\\s*=\\s*[\"']https?://[^\"']+[\"'][^>]*>", "")
+                .replaceAll("(?is)<script\\b[^>]*src\\s*=\\s*[\"']https?://[^\"']+[\"'][^>]*>\\s*</script>", "")
+                .replaceAll("(?is)@import\\s+(?:url\\()?\\s*[\"']?https?://[^;\"')]+[\"']?\\)?\\s*;?", "");
     }
 
     private List<Map<String, Object>> collectHtmlTemplateAssets(List<Map<String, Object>> assets) {

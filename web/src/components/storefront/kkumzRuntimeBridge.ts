@@ -216,6 +216,14 @@ function absolutizeAssetUrlsDeep(value: unknown, origin: string): unknown {
   return value;
 }
 
+function stripExternalCdnTags(source: string): string {
+  if (!source) return source;
+  return source
+    .replace(/<link\b[^>]*href=["']https?:\/\/[^"']+["'][^>]*>/gi, '')
+    .replace(/<script\b[^>]*src=["']https?:\/\/[^"']+["'][^>]*>\s*<\/script>/gi, '')
+    .replace(/@import\s+(?:url\()?\s*["']?https?:\/\/[^;"')]+["']?\)?\s*;?/gi, '');
+}
+
 export function assembleSandboxedHtmlDocument(
   runtime: KkumzEntity,
   files: WebIdeSourceFile[],
@@ -234,7 +242,7 @@ export function assembleSandboxedHtmlDocument(
   const combinedCss = cssFiles
     .map(
       (f) =>
-        `/* ${f.path} */\n${absolutizeKkumzAssetUrls(f.content, origin)
+        `/* ${f.path} */\n${stripExternalCdnTags(absolutizeKkumzAssetUrls(f.content, origin))
           .replace(/\[REDACTED_SCRIPT\]/gi, '')
           .replace(/<\/style/gi, '<\\/style')}`,
     )
@@ -273,7 +281,7 @@ export function assembleSandboxedHtmlDocument(
   ) as Record<string, unknown>;
   const bridgeScript = buildRuntimeBridgeScript(safeSnapshot, bridgeNonce);
 
-  let html = htmlFile?.content ? absolutizeKkumzAssetUrls(htmlFile.content, origin) : '';
+  let html = htmlFile?.content ? stripExternalCdnTags(absolutizeKkumzAssetUrls(htmlFile.content, origin)) : '';
   // AI 게이트웨이 응답 필터가 외부 script 태그를 마스킹한 잔여 토큰이 화면 상단에 노출되지 않도록 정리
   html = html.replace(/\[REDACTED_SCRIPT\]/gi, '');
   if (!html.trim()) {

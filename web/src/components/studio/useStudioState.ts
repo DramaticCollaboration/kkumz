@@ -37,8 +37,22 @@ export function useStudioState() {
   const componentLabels = ref<Record<string, string>>({});
   const featureCatalog = ref<StudioEntity[]>([]);
   const featureCategories = ref<Array<{ code: string; label: string; desc?: string }>>([]);
-  const heroStyles = ref<Array<{ code: string; label: string; desc?: string }>>([]);
-  const themeArchetypes = ref<Array<{ code: string; label: string; desc?: string }>>([]);
+  const heroStyles = ref<Array<{ code: string; label: string; desc?: string; description?: string }>>([]);
+  const themeArchetypes = ref<
+    Array<{
+      code: string;
+      label: string;
+      desc?: string;
+      surfaceMode?: string;
+      fontPreset?: string;
+      heroStyle?: string;
+      radius?: string;
+      primary?: string;
+      secondary?: string;
+      accent?: string;
+      surface?: string;
+    }>
+  >([]);
   const fontPresets = ref<Array<{ code: string; label: string; desc?: string }>>([]);
 
   const enabledFeatures = ref<string[]>([]);
