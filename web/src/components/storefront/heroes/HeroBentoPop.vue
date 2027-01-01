@@ -22,10 +22,10 @@
       }"
     ></div>
 
-    <div class="max-w-7xl mx-auto px-5 sm:px-6 md:px-10 py-10 md:py-14 relative z-10">
-      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
+    <div class="max-w-7xl mx-auto px-5 sm:px-6 md:px-10 py-6 md:py-14 relative z-10">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-stretch">
         <div
-          class="lg:col-span-6 p-7 sm:p-9 md:p-11 flex flex-col justify-between gap-7 border shadow-sm"
+          class="order-2 lg:order-1 lg:col-span-6 p-6 sm:p-9 md:p-11 flex flex-col justify-between gap-6 border shadow-sm"
           :style="{
             backgroundColor: 'var(--sf-card)',
             borderColor: 'var(--sf-border-strong)',
@@ -117,9 +117,9 @@
           </div>
         </div>
 
-        <div class="lg:col-span-6 grid grid-cols-12 gap-4">
+        <div class="order-1 lg:order-2 lg:col-span-6 grid grid-cols-12 gap-3.5 sm:gap-4">
           <div
-            class="col-span-12 relative overflow-hidden border shadow-md aspect-[16/10] sm:aspect-[16/11]"
+            class="col-span-12 relative overflow-hidden border shadow-md aspect-[16/9] sm:aspect-[16/11]"
             :style="{
               borderColor: 'var(--sf-border-strong)',
               borderRadius: 'var(--sf-radius-lg)',

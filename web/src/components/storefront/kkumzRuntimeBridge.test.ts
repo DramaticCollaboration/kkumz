@@ -187,4 +187,30 @@ describe('kkumzRuntimeBridge', () => {
     assert.ok(html.includes("url('https://kkumz.empasy.io/api/v1/kkumz/assets/files/inline-bg.png')"));
     assert.ok(html.includes('body{background:#F5F3EF;}'));
   });
+
+  it('supports both synchronous property access and Promise .then() on KkumzCommerce.legal getters', async () => {
+    const vm = await import('node:vm');
+    const html = assembleSandboxedHtmlDocument(
+      {
+        siteSlug: 'yeobaek',
+        siteName: '아틀리에 여백',
+        deployMode: 'BESPOKE_CODE_RUNTIME',
+        businessInfo: { companyName: '아틀리에 여백 건축사무소' },
+      },
+      [{ path: 'index.html', language: 'html', content: '<!DOCTYPE html><html><head></head><body>OK</body></html>' }],
+      'https://kkumz.empasy.io',
+      'nonce-fixed-007',
+    );
+    const match = html.match(/<script data-kkumz-runtime-bridge="true">([\s\S]*?)<\/script>/);
+    assert.ok(match && match[1]);
+    const sandboxWindow: Record<string, any> = {
+      addEventListener: () => {},
+      parent: { postMessage: () => {} },
+    };
+    vm.runInNewContext(match[1], { window: sandboxWindow, Promise, Object, Array, Date, setTimeout });
+    const syncInfo = sandboxWindow.KkumzCommerce.legal.getBusinessInfo();
+    assert.equal(syncInfo.companyName, '아틀리에 여백 건축사무소');
+    const asyncName = await sandboxWindow.KkumzCommerce.legal.getBusinessInfo().then((info: any) => info.companyName);
+    assert.equal(asyncName, '아틀리에 여백 건축사무소');
+  });
 });

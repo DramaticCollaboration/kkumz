@@ -131,14 +131,31 @@ function buildRuntimeBridgeScript(runtimeSnapshot: Record<string, unknown>, brid
     });
   }
 
+  function asSyncThenable(value) {
+    if (!value || typeof value !== 'object') return value;
+    var clone = Array.isArray(value) ? value.slice() : Object.assign({}, value);
+    var resolved = Promise.resolve(clone);
+    Object.defineProperty(clone, 'then', {
+      value: function (onFulfilled, onRejected) { return resolved.then(onFulfilled, onRejected); },
+      enumerable: false,
+      configurable: true
+    });
+    Object.defineProperty(clone, 'catch', {
+      value: function (onRejected) { return resolved.catch(onRejected); },
+      enumerable: false,
+      configurable: true
+    });
+    return clone;
+  }
+
   window.KkumzRuntime = {
-    getRuntime: function () { return SNAPSHOT; },
-    getProducts: function () { return SNAPSHOT.products || []; },
-    getArticles: function () { return SNAPSHOT.articles || []; },
-    getGalleryImages: function () { return SNAPSHOT.galleryImages || []; },
-    getBusinessInfo: function () { return SNAPSHOT.businessInfo || {}; },
-    getLegalDocs: function () { return SNAPSHOT.legalDocs || {}; },
-    getShippingPolicy: function () { return SNAPSHOT.shippingPolicy || {}; },
+    getRuntime: function () { return asSyncThenable(SNAPSHOT); },
+    getProducts: function () { return asSyncThenable(SNAPSHOT.products || []); },
+    getArticles: function () { return asSyncThenable(SNAPSHOT.articles || []); },
+    getGalleryImages: function () { return asSyncThenable(SNAPSHOT.galleryImages || []); },
+    getBusinessInfo: function () { return asSyncThenable(SNAPSHOT.businessInfo || {}); },
+    getLegalDocs: function () { return asSyncThenable(SNAPSHOT.legalDocs || {}); },
+    getShippingPolicy: function () { return asSyncThenable(SNAPSHOT.shippingPolicy || {}); },
     submitForm: function (payload) { return dispatch('SUBMIT_FORM', payload); },
     createOrder: function (payload) { return dispatch('CREATE_ORDER', payload); },
     confirmPayment: function (payload) { return dispatch('CONFIRM_PAYMENT', payload); },
@@ -175,14 +192,14 @@ function buildRuntimeBridgeScript(runtimeSnapshot: Record<string, unknown>, brid
       listMyOrders: function () { return dispatch('ORDERS_LIST_MINE', {}); }
     },
     products: {
-      list: function () { return SNAPSHOT.products || []; },
+      list: function () { return asSyncThenable(SNAPSHOT.products || []); },
       search: function (params) { return dispatch('SEARCH_PRODUCTS', params || {}); },
       getReviews: function (productId) { return dispatch('PRODUCT_REVIEWS', { productId: productId }); }
     },
     legal: {
-      getBusinessInfo: function () { return SNAPSHOT.businessInfo || {}; },
-      getDocs: function () { return SNAPSHOT.legalDocs || {}; },
-      getShippingPolicy: function () { return SNAPSHOT.shippingPolicy || {}; }
+      getBusinessInfo: function () { return asSyncThenable(SNAPSHOT.businessInfo || {}); },
+      getDocs: function () { return asSyncThenable(SNAPSHOT.legalDocs || {}); },
+      getShippingPolicy: function () { return asSyncThenable(SNAPSHOT.shippingPolicy || {}); }
     }
   };
 })();
@@ -219,8 +236,10 @@ function absolutizeAssetUrlsDeep(value: unknown, origin: string): unknown {
 function stripExternalCdnTags(source: string, allowedOrigin = ''): string {
   if (!source) return source;
   const normalizedOrigin = allowedOrigin ? allowedOrigin.replace(/\/+$/, '').toLowerCase() : '';
-  const isSameOrigin = (url: string) =>
-    Boolean(normalizedOrigin) && url.trim().toLowerCase().startsWith(normalizedOrigin);
+  const isSameOrigin = (url: string) => {
+    const trimmed = url.trim().toLowerCase();
+    return Boolean(normalizedOrigin) && (trimmed === normalizedOrigin || trimmed.startsWith(`${normalizedOrigin}/`));
+  };
 
   return source
     .replace(/<link\b[^>]*href=["']((?:https?:)?\/\/[^"']+)["'][^>]*>/gi, (m, url) =>
