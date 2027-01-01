@@ -55,7 +55,7 @@
           :style="{
             backgroundColor: inStockOnly ? theme.primaryColor : 'var(--sf-card-alt)',
             borderColor: inStockOnly ? theme.primaryColor : 'var(--sf-border-strong)',
-            color: inStockOnly ? '#ffffff' : 'var(--sf-ink)',
+            color: inStockOnly ? theme.primaryInkColor : 'var(--sf-ink)',
             borderRadius: theme.radius,
           }"
         >
@@ -415,7 +415,7 @@ function chipStyle(active: boolean) {
     return {
       backgroundColor: props.theme.primaryColor,
       borderColor: props.theme.primaryColor,
-      color: '#ffffff',
+      color: props.theme.primaryInkColor,
       borderRadius: props.theme.radius,
     };
   }

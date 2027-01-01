@@ -160,12 +160,12 @@ describe('kkumzRuntimeBridge', () => {
           path: 'index.html',
           language: 'html',
           content:
-            '<!DOCTYPE html><html><head><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond"><script src="https://cdn.jsdelivr.net/npm/demo.js"></script><link rel="stylesheet" href="styles.css"></head><body><img src="/api/v1/kkumz/assets/files/hero.png"></body></html>',
+            '<!DOCTYPE html><html><head><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="//fonts.googleapis.com/css2?family=Cormorant+Garamond"><script src="https://cdn.jsdelivr.net/npm/demo.js"></script><link rel="stylesheet" href="styles.css"></head><body><img src="/api/v1/kkumz/assets/files/hero.png"></body></html>',
         },
         {
           path: 'styles.css',
           language: 'css',
-          content: '@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR");\nbody{background:#F5F3EF;}',
+          content: '@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR");\n@font-face{src:url("https://fonts.gstatic.com/s/test.woff2");}\nbody{background:#F5F3EF;}',
         },
       ],
       'https://kkumz.empasy.io',
@@ -173,6 +173,7 @@ describe('kkumzRuntimeBridge', () => {
     );
 
     assert.equal(html.includes('fonts.googleapis.com'), false);
+    assert.equal(html.includes('fonts.gstatic.com'), false);
     assert.equal(html.includes('cdn.jsdelivr.net'), false);
     assert.ok(html.includes('html,body{max-width:100%;overflow-x:clip;}'));
     assert.ok(html.includes('https://kkumz.empasy.io/api/v1/kkumz/assets/files/hero.png'));

@@ -252,17 +252,21 @@ class KkumzUatSecurityAndUtilityTest {
     @DisplayName("Bespoke Air-Gap 새니타이저는 외부 CDN 스타일/스크립트/@import를 제거하고 내부 자산 경로는 보존한다")
     void bespokeSanitizerStripsExternalCdnReferences() {
         String rawHtml = "<link rel=\"preconnect\" href=\"https://fonts.googleapis.com\">"
-                + "<link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Noto+Serif+KR\">"
+                + "<link rel=\"stylesheet\" href=\"//fonts.googleapis.com/css2?family=Noto+Serif+KR\">"
                 + "<script src=\"https://unpkg.com/gsap@3/dist/gsap.min.js\"></script>"
                 + "<img src=\"/api/v1/kkumz/assets/files/hero.png\">"
-                + "@import url('https://cdn.jsdelivr.net/font.css'); body{color:#111;}";
+                + "@import url('https://cdn.jsdelivr.net/font.css'); "
+                + "@font-face{src:url('https://fonts.gstatic.com/s/test.woff2');} "
+                + "body{background:url('/api/v1/kkumz/assets/files/bg.png');color:#111;}";
 
         String cleaned = KkumzBespokeSiteSupport.stripExternalCdnReferences(rawHtml);
         assertFalse(cleaned.contains("fonts.googleapis.com"));
+        assertFalse(cleaned.contains("fonts.gstatic.com"));
         assertFalse(cleaned.contains("unpkg.com"));
         assertFalse(cleaned.contains("cdn.jsdelivr.net"));
         assertTrue(cleaned.contains("/api/v1/kkumz/assets/files/hero.png"));
-        assertTrue(cleaned.contains("body{color:#111;}"));
+        assertTrue(cleaned.contains("/api/v1/kkumz/assets/files/bg.png"));
+        assertTrue(cleaned.contains("color:#111;"));
     }
 
     @Test

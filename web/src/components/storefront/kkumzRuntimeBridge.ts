@@ -219,9 +219,10 @@ function absolutizeAssetUrlsDeep(value: unknown, origin: string): unknown {
 function stripExternalCdnTags(source: string): string {
   if (!source) return source;
   return source
-    .replace(/<link\b[^>]*href=["']https?:\/\/[^"']+["'][^>]*>/gi, '')
-    .replace(/<script\b[^>]*src=["']https?:\/\/[^"']+["'][^>]*>\s*<\/script>/gi, '')
-    .replace(/@import\s+(?:url\()?\s*["']?https?:\/\/[^;"')]+["']?\)?\s*;?/gi, '');
+    .replace(/<link\b[^>]*href=["'](?:https?:)?\/\/[^"']+["'][^>]*>/gi, '')
+    .replace(/<script\b[^>]*src=["'](?:https?:)?\/\/[^"']+["'][^>]*>\s*<\/script>/gi, '')
+    .replace(/@import\s+(?:url\()?\s*["']?(?:https?:)?\/\/[^;"')]+["']?\)?\s*;?/gi, '')
+    .replace(/url\(\s*["']?(?:https?:)?\/\/[^"')]+["']?\s*\)/gi, 'none');
 }
 
 export function assembleSandboxedHtmlDocument(

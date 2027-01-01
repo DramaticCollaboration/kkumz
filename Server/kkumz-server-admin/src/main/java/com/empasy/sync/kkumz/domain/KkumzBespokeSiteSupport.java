@@ -485,9 +485,10 @@ class KkumzBespokeSiteSupport {
             return source;
         }
         return source
-                .replaceAll("(?is)<link\\b[^>]*href\\s*=\\s*[\"']https?://[^\"']+[\"'][^>]*>", "")
-                .replaceAll("(?is)<script\\b[^>]*src\\s*=\\s*[\"']https?://[^\"']+[\"'][^>]*>\\s*</script>", "")
-                .replaceAll("(?is)@import\\s+(?:url\\()?\\s*[\"']?https?://[^;\"')]+[\"']?\\)?\\s*;?", "");
+                .replaceAll("(?is)<link\\b[^>]*href\\s*=\\s*[\"'](?:https?:)?//[^\"']+[\"'][^>]*>", "")
+                .replaceAll("(?is)<script\\b[^>]*src\\s*=\\s*[\"'](?:https?:)?//[^\"']+[\"'][^>]*>\\s*</script>", "")
+                .replaceAll("(?is)@import\\s+(?:url\\()?\\s*[\"']?(?:https?:)?//[^;\"')]+[\"']?\\)?\\s*;?", "")
+                .replaceAll("(?is)url\\(\\s*[\"']?(?:https?:)?//[^\"')]+[\"']?\\s*\\)", "none");
     }
 
     private List<Map<String, Object>> collectHtmlTemplateAssets(List<Map<String, Object>> assets) {

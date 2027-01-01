@@ -73,7 +73,7 @@
               v-for="(feat, fIdx) in plan.features || []"
               :key="fIdx"
               class="flex items-start gap-2"
-              :style="{ color: plan.highlighted ? '#ffffff' : 'var(--sf-ink-soft)' }"
+              :style="{ color: plan.highlighted ? theme.primaryInkColor : 'var(--sf-ink-soft)' }"
             >
               <span class="font-bold shrink-0" :style="{ color: plan.highlighted ? theme.accentColor : theme.primaryColor }">
                 +
@@ -120,7 +120,7 @@ function planCardStyle(highlighted: boolean) {
   if (highlighted) {
     return {
       backgroundColor: props.theme.primaryColor,
-      color: '#ffffff',
+      color: props.theme.primaryInkColor,
       borderRadius: 'var(--sf-radius-lg)',
       '--tw-ring-color': props.theme.accentColor,
     } as Record<string, string>;
@@ -131,14 +131,14 @@ function planCardStyle(highlighted: boolean) {
 function planButtonStyle(highlighted: boolean) {
   if (highlighted) {
     return {
-      backgroundColor: '#ffffff',
+      backgroundColor: props.theme.primaryInkColor,
       color: props.theme.primaryColor,
       borderRadius: props.theme.radius,
     };
   }
   return {
     backgroundColor: props.theme.primaryColor,
-    color: '#ffffff',
+    color: props.theme.primaryInkColor,
     borderRadius: props.theme.radius,
   };
 }
