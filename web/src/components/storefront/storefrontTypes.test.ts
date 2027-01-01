@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { resolveThemeSpec, type ThemeArchetype } from './storefrontTypes.ts';
 import { getContrastRatio, getRelativeLuminance } from '../../utils/colorContrast.ts';
 
-describe('storefrontTypes contrast guard & 7-archetype differentiation', () => {
+describe('storefrontTypes contrast guard & 8-archetype differentiation', () => {
   it('prevents black-on-black surface collision when WARM mode receives dark token surface (#14181F)', () => {
     const spec = resolveThemeSpec({
       themeArchetype: 'COMMUNITY_KINETIC',

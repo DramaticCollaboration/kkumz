@@ -290,7 +290,7 @@ class KkumzUatSecurityAndUtilityTest {
 
     @Test
     @DisplayName("8대 아키타입은 각각 고유한 기본 히어로·표면모드·타이포 프리셋으로 매핑된다")
-    void sevenArchetypesMapToDistinctHeroSurfaceAndFontDefaults() {
+    void eightArchetypesMapToDistinctHeroSurfaceAndFontDefaults() {
         assertEquals("CORPORATE_MINIMAL", KkumzJsonAndTextUtils.resolveThemeArchetype(
                 null, "HYBRID", "B2B", List.of("SHOP_SUBSCRIPTION_TIERS")));
         assertEquals("CENTERED_SPOTLIGHT", KkumzJsonAndTextUtils.resolveDefaultHeroStyleForArchetype("CORPORATE_MINIMAL", "HYBRID"));

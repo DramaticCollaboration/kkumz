@@ -133,8 +133,9 @@ function buildRuntimeBridgeScript(runtimeSnapshot: Record<string, unknown>, brid
 
   function asSyncThenable(value) {
     if (!value || typeof value !== 'object') return value;
+    var plain = Array.isArray(value) ? value.slice() : Object.assign({}, value);
     var clone = Array.isArray(value) ? value.slice() : Object.assign({}, value);
-    var resolved = Promise.resolve(clone);
+    var resolved = Promise.resolve(plain);
     Object.defineProperty(clone, 'then', {
       value: function (onFulfilled, onRejected) { return resolved.then(onFulfilled, onRejected); },
       enumerable: false,

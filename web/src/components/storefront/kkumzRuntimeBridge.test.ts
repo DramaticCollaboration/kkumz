@@ -188,13 +188,14 @@ describe('kkumzRuntimeBridge', () => {
     assert.ok(html.includes('body{background:#F5F3EF;}'));
   });
 
-  it('supports both synchronous property access and Promise .then() on KkumzCommerce.legal getters', async () => {
+  it('supports synchronous access, direct await, Promise.all, and .then() without microtask recursion', async () => {
     const vm = await import('node:vm');
     const html = assembleSandboxedHtmlDocument(
       {
         siteSlug: 'yeobaek',
         siteName: '아틀리에 여백',
         deployMode: 'BESPOKE_CODE_RUNTIME',
+        products: [{ id: 1, name: '설계 자문 패키지' }],
         businessInfo: { companyName: '아틀리에 여백 건축사무소' },
       },
       [{ path: 'index.html', language: 'html', content: '<!DOCTYPE html><html><head></head><body>OK</body></html>' }],
@@ -210,7 +211,17 @@ describe('kkumzRuntimeBridge', () => {
     vm.runInNewContext(match[1], { window: sandboxWindow, Promise, Object, Array, Date, setTimeout });
     const syncInfo = sandboxWindow.KkumzCommerce.legal.getBusinessInfo();
     assert.equal(syncInfo.companyName, '아틀리에 여백 건축사무소');
-    const asyncName = await sandboxWindow.KkumzCommerce.legal.getBusinessInfo().then((info: any) => info.companyName);
-    assert.equal(asyncName, '아틀리에 여백 건축사무소');
+    const directAwaited = await sandboxWindow.KkumzCommerce.legal.getBusinessInfo();
+    assert.equal(directAwaited.companyName, '아틀리에 여백 건축사무소');
+    assert.equal(typeof directAwaited.then, 'undefined');
+    const identityThen = await sandboxWindow.KkumzCommerce.legal.getBusinessInfo().then((info: any) => info);
+    assert.equal(identityThen.companyName, '아틀리에 여백 건축사무소');
+    const [products, legal] = await Promise.all([
+      sandboxWindow.KkumzRuntime.getProducts(),
+      sandboxWindow.KkumzCommerce.legal.getBusinessInfo(),
+    ]);
+    assert.equal(products.length, 1);
+    assert.equal(products[0].name, '설계 자문 패키지');
+    assert.equal(legal.companyName, '아틀리에 여백 건축사무소');
   });
 });
