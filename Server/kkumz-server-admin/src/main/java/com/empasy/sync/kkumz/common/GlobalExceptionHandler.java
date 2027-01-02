@@ -16,6 +16,7 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.io.IOException;
@@ -182,6 +183,18 @@ public class GlobalExceptionHandler {
                 .body(Result.error(500, SyncMessageResolver.resolve("common.internal.error")));
     }
 
+    @ExceptionHandler(AsyncRequestTimeoutException.class)
+    public ResponseEntity<Void> handleAsyncRequestTimeout(AsyncRequestTimeoutException e) {
+        log.debug("비동기 스트리밍 요청 타임아웃 정상 종료 (204): {}", e.getMessage());
+        return ResponseEntity.noContent().build();
+    }
+
+    @ExceptionHandler(AsyncRequestNotUsableException.class)
+    public ResponseEntity<Void> handleAsyncRequestNotUsable(AsyncRequestNotUsableException e) {
+        log.debug("비동기 클라이언트 연결 종료로 스트리밍 정상 중단: {}", e.getMessage());
+        return ResponseEntity.noContent().build();
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Result<Void>> handleException(Exception e) {
         if (isClientAbortCause(e)) {
@@ -208,7 +221,7 @@ public class GlobalExceptionHandler {
         Throwable current = throwable;
         int depth = 0;
         while (current != null && depth < 12) {
-            if (current instanceof AsyncRequestNotUsableException) {
+            if (current instanceof AsyncRequestNotUsableException || current instanceof AsyncRequestTimeoutException) {
                 return true;
             }
             String simpleName = current.getClass().getSimpleName();

@@ -171,12 +171,47 @@ html[data-theme='dark'] .kkumz-footer,
 html.dark .kkumz-footer {
   background: #0f172a !important;
   border-top-color: #1e293b !important;
-  color: #94a3b8 !important;
+  color: #cbd5e1 !important;
+}
+
+html[data-theme='dark'] .kkumz-footer span,
+html.dark .kkumz-footer span,
+html[data-theme='dark'] .kkumz-footer p,
+html.dark .kkumz-footer p,
+html[data-theme='dark'] .kkumz-footer .footer-copy,
+html.dark .kkumz-footer .footer-copy {
+  color: #cbd5e1 !important;
 }
 
 html[data-theme='dark'] .kkumz-footer strong,
 html.dark .kkumz-footer strong {
-  color: #e2e8f0 !important;
+  color: #f8fafc !important;
+}
+
+/* Dark-mode WCAG AA indigo eyebrow, toggle & markdown heading contrast */
+html[data-theme='dark'] .badge-title,
+html.dark .badge-title,
+html[data-theme='dark'] .login-kicker,
+html.dark .login-kicker,
+html[data-theme='dark'] .auth-brand-pill,
+html.dark .auth-brand-pill,
+html[data-theme='dark'] .text-indigo-600,
+html.dark .text-indigo-600,
+html[data-theme='dark'] .text-indigo-700,
+html.dark .text-indigo-700 {
+  color: #a5b4fc !important;
+}
+
+html[data-theme='dark'] .text-indigo-900,
+html.dark .text-indigo-900 {
+  color: #c7d2fe !important;
+}
+
+html[data-theme='dark'] .badge-sub,
+html.dark .badge-sub,
+html[data-theme='dark'] .sample-label,
+html.dark .sample-label {
+  color: #cbd5e1 !important;
 }
 
 html[data-theme='dark'] .hero-section,
@@ -285,8 +320,17 @@ html.dark .btn-live,
 html[data-theme='dark'] .fasttrack-cta-btn,
 html.dark .fasttrack-cta-btn,
 html[data-theme='dark'] .fasttrack-btn,
-html.dark .fasttrack-btn {
+html.dark .fasttrack-btn,
+html[data-theme='dark'] .type-pill,
+html.dark .type-pill,
+html[data-theme='dark'] .role-chip,
+html.dark .role-chip,
+html[data-theme='dark'] .role-badge,
+html.dark .role-badge,
+html[data-theme='dark'] .bg-indigo-50,
+html.dark .bg-indigo-50 {
   background: #1e293b !important;
+  background-color: #1e293b !important;
   border-color: #4f46e5 !important;
   color: #c7d2fe !important;
 }

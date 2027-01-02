@@ -93,11 +93,11 @@ export function renderMarkdownToSafeHtml(raw: string | null | undefined): string
       }
       const headingText = formatInlineMarkdown(escapeHtmlText((h1 || h2 || h3)![1]));
       if (h1) {
-        blocks.push(`<h3 class="text-sm font-extrabold text-slate-900 mt-1 mb-1.5">${headingText}</h3>`);
+        blocks.push(`<h3 class="text-sm font-extrabold text-slate-900 dark:text-slate-100 mt-1 mb-1.5">${headingText}</h3>`);
       } else if (h2) {
-        blocks.push(`<h4 class="text-xs font-extrabold text-indigo-900 mt-3 mb-1">${headingText}</h4>`);
+        blocks.push(`<h4 class="text-xs font-extrabold text-indigo-900 dark:text-indigo-200 mt-3 mb-1">${headingText}</h4>`);
       } else {
-        blocks.push(`<h5 class="text-xs font-bold text-slate-800 mt-2 mb-1">${headingText}</h5>`);
+        blocks.push(`<h5 class="text-xs font-bold text-slate-800 dark:text-slate-200 mt-2 mb-1">${headingText}</h5>`);
       }
     } else if (li) {
       if (!inList) {

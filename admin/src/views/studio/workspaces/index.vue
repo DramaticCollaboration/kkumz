@@ -20,7 +20,7 @@
           <Tag>{{ record.fork_count ?? 0 }}</Tag>
         </template>
         <template v-else-if="column.key === 'version_no'">
-          <span class="font-mono text-xs font-semibold text-slate-700">v{{ record.version_no ?? 1 }}</span>
+          <span class="font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">v{{ record.version_no ?? 1 }}</span>
         </template>
       </template>
 
@@ -54,14 +54,14 @@ const siteTypeDictMap = ref<Record<string, string>>({});
 function formatSiteType(type?: string): string {
   const key = String(type || '').toUpperCase();
   if (siteTypeDictMap.value[key]) return siteTypeDictMap.value[key];
-  return key === 'BRAND_STUDIO' ? '브랜드 스튜디오' : type || '-';
+  return key === 'BRAND_STUDIO' ? t('appUi.kzWorkspaceBrandStudio') : type || '-';
 }
 
 function formatVisibility(vis?: string): string {
   const key = String(vis || '').toUpperCase();
-  if (key === 'PUBLIC') return '전체 공개';
-  if (key === 'SHARED') return '팀 공유';
-  return '비공개';
+  if (key === 'PUBLIC') return t('appUi.kzWorkspacePublic');
+  if (key === 'SHARED') return t('appUi.kzWorkspaceShared');
+  return t('appUi.kzWorkspacePrivate');
 }
 
 onMounted(async () => {

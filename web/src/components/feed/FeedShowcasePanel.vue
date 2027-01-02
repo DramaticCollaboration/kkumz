@@ -716,7 +716,7 @@ onMounted(() => {
   flex-shrink: 0;
 }
 .badge-sub {
-  color: #64748b;
+  color: #475569;
   font-weight: 500;
 }
 
@@ -873,7 +873,8 @@ onMounted(() => {
   padding: 10px 20px;
   border-radius: 12px;
   border: none;
-  background: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
+  background-color: #4f46e5;
+  background-image: linear-gradient(135deg, #4f46e5 0%, #6366f1 100%);
   color: #ffffff;
   font-size: 14px;
   font-weight: 700;
@@ -882,7 +883,8 @@ onMounted(() => {
   transition: all 0.18s ease;
 }
 .create-cta-btn:hover:not(:disabled) {
-  background: linear-gradient(135deg, #4338ca 0%, #4f46e5 100%);
+  background-color: #4338ca;
+  background-image: linear-gradient(135deg, #4338ca 0%, #4f46e5 100%);
   box-shadow: 0 6px 18px rgba(79, 70, 229, 0.4);
   transform: translateY(-1px);
 }
@@ -951,7 +953,7 @@ onMounted(() => {
 .sample-label {
   font-size: 12px;
   font-weight: 600;
-  color: #94a3b8;
+  color: #475569;
 }
 .sample-list {
   display: flex;
@@ -1073,7 +1075,7 @@ onMounted(() => {
   border-radius: 7px;
   font-size: 12px;
   font-weight: 600;
-  color: #64748b;
+  color: #475569;
   cursor: pointer;
   transition: all 0.12s ease;
 }

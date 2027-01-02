@@ -269,7 +269,8 @@ onMounted(async () => {
   padding: 12px 16px;
   border-radius: 11px;
   border: none;
-  background: linear-gradient(135deg, #4f46e5, #6366f1);
+  background-color: #4f46e5;
+  background-image: linear-gradient(135deg, #4f46e5, #6366f1);
   color: #ffffff;
   font-size: 14px;
   font-weight: 800;

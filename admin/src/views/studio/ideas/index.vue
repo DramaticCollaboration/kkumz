@@ -17,10 +17,10 @@
         <template v-else-if="column.key === 'status'">
           <Tag :color="record.status === 'DEPLOYED' || record.status === 'PUBLISHED' || record.status === 'ACTIVE' ? 'success' : 'processing'">
             <template v-if="record.status === 'DEPLOYED' || record.status === 'PUBLISHED' || record.status === 'ACTIVE'">
-              배포 완료 (v{{ record.publishedVersion || record.activeVersion || record.currentVersionNo || 1 }})
+              {{ t('appUi.kzIdeaDeployedVer', { p0: record.publishedVersion || record.activeVersion || record.currentVersionNo || 1 }) }}
             </template>
             <template v-else>
-              작성 중 ({{ record.currentStep || 1 }}단계)
+              {{ t('appUi.kzIdeaDraftStep', { p0: record.currentStep || 1 }) }}
             </template>
           </Tag>
         </template>

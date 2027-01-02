@@ -528,7 +528,8 @@ onMounted(async () => {
   padding: 10px 18px;
   border-radius: 10px;
   border: none;
-  background: linear-gradient(135deg, #4f46e5, #6366f1);
+  background-color: #4f46e5;
+  background-image: linear-gradient(135deg, #4f46e5, #6366f1);
   color: #fff;
   font-size: 13px;
   font-weight: 800;
@@ -538,7 +539,8 @@ onMounted(async () => {
   box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
 }
 .primary-cta:hover {
-  background: linear-gradient(135deg, #4338ca, #4f46e5);
+  background-color: #4338ca;
+  background-image: linear-gradient(135deg, #4338ca, #4f46e5);
 }
 .kkumz-main-community {
   flex: 1;
@@ -773,7 +775,8 @@ onMounted(async () => {
   padding: 12px 16px;
   border-radius: 11px;
   border: none;
-  background: linear-gradient(135deg, #4f46e5, #6366f1);
+  background-color: #4f46e5;
+  background-image: linear-gradient(135deg, #4f46e5, #6366f1);
   color: #fff;
   font-size: 14px;
   font-weight: 800;
@@ -992,7 +995,7 @@ onMounted(async () => {
   color: #0f172a;
 }
 .footer-brand span {
-  color: #64748b;
+  color: #475569;
   font-size: 12px;
 }
 .footer-legal-links {
@@ -1032,6 +1035,6 @@ onMounted(async () => {
 }
 .footer-copy {
   font-size: 11px;
-  color: #94a3b8;
+  color: #475569;
 }
 </style>

@@ -62,9 +62,9 @@
     if (key === 'WEBIDE_BUNDLE_BUILD') return t('appUi.k0778ffe0');
     if (key === 'CHAT_HOT_RELOAD') return t('appUi.k1b709fa6');
     if (key === 'INITIAL_PROVISION') return t('appUi.kb2ef704f');
-    if (key === 'LIVE_RELEASE_DEPLOY') return '라이브 배포';
-    if (key === 'AI_AUTO_HEAL_BUILD') return 'AI 빌드 자동 패치';
-    if (key === 'GIT_PULL_SYNC') return 'Git 동기화';
+    if (key === 'LIVE_RELEASE_DEPLOY') return t('appUi.kzBuildJobLiveDeploy');
+    if (key === 'AI_AUTO_HEAL_BUILD') return t('appUi.kzBuildJobAiAutoHeal');
+    if (key === 'GIT_PULL_SYNC') return t('appUi.kzBuildJobGitSync');
     return jobType || t('appUi.kf56f8ff2');
   }
 

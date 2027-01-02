@@ -17,12 +17,12 @@
         bordered
       />
 
-      <div class="p-3 bg-gray-50 rounded border border-gray-200">
+      <div class="p-3 bg-gray-50 dark:bg-slate-800/80 rounded border border-gray-200 dark:border-slate-700">
         <div class="flex justify-between items-center mb-2">
-          <span class="font-semibold text-xs text-gray-700">{{ t('appUi.kb6c68b27') }}</span>
+          <span class="font-semibold text-xs text-gray-700 dark:text-slate-200">{{ t('appUi.kb6c68b27') }}</span>
           <a-button size="small" @click="handlePreview">{{ t('appUi.kb99869c7') }}</a-button>
         </div>
-        <div v-if="variableInputs.length === 0" class="text-xs text-gray-500">
+        <div v-if="variableInputs.length === 0" class="text-xs text-gray-500 dark:text-slate-400">
           {{ t('appUi.k182498dc') }}
         </div>
         <a-row v-else :gutter="12">
@@ -32,9 +32,9 @@
             :xs="24" :md="12"
             class="mb-2"
           >
-            <div class="text-xs text-gray-600 mb-1">
+            <div class="text-xs text-gray-600 dark:text-slate-300 mb-1">
               <span class="font-mono font-semibold">{{ item.name }}</span>
-              <span v-if="item.label" class="ml-1 text-gray-500">({{ item.label }})</span>
+              <span v-if="item.label" class="ml-1 text-gray-500 dark:text-slate-400">({{ item.label }})</span>
             </div>
             <a-input
               v-model:value="variableValues[item.name]"
@@ -47,18 +47,18 @@
 
       <div v-if="renderedSystem || renderedUser" class="space-y-3">
         <div>
-          <div class="font-semibold text-xs text-gray-700 mb-1">{{ t('appUi.k5c6f2407') }}</div>
-          <pre class="rendered-box">{{ renderedSystem }}</pre>
+          <div class="font-semibold text-xs text-gray-700 dark:text-slate-200 mb-1">{{ t('appUi.k5c6f2407') }}</div>
+          <pre class="rendered-box dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100">{{ renderedSystem }}</pre>
         </div>
         <div>
-          <div class="font-semibold text-xs text-gray-700 mb-1">{{ t('appUi.k222e5cf6') }}</div>
-          <pre class="rendered-box">{{ renderedUser }}</pre>
+          <div class="font-semibold text-xs text-gray-700 dark:text-slate-200 mb-1">{{ t('appUi.k222e5cf6') }}</div>
+          <pre class="rendered-box dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100">{{ renderedUser }}</pre>
         </div>
       </div>
 
       <div v-if="testResult" class="space-y-2">
         <div class="flex justify-between items-center">
-          <span class="font-semibold text-xs text-gray-700">{{ t('appUi.k21826f66') }}</span>
+          <span class="font-semibold text-xs text-gray-700 dark:text-slate-200">{{ t('appUi.k21826f66') }}</span>
           <a-space>
             <a-tag color="blue">{{ testResult.durationMs }} ms</a-tag>
             <a-tag :color="testResult.jsonValid ? 'success' : 'warning'">
@@ -182,6 +182,12 @@
     word-break: break-word;
     max-height: 200px;
     overflow-y: auto;
+  }
+
+  html[data-theme='dark'] .rendered-box {
+    background: #0f172a;
+    border-color: #334155;
+    color: #e2e8f0;
   }
 
   .response-box {

@@ -1037,3 +1037,26 @@ INSERT INTO sys_permission (
 
 INSERT INTO sys_role_permission (id, role_id, permission_id) VALUES
 ('srp_kkumz_dom_004', 'role_admin', 'perm-kkumz-dom-004');
+
+-- ==============================================================================
+-- Kkumz 도메인 업무 화면 버튼/액션 단위 세부 권한 (menu_type = 2, 순수 INSERT)
+-- ==============================================================================
+INSERT INTO sys_permission (
+    id, parent_id, name, url, component, is_route, component_name, redirect,
+    menu_type, perms, perms_type, sort_no, always_show, icon, is_leaf, keep_alive, hidden, hide_tab, description, name_i18n, description_i18n
+) VALUES
+('perm-kkumz-btn-001', 'perm-kkumz-dom-002', '창업 기획서 삭제', '', '', FALSE, NULL, NULL, 2, 'kkumz:studio:ideas:delete', '1', 10.11, FALSE, NULL, TRUE, FALSE, TRUE, TRUE, '부적절·테스트 창업 기획서 삭제 버튼 권한', '{"ko-KR":"창업 기획서 삭제","en-US":"Delete Startup Plan"}'::jsonb, '{"ko-KR":"부적절·테스트 창업 기획서 삭제 버튼 권한","en-US":"Button permission to delete startup plans"}'::jsonb),
+('perm-kkumz-btn-002', 'perm-kkumz-dom-003', 'AI 생성 규칙 편집', '', '', FALSE, NULL, NULL, 2, 'kkumz:studio:prompts:edit', '1', 10.21, FALSE, NULL, TRUE, FALSE, TRUE, TRUE, 'AI 프롬프트 템플릿 및 금지어 등록·수정·삭제 버튼 권한', '{"ko-KR":"AI 생성 규칙 편집","en-US":"Edit AI Generation Rules"}'::jsonb, '{"ko-KR":"AI 프롬프트 템플릿 및 금지어 등록·수정·삭제 버튼 권한","en-US":"Button permission to create, edit, and delete AI prompt templates"}'::jsonb),
+('perm-kkumz-btn-003', 'perm-kkumz-dom-011', '사이트 정지·롤백 제어', '', '', FALSE, NULL, NULL, 2, 'kkumz:deployment:sites:control', '1', 20.11, FALSE, NULL, TRUE, FALSE, TRUE, TRUE, '배포 멀티사이트 정지/재개, 도메인 검증 및 릴리스 롤백 버튼 권한', '{"ko-KR":"사이트 정지·롤백 제어","en-US":"Control Site Suspend & Rollback"}'::jsonb, '{"ko-KR":"배포 멀티사이트 정지/재개, 도메인 검증 및 릴리스 롤백 버튼 권한","en-US":"Button permission to suspend, resume, verify domain, and roll back multisites"}'::jsonb),
+('perm-kkumz-btn-004', 'perm-kkumz-dom-012', 'AI 빌드 자동 패치', '', '', FALSE, NULL, NULL, 2, 'kkumz:deployment:builds:autofix', '1', 20.21, FALSE, NULL, TRUE, FALSE, TRUE, TRUE, '실패 빌드 대상 AI 자동 패치 트리거 버튼 권한', '{"ko-KR":"AI 빌드 자동 패치","en-US":"Trigger AI Build Auto-Fix"}'::jsonb, '{"ko-KR":"실패 빌드 대상 AI 자동 패치 트리거 버튼 권한","en-US":"Button permission to trigger AI auto-patch for failed builds"}'::jsonb),
+('perm-kkumz-btn-005', 'perm-kkumz-dom-013', 'API 키 발급·회전', '', '', FALSE, NULL, NULL, 2, 'kkumz:deployment:apikeys:manage', '1', 20.31, FALSE, NULL, TRUE, FALSE, TRUE, TRUE, '서비스 연동 API 액세스 키 신규 발급, 회전, 상태 전환 및 삭제 버튼 권한', '{"ko-KR":"API 키 발급·회전","en-US":"Issue & Rotate API Keys"}'::jsonb, '{"ko-KR":"서비스 연동 API 액세스 키 신규 발급, 회전, 상태 전환 및 삭제 버튼 권한","en-US":"Button permission to issue, rotate, toggle, and delete API access keys"}'::jsonb),
+('perm-kkumz-btn-006', 'perm-kkumz-dom-022', '신고 심사·제재 확정', '', '', FALSE, NULL, NULL, 2, 'kkumz:community:moderation:resolve', '1', 30.21, FALSE, NULL, TRUE, FALSE, TRUE, TRUE, '커뮤니티 신고 심사 확정 및 위반 사이트 즉시 정지 버튼 권한', '{"ko-KR":"신고 심사·제재 확정","en-US":"Resolve Moderation Report"}'::jsonb, '{"ko-KR":"커뮤니티 신고 심사 확정 및 위반 사이트 즉시 정지 버튼 권한","en-US":"Button permission to resolve moderation reports and suspend violating sites"}'::jsonb);
+
+INSERT INTO sys_role_permission (id, role_id, permission_id) VALUES
+('srp_kkumz_btn_001', 'role_admin', 'perm-kkumz-btn-001'),
+('srp_kkumz_btn_002', 'role_admin', 'perm-kkumz-btn-002'),
+('srp_kkumz_btn_003', 'role_admin', 'perm-kkumz-btn-003'),
+('srp_kkumz_btn_004', 'role_admin', 'perm-kkumz-btn-004'),
+('srp_kkumz_btn_005', 'role_admin', 'perm-kkumz-btn-005'),
+('srp_kkumz_btn_006', 'role_admin', 'perm-kkumz-btn-006'),
+('srp_kkumz_mod_btn_006', 'role_moderator', 'perm-kkumz-btn-006');

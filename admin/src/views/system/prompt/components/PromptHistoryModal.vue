@@ -37,17 +37,17 @@
         </template>
       </BasicTable>
 
-      <div v-if="selectedSnapshot" class="p-3 bg-gray-50 rounded border border-gray-200 space-y-2">
-        <div class="font-semibold text-xs text-gray-700">
+      <div v-if="selectedSnapshot" class="p-3 bg-gray-50 dark:bg-slate-800/80 rounded border border-gray-200 dark:border-slate-700 space-y-2">
+        <div class="font-semibold text-xs text-gray-700 dark:text-slate-200">
           {{ t('appUi.k1914aa94') }}{{ selectedSnapshot.version }} - {{ selectedSnapshot.changeReason || t('appUi.k14bf3e5b') }})
         </div>
         <div>
-          <div class="text-xs text-gray-500 mb-1">{{ t('appUi.k58301d13') }}</div>
-          <pre class="snapshot-box">{{ selectedSnapshot.systemPrompt }}</pre>
+          <div class="text-xs text-gray-500 dark:text-slate-400 mb-1">{{ t('appUi.k58301d13') }}</div>
+          <pre class="snapshot-box dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100">{{ selectedSnapshot.systemPrompt }}</pre>
         </div>
         <div>
-          <div class="text-xs text-gray-500 mb-1">{{ t('appUi.kea6cdc93') }}</div>
-          <pre class="snapshot-box">{{ selectedSnapshot.userPromptTemplate }}</pre>
+          <div class="text-xs text-gray-500 dark:text-slate-400 mb-1">{{ t('appUi.kea6cdc93') }}</div>
+          <pre class="snapshot-box dark:bg-slate-900 dark:border-slate-700 dark:text-slate-100">{{ selectedSnapshot.userPromptTemplate }}</pre>
         </div>
       </div>
     </div>
@@ -175,5 +175,11 @@
     word-break: break-word;
     max-height: 150px;
     overflow-y: auto;
+  }
+
+  html[data-theme='dark'] .snapshot-box {
+    background: #0f172a;
+    border-color: #334155;
+    color: #e2e8f0;
   }
 </style>

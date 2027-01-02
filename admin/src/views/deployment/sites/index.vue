@@ -10,7 +10,7 @@
           ></div>
         </template>
         <template v-else-if="column.key === 'siteSlug'">
-          <span class="font-mono text-xs font-bold text-slate-700">/s/{{ record.siteSlug }}</span>
+          <span class="font-mono text-xs font-bold text-slate-700 dark:text-slate-200">/s/{{ record.siteSlug }}</span>
         </template>
         <template v-else-if="column.key === 'siteType'">
           <Tag>
@@ -24,12 +24,12 @@
         </template>
         <template v-else-if="column.key === 'customDomain'">
           <div v-if="record.customDomain" class="flex items-center justify-center gap-1 flex-wrap">
-            <span class="font-mono text-xs text-slate-700">{{ record.customDomain }}</span>
+            <span class="font-mono text-xs text-slate-700 dark:text-slate-200">{{ record.customDomain }}</span>
             <Tag :color="record.sslStatus === 'ACTIVE' ? 'success' : 'warning'" class="!m-0 !text-[10px]">
-              {{ record.sslStatus === 'ACTIVE' ? 'SSL 활성' : 'DNS 대기' }}
+              {{ record.sslStatus === 'ACTIVE' ? t('appUi.kzSiteSslActive') : t('appUi.kzSiteDnsPending') }}
             </Tag>
           </div>
-          <span v-else class="text-xs text-slate-400">미설정</span>
+          <span v-else class="text-xs text-slate-500 dark:text-slate-400">{{ t('appUi.kzSiteNotConfigured') }}</span>
         </template>
         <template v-else-if="column.key === 'status'">
           <Tag :color="record.status === 'ACTIVE' ? 'success' : 'error'">
@@ -41,7 +41,7 @@
         <TableAction
           :actions="[
             {
-              label: '도메인 검증',
+              label: t('appUi.kzSiteVerifyDomain'),
               icon: 'ant-design:safety-outlined',
               ifShow: () => Boolean(record.customDomain),
               onClick: handleVerifyDomain.bind(null, record),
@@ -83,7 +83,7 @@
 
   function resolveDeployModeLabel(mode?: string): string {
     const normalized = String(mode || '').toUpperCase();
-    if (normalized === 'BESPOKE_CODE_RUNTIME') return '맞춤형 코드 런타임';
+    if (normalized === 'BESPOKE_CODE_RUNTIME') return t('appUi.kzDeployBespokeRuntime');
     if (normalized === 'CUSTOM_BUNDLE') return t('appUi.k8bb944fb');
     return t('appUi.k2f258cb1');
   }
@@ -126,7 +126,7 @@
       { title: t('appUi.kd2ba3ac7'), dataIndex: 'logoSvg', key: 'logoSvg', width: 105 },
       { title: t('appUi.ke4171b02'), dataIndex: 'siteName', width: 140, ellipsis: true },
       { title: t('appUi.k3b4a102e'), dataIndex: 'siteSlug', key: 'siteSlug', width: 185 },
-      { title: '도메인·SSL', dataIndex: 'customDomain', key: 'customDomain', width: 215 },
+      { title: t('appUi.kzSiteDomainSslCol'), dataIndex: 'customDomain', key: 'customDomain', width: 215 },
       { title: t('appUi.k73456d62'), dataIndex: 'siteType', key: 'siteType', width: 155 },
       { title: t('appUi.ka39b046b'), dataIndex: 'deployMode', key: 'deployMode', width: 165 },
       { title: t('appUi.k27b3430a'), dataIndex: 'ownerUsername', width: 100, defaultHidden: true },
@@ -146,9 +146,9 @@
   async function handleVerifyDomain(record: Recordable) {
     const res = await verifyAdminSiteDomain(record.siteSlug, record.customDomain);
     if (res?.verified) {
-      createMessage.success(res.message || '도메인 및 SSL 검증이 완료되었습니다.');
+      createMessage.success(res.message || t('appUi.kzSiteDomainVerifiedMsg'));
     } else {
-      createMessage.warning(res?.message || 'DNS 전파 대기 상태입니다.');
+      createMessage.warning(res?.message || t('appUi.kzSiteDnsPropagatingMsg'));
     }
     reload();
   }

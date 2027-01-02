@@ -9,24 +9,24 @@
     <div class="p-4 space-y-4">
       <div
         v-if="currentRecord"
-        class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1.5"
+        class="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-xs space-y-1.5"
       >
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="font-bold text-slate-800">SLA 경과: {{ Number(currentRecord.elapsedHours ?? 0).toFixed(1) }}시간</span>
+          <span class="font-bold text-slate-800 dark:text-slate-100">{{ t('appUi.kzModSlaElapsed', { p0: Number(currentRecord.elapsedHours ?? 0).toFixed(1) }) }}</span>
           <Tag :color="currentRecord.slaOverdue ? 'error' : 'processing'" class="!m-0">
-            {{ currentRecord.slaOverdue ? '24시간 SLA 초과' : `잔여 ${Math.max(0, Number(currentRecord.remainingSlaHours ?? 24)).toFixed(1)}시간` }}
+            {{ currentRecord.slaOverdue ? t('appUi.kzModSlaOver24h') : t('appUi.kzModSlaRemainingHours', { p0: Math.max(0, Number(currentRecord.remainingSlaHours ?? 24)).toFixed(1) }) }}
           </Tag>
         </div>
-        <div v-if="currentRecord.aiTriage" class="pt-1.5 border-t border-slate-200/80 space-y-1">
+        <div v-if="currentRecord.aiTriage" class="pt-1.5 border-t border-slate-200/80 dark:border-slate-700 space-y-1">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="font-bold text-indigo-700">AI 사전심사 자문</span>
+            <span class="font-bold text-indigo-700 dark:text-indigo-300">{{ t('appUi.kzModAiTriageAdvice') }}</span>
             <Tag color="warning" class="!m-0">{{ formatSeverityLabel(currentRecord.aiTriage.severity) }}</Tag>
-            <Tag color="blue" class="!m-0">권고: {{ formatRecommendedAction(currentRecord.aiTriage.recommendedAction) }}</Tag>
-            <span v-if="currentRecord.aiTriage.confidence != null" class="text-slate-500">
-              신뢰도 {{ Math.round(Number(currentRecord.aiTriage.confidence) * 100) }}%
+            <Tag color="blue" class="!m-0">{{ t('appUi.kzModAiRecommended', { p0: formatRecommendedAction(currentRecord.aiTriage.recommendedAction) }) }}</Tag>
+            <span v-if="currentRecord.aiTriage.confidence != null" class="text-slate-600 dark:text-slate-300">
+              {{ t('appUi.kzModAiConfidence', { p0: Math.round(Number(currentRecord.aiTriage.confidence) * 100) }) }}
             </span>
           </div>
-          <p v-if="currentRecord.aiTriage.rationale" class="text-slate-600 m-0 leading-relaxed">
+          <p v-if="currentRecord.aiTriage.rationale" class="text-slate-600 dark:text-slate-300 m-0 leading-relaxed">
             {{ currentRecord.aiTriage.rationale }}
           </p>
         </div>

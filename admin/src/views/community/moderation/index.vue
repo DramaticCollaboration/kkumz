@@ -2,31 +2,31 @@
   <PageWrapper dense contentFullHeight :contentBackground="false">
     <div class="space-y-3">
       <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-        <Card size="small" class="!rounded-xl border-slate-200/80">
-          <div class="text-xs text-slate-500 font-semibold">평균 심사 완료 시간</div>
-          <div class="text-xl font-extrabold mt-1 tabular-nums" :class="slaSummary.avgHours <= 24 ? 'text-emerald-600' : 'text-rose-600'">
-            {{ slaSummary.avgHours }}시간
+        <Card size="small" class="!rounded-xl border-slate-200/80 dark:border-slate-700/80">
+          <div class="text-xs text-slate-500 dark:text-slate-400 font-semibold">{{ t('appUi.kzModAvgHoursTitle') }}</div>
+          <div class="text-xl font-extrabold mt-1 tabular-nums" :class="slaSummary.avgHours <= 24 ? 'text-emerald-700 dark:text-emerald-400' : 'text-rose-700 dark:text-rose-400'">
+            {{ t('appUi.kzModHoursUnit', { p0: slaSummary.avgHours }) }}
           </div>
-          <div class="text-[11px] text-slate-400 mt-0.5">목표 24시간 이내</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{{ t('appUi.kzModTarget24h') }}</div>
         </Card>
-        <Card size="small" class="!rounded-xl border-slate-200/80">
-          <div class="text-xs text-slate-500 font-semibold">심사 대기 신고</div>
-          <div class="text-xl font-extrabold mt-1 tabular-nums text-amber-600">{{ slaSummary.pendingCount }}건</div>
-          <div class="text-[11px] text-slate-400 mt-0.5">전체 {{ slaSummary.totalCount }}건</div>
+        <Card size="small" class="!rounded-xl border-slate-200/80 dark:border-slate-700/80">
+          <div class="text-xs text-slate-500 dark:text-slate-400 font-semibold">{{ t('appUi.kzModPendingTitle') }}</div>
+          <div class="text-xl font-extrabold mt-1 tabular-nums text-amber-700 dark:text-amber-400">{{ t('appUi.kzModCountUnit', { p0: slaSummary.pendingCount }) }}</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{{ t('appUi.kzModTotalCount', { p0: slaSummary.totalCount }) }}</div>
         </Card>
-        <Card size="small" class="!rounded-xl border-slate-200/80">
-          <div class="text-xs text-slate-500 font-semibold">24시간 SLA 초과 대기</div>
-          <div class="text-xl font-extrabold mt-1 tabular-nums" :class="slaSummary.overdueCount > 0 ? 'text-rose-600' : 'text-emerald-600'">
-            {{ slaSummary.overdueCount }}건
+        <Card size="small" class="!rounded-xl border-slate-200/80 dark:border-slate-700/80">
+          <div class="text-xs text-slate-500 dark:text-slate-400 font-semibold">{{ t('appUi.kzModOverdueTitle') }}</div>
+          <div class="text-xl font-extrabold mt-1 tabular-nums" :class="slaSummary.overdueCount > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-emerald-700 dark:text-emerald-400'">
+            {{ t('appUi.kzModCountUnit', { p0: slaSummary.overdueCount }) }}
           </div>
-          <div class="text-[11px]" :class="slaSummary.overdueCount > 0 ? 'text-rose-500 font-semibold' : 'text-slate-400'">
-            {{ slaSummary.overdueCount > 0 ? '즉시 심사 필요' : 'SLA 정상 유지' }}
+          <div class="text-[11px]" :class="slaSummary.overdueCount > 0 ? 'text-rose-700 dark:text-rose-400 font-semibold' : 'text-slate-500 dark:text-slate-400'">
+            {{ slaSummary.overdueCount > 0 ? t('appUi.k348477d0') : t('appUi.kzModSlaHealthy') }}
           </div>
         </Card>
-        <Card size="small" class="!rounded-xl border-slate-200/80">
-          <div class="text-xs text-slate-500 font-semibold">SLA 준수율</div>
-          <div class="text-xl font-extrabold mt-1 tabular-nums text-slate-900">{{ slaSummary.complianceRate }}%</div>
-          <div class="text-[11px] text-slate-400 mt-0.5">24시간 내 처리 비율</div>
+        <Card size="small" class="!rounded-xl border-slate-200/80 dark:border-slate-700/80">
+          <div class="text-xs text-slate-500 dark:text-slate-400 font-semibold">{{ t('appUi.kzModComplianceTitle') }}</div>
+          <div class="text-xl font-extrabold mt-1 tabular-nums text-slate-900 dark:text-slate-100">{{ slaSummary.complianceRate }}%</div>
+          <div class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">{{ t('appUi.kzModComplianceDesc') }}</div>
         </Card>
       </div>
 
@@ -44,7 +44,7 @@
             <Tag v-if="record.aiTriage?.severity" :color="getSeverityColor(record.aiTriage.severity)">
               {{ formatSeverityLabel(record.aiTriage.severity) }}
             </Tag>
-            <span v-else class="text-xs text-slate-400">분석 대기</span>
+            <span v-else class="text-xs text-slate-500 dark:text-slate-400">{{ t('appUi.kzModTriagePending') }}</span>
           </template>
           <template v-else-if="column.key === 'status'">
             <Tag :color="record.status === 'PENDING' ? 'warning' : record.status === 'RESOLVED' ? 'success' : 'default'">
@@ -129,11 +129,11 @@
     const status = String(record.slaStatus || '').toUpperCase();
     const elapsed = Number(record.elapsedHours ?? 0);
     const remaining = Number(record.remainingSlaHours ?? 24);
-    if (status === 'BREACHED') return `초과 +${Math.abs(remaining).toFixed(1)}h`;
-    if (status === 'AT_RISK') return `임박 ${Math.max(0, remaining).toFixed(1)}h`;
-    if (status === 'ON_TRACK') return `잔여 ${Math.max(0, remaining).toFixed(1)}h`;
-    if (status === 'COMPLETED_ON_TIME') return `준수 ${elapsed.toFixed(1)}h`;
-    if (status === 'COMPLETED_LATE') return `지연 ${elapsed.toFixed(1)}h`;
+    if (status === 'BREACHED') return t('appUi.kzModSlaBreached', { p0: Math.abs(remaining).toFixed(1) });
+    if (status === 'AT_RISK') return t('appUi.kzModSlaAtRisk', { p0: Math.max(0, remaining).toFixed(1) });
+    if (status === 'ON_TRACK') return t('appUi.kzModSlaOnTrack', { p0: Math.max(0, remaining).toFixed(1) });
+    if (status === 'COMPLETED_ON_TIME') return t('appUi.kzModSlaOnTime', { p0: elapsed.toFixed(1) });
+    if (status === 'COMPLETED_LATE') return t('appUi.kzModSlaLate', { p0: elapsed.toFixed(1) });
     return `${elapsed.toFixed(1)}h`;
   }
 
@@ -206,8 +206,8 @@
       { title: t('appUi.k40c5662e'), dataIndex: 'siteSlug', width: 110, defaultHidden: true },
       { title: t('appUi.k95baa4f6'), dataIndex: 'reasonCategory', key: 'reasonCategory', width: 120 },
       { title: t('appUi.kbcd6a5b7'), dataIndex: 'reasonDetail', width: 185, ellipsis: true },
-      { title: 'SLA 타이머', dataIndex: 'slaStatus', key: 'slaStatus', width: 102 },
-      { title: 'AI 사전심사', dataIndex: 'aiTriage', key: 'aiTriage', width: 84 },
+      { title: t('appUi.kzModSlaTimerCol'), dataIndex: 'slaStatus', key: 'slaStatus', width: 102 },
+      { title: t('appUi.kzModAiTriageCol'), dataIndex: 'aiTriage', key: 'aiTriage', width: 84 },
       { title: t('appUi.k4f5f63a0'), dataIndex: 'reporterUsername', width: 105, ellipsis: true },
       { title: t('appUi.k2926977b'), dataIndex: 'status', key: 'status', width: 92 },
       { title: t('appUi.k9240fc60'), dataIndex: 'actionTaken', width: 180, defaultHidden: true },

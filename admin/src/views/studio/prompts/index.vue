@@ -10,20 +10,20 @@
         </template>
         <template v-else-if="column.key === 'modelName'">
           <Tag v-if="record.modelName" color="blue">{{ record.modelName }}</Tag>
-          <Tag v-else color="default">시스템 기본 모델</Tag>
+          <Tag v-else color="default">{{ t('appUi.kzPromptDefaultModel') }}</Tag>
         </template>
         <template v-else-if="column.key === 'forbiddenWords'">
           <div class="flex flex-wrap gap-1">
             <Tag v-for="kw in record.forbiddenWords || []" :key="kw">{{ kw }}</Tag>
-            <span v-if="!record.forbiddenWords?.length" class="text-xs text-slate-400">없음</span>
+            <span v-if="!record.forbiddenWords?.length" class="text-xs text-slate-500 dark:text-slate-400">{{ t('appUi.kzPromptNone') }}</span>
           </div>
         </template>
         <template v-else-if="column.key === 'version'">
-          <span class="font-mono text-xs font-semibold text-slate-700">v{{ record.version ?? 1 }}</span>
+          <span class="font-mono text-xs font-semibold text-slate-700 dark:text-slate-200">v{{ record.version ?? 1 }}</span>
         </template>
         <template v-else-if="column.key === 'status'">
           <Tag :color="record.status === 'ACTIVE' ? 'success' : 'default'">
-            {{ record.status === 'ACTIVE' ? '활성' : '비활성' }}
+            {{ record.status === 'ACTIVE' ? t('appUi.k6a2123a3') : t('appUi.kfae2014b') }}
           </Tag>
         </template>
       </template>

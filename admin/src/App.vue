@@ -7,7 +7,7 @@
 </template>
 
 <script lang="ts" setup>
-  import { watch, ref } from 'vue';
+  import { watch, ref, onMounted, onBeforeUnmount } from 'vue';
   import { theme } from 'ant-design-vue';
   import { ConfigProvider } from 'ant-design-vue';
   import { AppProvider } from '/@/components/Application';
@@ -29,16 +29,31 @@
 
   useTitle();
   /**
-   * 2024-04-07
-   * liaozhiyang
-   * 다크 모드의 기본 텍스트는 흰색이며, 데이 모드의 기본 텍스트는 #333입니다.
-   * */
+   * 다크 모드의 기본 텍스트는 #ffffff(WCAG AAA), 데이 모드의 기본 텍스트는 #1E293B로 유지합니다.
+   */
   const modeAction = (data) => {
     if (data.token) {
+      const basePrimary = appStore.getProjectConfig?.themeColor || '#2563EB';
       if (getDarkMode.value === ThemeEnum.DARK) {
-        Object.assign(data.token, { colorTextBase: 'fff' });
+        Object.assign(data.token, {
+          colorTextBase: '#ffffff',
+          colorPrimary: '#60A5FA',
+          colorInfo: '#60A5FA',
+          colorLink: '#60A5FA',
+          colorSuccess: '#34D399',
+          colorWarning: '#FBBF24',
+          colorError: '#F87171',
+        });
       } else {
-        Object.assign(data.token, { colorTextBase: '#333' });
+        Object.assign(data.token, {
+          colorTextBase: '#1E293B',
+          colorPrimary: basePrimary,
+          colorInfo: basePrimary,
+          colorLink: '#1D4ED8',
+          colorSuccess: '#047857',
+          colorWarning: '#B45309',
+          colorError: '#B91C1C',
+        });
       }
     }
   };
@@ -64,7 +79,7 @@
   watch(
     () => appStore.getProjectConfig,
     (newValue) => {
-      const primary = newValue?.themeColor || '#1677ff';
+      const primary = newValue?.themeColor || '#2563EB';
       const result = {
         ...appTheme.value,
         ...{
@@ -72,14 +87,14 @@
             colorPrimary: primary,
             wireframe: true,
             fontSize: 14,
-            colorTextBase: '#333',
-            colorSuccess: '#55D187',
+            colorTextBase: '#1E293B',
+            colorSuccess: '#047857',
             colorInfo: primary,
             borderRadius: 4,
             sizeStep: 4,
             sizeUnit: 4,
-            colorWarning: '#EFBD47',
-            colorError: '#ED6F6F',
+            colorWarning: '#B45309',
+            colorError: '#B91C1C',
             fontFamily: "'Inter', 'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif",
           },
         },
@@ -92,6 +107,30 @@
   setTimeout(() => {
     appStore.getProjectConfig?.themeColor && changeTheme(appStore.getProjectConfig.themeColor);
   }, 300);
+
+  let themeAttrObserver: MutationObserver | null = null;
+  onMounted(() => {
+    const htmlEl = document.documentElement;
+    const syncThemeFromAttribute = () => {
+      const attr = htmlEl.getAttribute('data-theme');
+      if (attr !== ThemeEnum.DARK && attr !== ThemeEnum.LIGHT) return;
+      const isDark = attr === ThemeEnum.DARK;
+      if (htmlEl.classList.contains('dark') !== isDark) {
+        htmlEl.classList.toggle('dark', isDark);
+      }
+      if (appStore.getDarkMode !== attr) {
+        appStore.setDarkMode(attr);
+      }
+    };
+    syncThemeFromAttribute();
+    themeAttrObserver = new MutationObserver(syncThemeFromAttribute);
+    themeAttrObserver.observe(htmlEl, { attributes: true, attributeFilter: ['data-theme'] });
+  });
+
+  onBeforeUnmount(() => {
+    themeAttrObserver?.disconnect();
+    themeAttrObserver = null;
+  });
 
 </script>
 <style lang="less">

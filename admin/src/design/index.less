@@ -551,9 +551,10 @@ html:not([data-theme='dark']) {
   }
 }
 
-/* Primary Buttons - Kkumz Royal Blue Gradient */
+/* Primary Buttons - Kkumz Royal Blue Gradient (solid fallback for WCAG AA contrast) */
 .ant-btn-primary:not(.ant-btn-background-ghost):not(.ant-btn-dangerous):not([disabled]):not(.ant-btn-disabled) {
-  background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%) !important;
+  background-color: #1D4ED8 !important;
+  background-image: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%) !important;
   border: none !important;
   border-radius: 8px !important;
   color: #ffffff !important;
@@ -561,7 +562,8 @@ html:not([data-theme='dark']) {
   box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28) !important;
 
   &:hover, &:focus {
-    background: linear-gradient(135deg, #1D4ED8 0%, #1E40AF 100%) !important;
+    background-color: #1E40AF !important;
+    background-image: linear-gradient(135deg, #1D4ED8 0%, #1E40AF 100%) !important;
     box-shadow: 0 6px 20px rgba(37, 99, 235, 0.42) !important;
     transform: translateY(-1px) !important;
     color: #ffffff !important;
@@ -661,13 +663,94 @@ html:not([data-theme='dark']) {
   .border-zinc-100 {
     border-color: rgba(37, 99, 235, 0.14) !important;
   }
+
+  /* WCAG AA semantic row action link contrast on white surfaces */
+  .ant-btn-link.ant-btn-error:not([disabled]):not(.is-disabled),
+  .ant-btn-link.ant-btn-dangerous:not([disabled]):not(.is-disabled) {
+    color: #B91C1C !important;
+  }
+
+  .ant-btn-link.ant-btn-warning:not([disabled]):not(.is-disabled) {
+    color: #B45309 !important;
+  }
+
+  .ant-btn-link.ant-btn-success:not([disabled]):not(.is-disabled) {
+    color: #047857 !important;
+  }
 }
 
 /* Dark Theme Standards */
-html[data-theme='dark'] {
+html[data-theme='dark'],
+html.dark {
   .ant-layout, body {
     background-color: #09090b !important;
     color: #f4f4f5;
+  }
+
+  /* Header Breadcrumb high contrast on dark header (overrides --light prop) */
+  .ant-layout-header,
+  .sync-layout-header,
+  .sync-layout-breadcrumb,
+  .sync-layout-breadcrumb--light,
+  .sync-layout-breadcrumb--dark {
+    .ant-breadcrumb,
+    .ant-breadcrumb-link,
+    .ant-breadcrumb-link > a,
+    .ant-breadcrumb-link > span,
+    .ant-breadcrumb-separator,
+    .ant-breadcrumb .anticon {
+      color: #f1f5f9 !important;
+    }
+  }
+
+  /* Active LNB & Submenu text high contrast (>= 12:1 on dark sider) */
+  .ant-menu-dark .ant-menu-item-selected,
+  .ant-menu-dark .ant-menu-item-selected > a,
+  .ant-menu-dark .ant-menu-item-selected > span,
+  .ant-menu-dark .ant-menu-item-selected span,
+  .ant-menu-dark .ant-menu-item-selected .anticon,
+  .ant-layout-sider .ant-menu-item-selected,
+  .ant-layout-sider .ant-menu-item-selected span,
+  .ant-layout-sider .sync-menu-item-selected,
+  .ant-layout-sider .sync-menu-item-selected span,
+  .ant-menu-dark .ant-menu-submenu-selected > .ant-menu-submenu-title,
+  .ant-menu-dark .ant-menu-submenu-selected > .ant-menu-submenu-title > span,
+  .ant-menu-dark .ant-menu-submenu-selected > .ant-menu-submenu-title .anticon {
+    color: #ffffff !important;
+  }
+
+  .ant-menu-dark .ant-menu-item-selected {
+    background-color: #1d4ed8 !important;
+  }
+
+  /* Dark-mode WCAG AA link, tag & placeholder contrast */
+  .ant-btn-link:not(.ant-btn-dangerous):not(.ant-btn-error):not(.ant-btn-warning):not(.ant-btn-success):not([disabled]):not(.is-disabled) {
+    color: #60A5FA !important;
+  }
+
+  .ant-btn-link.ant-btn-error:not([disabled]):not(.is-disabled),
+  .ant-btn-link.ant-btn-dangerous:not([disabled]):not(.is-disabled) {
+    color: #F87171 !important;
+  }
+
+  .ant-btn-link.ant-btn-warning:not([disabled]):not(.is-disabled) {
+    color: #FBBF24 !important;
+  }
+
+  .ant-btn-link.ant-btn-success:not([disabled]):not(.is-disabled) {
+    color: #34D399 !important;
+  }
+
+  .ant-tag-processing,
+  .ant-tag-blue {
+    color: #93C5FD !important;
+    border-color: rgba(96, 165, 250, 0.45) !important;
+  }
+
+  .ant-select-selection-placeholder,
+  .ant-input::placeholder,
+  .ant-picker-input > input::placeholder {
+    color: #94A3B8 !important;
   }
 
   .ant-layout-header,
